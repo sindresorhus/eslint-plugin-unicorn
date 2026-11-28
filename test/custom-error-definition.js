@@ -2,6 +2,7 @@ import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
+import unicorn from '../index.js';
 import {getTester, avoidTestTitleConflict} from './utils/test.js';
 
 const {test: ruleTest, rule} = getTester(import.meta);
@@ -2357,6 +2358,92 @@ const fixCode = code => {
 		},
 	});
 };
+
+ruleTest({
+	valid: [
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } }',
+		'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', writable: true, configurable: true}); } }',
+		'class FooError extends Error { static { this.prototype.name = \'WrongError\'; } static { this.prototype.name = \'FooError\'; } }',
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
+	],
+	invalid: [
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'WrongError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'WrongError\'}); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; Object.defineProperties(this.prototype, {name: {value: \'WrongError\'}}); } }',
+			errors: [{...invalidNameError('FooError'), type: 'Literal'}],
+		},
+		{
+			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', ...descriptor}); } constructor() { super(); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { if (enabled) { this.prototype.name = \'FooError\'; } } constructor() { super(); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { constructor() { super(); FooError.prototype.name = \'FooError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { name; static { this.prototype.name = \'FooError\'; } constructor() { super(); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this.name = \'WrongError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { super(message); } }',
+			errors: [missingOptionsParameterError],
+			output: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
+		},
+	],
+});
+
+ruleTest.typescript({
+	valid: [
+		'class FooError extends Error { static { Object.defineProperty(this.prototype, `name`, {value: `FooError` as const}); } }',
+		'class FooError extends Error { declare name: \'FooError\'; static { this.prototype.name = \'FooError\'; } }',
+	],
+	invalid: [
+		{
+			code: 'class FooError extends Error { declare name: string; }',
+			errors: [invalidNameError('FooError')],
+		},
+	],
+});
+
+test('keeps the name on the prototype when merging property definitions', t => {
+	const linter = new Linter();
+	const result = linter.verifyAndFix(outdent`
+		const codeKey = 'code';
+		class FooError extends Error {
+			static {
+				Object.defineProperty(this.prototype, 'name', {value: 'FooError'});
+				Object.defineProperty(this.prototype, codeKey, {value: 'FOO'});
+			}
+		}
+	`, {
+		plugins: {unicorn},
+		rules: {
+			'unicorn/custom-error-definition': 'error',
+			'unicorn/prefer-object-define-properties': 'error',
+		},
+	});
+
+	t.assert.deepStrictEqual(result.messages, []);
+	t.assert.match(result.output, /Object\.defineProperties\(/);
+	const error = runInNewContext(`${result.output}\nnew FooError('message')`);
+	t.assert.strictEqual(error.name, 'FooError');
+	t.assert.strictEqual(Object.hasOwn(error, 'name'), false);
+});
 
 test('inserts the name property with the line ending and indentation of the file', t => {
 	t.assert.strictEqual(fixCode('class FooError extends Error {\r\n}').output, 'class FooError extends Error {\r\n\tname = \'FooError\';\r\n}');

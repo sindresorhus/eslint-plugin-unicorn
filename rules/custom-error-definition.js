@@ -15,6 +15,7 @@ import {
 import {
 	getStaticStringValue,
 	isMemberExpression,
+	isMethodCall,
 	isUndefined,
 } from './ast/index.js';
 import builtinErrors from './shared/builtin-errors.js';
@@ -93,16 +94,20 @@ const isSuperExpression = node =>
 	&& node.expression.type === 'CallExpression'
 	&& isNodeMatchesNameOrPath(node.expression.callee, 'super');
 
-const isAssignmentExpression = (node, name) =>
+const isAssignmentTo = (node, path) =>
 	node.type === 'ExpressionStatement'
 	&& node.expression.type === 'AssignmentExpression'
 	&& node.expression.operator === '='
-	&& isNodeMatchesNameOrPath(node.expression.left, `this.${name}`);
+	&& isNodeMatchesNameOrPath(node.expression.left, path);
 
-const createInvalidNameError = (node, name) => ({
-	node,
-	message: `The \`name\` property should be set to \`${name}\`.`,
-});
+const getInvalidNameProblem = (value, fallbackNode, name) => {
+	if (getStaticStringValue(unwrapTypeScriptExpression(value)) !== name) {
+		return {
+			node: value ?? fallbackNode,
+			message: `The \`name\` property should be set to \`${name}\`.`,
+		};
+	}
+};
 
 const isPropertyDefinition = (node, name) =>
 	node.type === 'PropertyDefinition'
@@ -111,8 +116,76 @@ const isPropertyDefinition = (node, name) =>
 	&& node.key.type === 'Identifier'
 	&& node.key.name === name;
 
-const isValidNameProperty = (nameProperty, className) =>
-	getStaticStringValue(unwrapTypeScriptExpression(nameProperty?.value)) === className;
+const getPrototypeNameDescriptor = node => {
+	if (
+		!isMethodCall(node, {
+			object: 'Object',
+			methods: ['defineProperty', 'defineProperties'],
+			minimumArguments: 2,
+			maximumArguments: 3,
+			optionalCall: false,
+			optionalMember: false,
+			computed: false,
+		})
+		|| !isNodeMatchesNameOrPath(unwrapTypeScriptExpression(node.arguments[0]), 'this.prototype')
+	) {
+		return;
+	}
+
+	const keyOrDescriptors = unwrapTypeScriptExpression(node.arguments[1]);
+	if (node.callee.property.name === 'defineProperty') {
+		return getStaticStringValue(keyOrDescriptors) === 'name' ? unwrapTypeScriptExpression(node.arguments[2]) : undefined;
+	}
+
+	if (
+		node.arguments.length !== 2
+		|| keyOrDescriptors.type !== 'ObjectExpression'
+		|| keyOrDescriptors.properties.some(property => property.type === 'SpreadElement')
+	) {
+		return;
+	}
+
+	const nameProperty = keyOrDescriptors.properties.findLast(property => getPropertyName(property) === 'name');
+	if (nameProperty?.kind === 'init' && !nameProperty.method) {
+		return unwrapTypeScriptExpression(nameProperty.value);
+	}
+};
+
+const getDefinedPrototypeNameValue = node => {
+	const descriptor = getPrototypeNameDescriptor(node);
+	if (
+		descriptor?.type !== 'ObjectExpression'
+		|| descriptor.properties.some(property =>
+			property.type !== 'Property'
+			|| property.kind !== 'init'
+			|| property.method
+			|| !['value', 'writable', 'enumerable', 'configurable'].includes(getPropertyName(property)),
+		)
+	) {
+		return;
+	}
+
+	return descriptor.properties.findLast(property => getPropertyName(property) === 'value')?.value;
+};
+
+function getPrototypeNameValue(members) {
+	let nameValue;
+	for (const member of members) {
+		if (member.type !== 'StaticBlock') {
+			continue;
+		}
+
+		for (const statement of member.body) {
+			if (isAssignmentTo(statement, 'this.prototype.name')) {
+				nameValue = statement.expression.right;
+			} else if (statement.type === 'ExpressionStatement') {
+				nameValue = getDefinedPrototypeNameValue(statement.expression) ?? nameValue;
+			}
+		}
+	}
+
+	return nameValue;
+}
 
 const isMessageAccessor = (node, kind) =>
 	node.type === 'MethodDefinition'
@@ -356,23 +429,6 @@ const getErrorOptionsProblem = (context, constructor, superExpression, hasMessag
 	return problem;
 };
 
-function getInvalidErrorNameProblem(constructorBodyNode, constructorBody, errorDefinition) {
-	const {name, nameProperty} = errorDefinition;
-	const nameExpression = constructorBody.find(bodyNode => isAssignmentExpression(bodyNode, 'name'));
-
-	if (!nameExpression) {
-		if (!isValidNameProperty(nameProperty, name)) {
-			return createInvalidNameError(nameProperty?.value ?? constructorBodyNode, name);
-		}
-
-		return;
-	}
-
-	if (getStaticStringValue(unwrapTypeScriptExpression(nameExpression.expression.right)) !== name) {
-		return createInvalidNameError(nameExpression.expression.right, name);
-	}
-}
-
 function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 	const {sourceCode} = context;
 	const constructorBodyNode = constructor.value.body;
@@ -383,11 +439,11 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 	}
 
 	const constructorBody = constructorBodyNode.body;
-	const {hasMessageGetter, hasMessageSetter, checkOptions} = errorDefinition;
+	const {name, nameValue, hasMessageGetter, hasMessageSetter, checkOptions} = errorDefinition;
 
 	const superExpressionIndex = constructorBody.findIndex(bodyNode => isSuperExpression(bodyNode));
 	const superExpression = constructorBody[superExpressionIndex];
-	const messageExpressionIndex = constructorBody.findIndex(bodyNode => isAssignmentExpression(bodyNode, 'message'));
+	const messageExpressionIndex = constructorBody.findIndex(bodyNode => isAssignmentTo(bodyNode, 'this.message'));
 	const hasMessageAccessor = hasMessageGetter || hasMessageSetter;
 	let hasConstructorBodyProblem = false;
 
@@ -492,14 +548,14 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 		};
 	}
 
-	const invalidNameProblem = getInvalidErrorNameProblem(constructorBodyNode, constructorBody, errorDefinition);
-	const hasValidName = !invalidNameProblem;
+	const nameAssignment = constructorBody.find(bodyNode => isAssignmentTo(bodyNode, 'this.name'));
+	const invalidNameProblem = getInvalidNameProblem(nameAssignment?.expression.right ?? nameValue, constructorBodyNode, name);
 
 	if (invalidNameProblem) {
 		yield invalidNameProblem;
 	}
 
-	if (!hasValidName || !checkOptions || hasConstructorBodyProblem) {
+	if (invalidNameProblem || !checkOptions || hasConstructorBodyProblem) {
 		return;
 	}
 
@@ -529,32 +585,39 @@ function * customErrorDefinition(context, node) {
 	const {sourceCode} = context;
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
-	const nameProperty = body.find(classNode => isPropertyDefinition(classNode, 'name'));
+	const nameField = body.find(classNode => isPropertyDefinition(classNode, 'name'));
+	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(body);
 
 	if (!constructor) {
-		if (isValidNameProperty(nameProperty, name)) {
+		const problem = getInvalidNameProblem(nameValue, node, name);
+		if (!problem) {
+			return;
+		}
+
+		if (nameField?.declare || (nameValue && !nameField)) {
+			yield problem;
 			return;
 		}
 
 		const range = sourceCode.getRange(node.body);
 		yield {
-			...createInvalidNameError(nameProperty?.value ?? node, name),
+			...problem,
 			fix(fixer) {
-				if (nameProperty?.value) {
-					const value = unwrapTypeScriptExpression(nameProperty.value);
+				if (nameField?.value) {
+					const value = unwrapTypeScriptExpression(nameField.value);
 					if (getStaticStringValue(value) !== undefined) {
 						return fixer.replaceText(value, `'${name}'`);
 					}
 
-					if (sourceCode.getCommentsInside(nameProperty.value).length > 0) {
+					if (sourceCode.getCommentsInside(nameField.value).length > 0) {
 						return;
 					}
 
-					return fixer.replaceText(nameProperty.value, `'${name}'`);
+					return fixer.replaceText(nameField.value, `'${name}'`);
 				}
 
-				if (nameProperty) {
-					return fixer.replaceText(nameProperty, getNameProperty(name, node, context).trim());
+				if (nameField) {
+					return fixer.replaceText(nameField, getNameProperty(name, node, context).trim());
 				}
 
 				return fixer.insertTextAfterRange([
@@ -572,7 +635,7 @@ function * customErrorDefinition(context, node) {
 
 	yield * getConstructorBodyProblems(context, constructor, {
 		name,
-		nameProperty,
+		nameValue,
 		hasMessageGetter,
 		hasMessageSetter,
 		checkOptions: name === className && isNativeErrorBaseWithStandardOptions(node),
