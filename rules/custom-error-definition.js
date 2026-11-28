@@ -6,6 +6,7 @@ import {
 	getLineIndent,
 	getParenthesizedText,
 	hasCommentInRange,
+	hasPossibleSideEffect,
 	isNodeMatchesNameOrPath,
 	isParenthesized,
 	needsSemicolon,
@@ -94,11 +95,20 @@ const isSuperExpression = node =>
 	&& node.expression.type === 'CallExpression'
 	&& isNodeMatchesNameOrPath(node.expression.callee, 'super');
 
-const isAssignmentTo = (node, path) =>
+const isAssignmentStatement = node =>
 	node.type === 'ExpressionStatement'
 	&& node.expression.type === 'AssignmentExpression'
-	&& node.expression.operator === '='
-	&& isNodeMatchesNameOrPath(node.expression.left, path);
+	&& node.expression.operator === '=';
+
+const isNameKey = (key, computed) =>
+	(!computed && key.type === 'Identifier' && key.name === 'name')
+	|| getStaticStringValue(unwrapTypeScriptExpression(key)) === 'name';
+
+const isNameAssignment = (node, objectPath) =>
+	isAssignmentStatement(node)
+	&& node.expression.left.type === 'MemberExpression'
+	&& isNodeMatchesNameOrPath(node.expression.left.object, objectPath)
+	&& isNameKey(node.expression.left.property, node.expression.left.computed);
 
 const getInvalidNameProblem = (value, fallbackNode, name) => {
 	if (getStaticStringValue(unwrapTypeScriptExpression(value)) !== name) {
@@ -108,13 +118,6 @@ const getInvalidNameProblem = (value, fallbackNode, name) => {
 		};
 	}
 };
-
-const isPropertyDefinition = (node, name) =>
-	node.type === 'PropertyDefinition'
-	&& !node.static
-	&& !node.computed
-	&& node.key.type === 'Identifier'
-	&& node.key.name === name;
 
 const getPrototypeNameDescriptor = node => {
 	if (
@@ -176,7 +179,7 @@ function getPrototypeNameValue(members) {
 		}
 
 		for (const statement of member.body) {
-			if (isAssignmentTo(statement, 'this.prototype.name')) {
+			if (isNameAssignment(statement, 'this.prototype')) {
 				nameValue = statement.expression.right;
 			} else if (statement.type === 'ExpressionStatement') {
 				nameValue = getDefinedPrototypeNameValue(statement.expression) ?? nameValue;
@@ -243,6 +246,13 @@ const getOptionsParameterText = firstParameter => {
 	return parameterIdentifier.optional ? 'options?: ErrorOptions' : 'options: ErrorOptions';
 };
 
+const canAddOptionsParameter = (constructor, sourceCode) => {
+	const scope = sourceCode.getScope(constructor.value);
+	return !scope.set.has('options')
+		&& !scope.through.some(({identifier}) => identifier.name === 'options')
+		&& !hasCommentImmediatelyAfter(sourceCode, constructor.value.params[0]);
+};
+
 const fixSuperOptionsArgument = (context, superCallExpression, messageArgumentText) => fixer => {
 	const {sourceCode} = context;
 	if (sourceCode.getCommentsInside(superCallExpression).length > 0) {
@@ -273,7 +283,7 @@ const fixSuperOptionsArgument = (context, superCallExpression, messageArgumentTe
 const fixMissingOptionsParameter = (context, constructor, superCallExpression, messageArgumentText) => function * (fixer) {
 	const {sourceCode} = context;
 	const firstParameter = constructor.value.params[0];
-	if (hasCommentImmediatelyAfter(sourceCode, firstParameter)) {
+	if (!canAddOptionsParameter(constructor, sourceCode)) {
 		return;
 	}
 
@@ -443,7 +453,9 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 
 	const superExpressionIndex = constructorBody.findIndex(bodyNode => isSuperExpression(bodyNode));
 	const superExpression = constructorBody[superExpressionIndex];
-	const messageExpressionIndex = constructorBody.findIndex(bodyNode => isAssignmentTo(bodyNode, 'this.message'));
+	const messageExpressionIndex = constructorBody.findIndex(bodyNode =>
+		isAssignmentStatement(bodyNode) && isNodeMatchesNameOrPath(bodyNode.expression.left, 'this.message'),
+	);
 	const hasMessageAccessor = hasMessageGetter || hasMessageSetter;
 	let hasConstructorBodyProblem = false;
 
@@ -491,10 +503,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 				const [, start] = sourceCode.getRange(constructorBody[messageExpressionIndex - 1]);
 				const [, end] = sourceCode.getRange(expression);
 
-				if (
-					shouldAddOptionsParameter
-					&& hasCommentImmediatelyAfter(sourceCode, firstParameter)
-				) {
+			if (shouldAddOptionsParameter && !canAddOptionsParameter(constructor, sourceCode)) {
 					return;
 				}
 
@@ -548,7 +557,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 		};
 	}
 
-	const nameAssignment = constructorBody.find(bodyNode => isAssignmentTo(bodyNode, 'this.name'));
+	const nameAssignment = constructorBody.find(bodyNode => isNameAssignment(bodyNode, 'this'));
 	const invalidNameProblem = getInvalidNameProblem(nameAssignment?.expression.right ?? nameValue, constructorBodyNode, name);
 
 	if (invalidNameProblem) {
@@ -585,7 +594,7 @@ function * customErrorDefinition(context, node) {
 	const {sourceCode} = context;
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
-	const nameField = body.find(classNode => isPropertyDefinition(classNode, 'name'));
+	const nameField = body.find(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
 	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(body);
 
 	if (!constructor) {
@@ -594,7 +603,8 @@ function * customErrorDefinition(context, node) {
 			return;
 		}
 
-		if (nameField?.declare || (nameValue && !nameField)) {
+		// Fix an existing initializer or insert a field when there is no name definition.
+		if (nameField ? !nameField.value : nameValue) {
 			yield problem;
 			return;
 		}
@@ -609,15 +619,11 @@ function * customErrorDefinition(context, node) {
 						return fixer.replaceText(value, `'${name}'`);
 					}
 
-					if (sourceCode.getCommentsInside(nameField.value).length > 0) {
+					if (hasPossibleSideEffect(value, context) || sourceCode.getCommentsInside(nameField.value).length > 0) {
 						return;
 					}
 
 					return fixer.replaceText(nameField.value, `'${name}'`);
-				}
-
-				if (nameField) {
-					return fixer.replaceText(nameField, getNameProperty(name, node, context).trim());
 				}
 
 				return fixer.insertTextAfterRange([

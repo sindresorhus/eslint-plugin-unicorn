@@ -1720,11 +1720,6 @@ ruleTest.typescript({
 				}
 			`,
 			errors: [invalidNameError('FooError')],
-			output: outdent`
-				class FooError extends Error {
-					name = 'FooError';
-				}
-			`,
 		},
 		{
 			code: outdent`
@@ -2362,6 +2357,7 @@ const fixCode = code => {
 ruleTest({
 	valid: [
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } }',
+		'class FooError extends Error { static { this.prototype[\'name\'] = \'FooError\'; } }',
 		'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', writable: true, configurable: true}); } }',
 		'class FooError extends Error { static { this.prototype.name = \'WrongError\'; } static { this.prototype.name = \'FooError\'; } }',
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
@@ -2403,13 +2399,42 @@ ruleTest({
 			errors: [invalidNameError('FooError')],
 		},
 		{
-			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this.name = \'WrongError\'; } }',
+			code: 'class FooError extends Error { \'name\' = \'WrongError\'; static { this.prototype.name = \'FooError\'; } }',
+			errors: [invalidNameError('FooError')],
+			output: 'class FooError extends Error { \'name\' = \'FooError\'; static { this.prototype.name = \'FooError\'; } }',
+		},
+		{
+			code: 'class FooError extends Error { \'name\' = record(); static { this.prototype.name = \'FooError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { [\'name\' /* Keep this note */]; static { this.prototype.name = \'FooError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { [(register(), \'name\')]; static { this.prototype.name = \'WrongError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this[\'name\'] = \'WrongError\'; } }',
 			errors: [invalidNameError('FooError')],
 		},
 		{
 			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { super(message); } }',
 			errors: [missingOptionsParameterError],
 			output: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { const options = {}; super(message); use(options); } }',
+			errors: [missingOptionsParameterError],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message = options) { super(message); } }',
+			errors: [missingOptionsParameterError],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { const options = {}; super(); this.message = message; use(options); } }',
+			errors: [passMessageToSuperError],
 		},
 	],
 });
@@ -2422,6 +2447,10 @@ ruleTest.typescript({
 	invalid: [
 		{
 			code: 'class FooError extends Error { declare name: string; }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { @decorate \'name\'; static { this.prototype.name = \'FooError\'; } }',
 			errors: [invalidNameError('FooError')],
 		},
 	],
