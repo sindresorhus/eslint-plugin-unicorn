@@ -2376,8 +2376,15 @@ ruleTest({
 			errors: [invalidNameError('FooError')],
 		},
 		{
-			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; Object.defineProperties(this.prototype, {name: {value: \'WrongError\'}}); } }',
-			errors: [{...invalidNameError('FooError'), type: 'Literal'}],
+			code: outdent`
+				class FooError extends Error {
+					static {
+						this.prototype.name = 'FooError';
+						Object.defineProperties(this.prototype, {name: {value: 'WrongError'}});
+					}
+				}
+			`,
+			errors: [{...invalidNameError('FooError'), line: 4}],
 		},
 		{
 			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', ...descriptor}); } constructor() { super(); } }',
