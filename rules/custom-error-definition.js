@@ -249,7 +249,7 @@ const getOptionsParameterText = firstParameter => {
 const canAddOptionsParameter = (constructor, sourceCode) => {
 	const scope = sourceCode.getScope(constructor.value);
 	return !scope.set.has('options')
-		&& !scope.through.some(({identifier}) => identifier.name === 'options')
+		&& scope.through.every(({identifier}) => identifier.name !== 'options')
 		&& !hasCommentImmediatelyAfter(sourceCode, constructor.value.params[0]);
 };
 
@@ -503,7 +503,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 				const [, start] = sourceCode.getRange(constructorBody[messageExpressionIndex - 1]);
 				const [, end] = sourceCode.getRange(expression);
 
-			if (shouldAddOptionsParameter && !canAddOptionsParameter(constructor, sourceCode)) {
+				if (shouldAddOptionsParameter && !canAddOptionsParameter(constructor, sourceCode)) {
 					return;
 				}
 
