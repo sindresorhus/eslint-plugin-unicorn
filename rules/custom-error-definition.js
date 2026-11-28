@@ -557,7 +557,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 		};
 	}
 
-	const nameAssignment = constructorBody.find(bodyNode => isNameAssignment(bodyNode, 'this'));
+	const nameAssignment = constructorBody.findLast(bodyNode => isNameAssignment(bodyNode, 'this'));
 	const invalidNameProblem = getInvalidNameProblem(nameAssignment?.expression.right ?? nameValue, constructorBodyNode, name);
 
 	if (invalidNameProblem) {
@@ -594,7 +594,7 @@ function * customErrorDefinition(context, node) {
 	const {sourceCode} = context;
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
-	const nameField = body.find(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
+	const nameField = body.findLast(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
 	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(body);
 
 	if (!constructor) {

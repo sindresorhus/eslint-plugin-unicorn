@@ -2361,6 +2361,8 @@ ruleTest({
 		'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', writable: true, configurable: true}); } }',
 		'class FooError extends Error { static { this.prototype.name = \'WrongError\'; } static { this.prototype.name = \'FooError\'; } }',
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } \'name\' = \'WrongError\'; label = this.name; name = \'FooError\'; }',
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this[\'name\'] = \'WrongError\'; this.name = \'FooError\'; } }',
 	],
 	invalid: [
 		{
@@ -2404,6 +2406,11 @@ ruleTest({
 			output: 'class FooError extends Error { \'name\' = \'FooError\'; static { this.prototype.name = \'FooError\'; } }',
 		},
 		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } \'name\' = \'FooError\'; name = \'WrongError\'; }',
+			errors: [invalidNameError('FooError')],
+			output: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } \'name\' = \'FooError\'; name = \'FooError\'; }',
+		},
+		{
 			code: 'class FooError extends Error { \'name\' = record(); static { this.prototype.name = \'FooError\'; } }',
 			errors: [invalidNameError('FooError')],
 		},
@@ -2417,6 +2424,10 @@ ruleTest({
 		},
 		{
 			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this[\'name\'] = \'WrongError\'; } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor() { super(); this[\'name\'] = \'FooError\'; this.name = \'WrongError\'; } }',
 			errors: [invalidNameError('FooError')],
 		},
 		{
@@ -2479,6 +2490,7 @@ test('keeps the name on the prototype when merging property definitions', t => {
 	const error = runInNewContext(`${result.output}\nnew FooError('message')`);
 	t.assert.strictEqual(error.name, 'FooError');
 	t.assert.strictEqual(Object.hasOwn(error, 'name'), false);
+	t.assert.strictEqual(error.code, 'FOO');
 });
 
 test('inserts the name property with the line ending and indentation of the file', t => {
