@@ -266,7 +266,7 @@ const fixSuperOptionsArgument = (context, superCallExpression, messageArgumentTe
 		return fixer.insertTextAfter(openingParenthesis, `${messageArgumentText}, options`);
 	}
 
-	if (superArguments.length !== 1 || isParenthesized(superArguments[0], context)) {
+	if (superArguments.length !== 1 || superArguments[0].type === 'SpreadElement' || isParenthesized(superArguments[0], context)) {
 		return;
 	}
 
@@ -558,7 +558,11 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 	}
 
 	const nameAssignment = constructorBody.findLast(bodyNode => isNameAssignment(bodyNode, 'this'));
-	const invalidNameProblem = getInvalidNameProblem(nameAssignment?.expression.right ?? nameValue, constructorBodyNode, name);
+	const nameParameterProperty = constructor.value.params.find(parameter =>
+		parameter.type === 'TSParameterProperty' && getParameterIdentifier(parameter)?.name === 'name',
+	);
+	const effectiveNameValue = nameAssignment?.expression.right ?? nameParameterProperty ?? nameValue;
+	const invalidNameProblem = getInvalidNameProblem(effectiveNameValue, constructorBodyNode, name);
 
 	if (invalidNameProblem) {
 		yield invalidNameProblem;

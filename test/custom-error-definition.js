@@ -2436,6 +2436,14 @@ ruleTest({
 			output: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
 		},
 		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(messages) { super(...messages); } }',
+			errors: [missingOptionsParameterError],
+		},
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(messages, options) { super(...messages); } }',
+			errors: [passOptionsToSuperError],
+		},
+		{
 			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { const options = {}; super(message); use(options); } }',
 			errors: [missingOptionsParameterError],
 		},
@@ -2454,8 +2462,22 @@ ruleTest.typescript({
 	valid: [
 		'class FooError extends Error { static { Object.defineProperty(this.prototype, `name`, {value: `FooError` as const}); } }',
 		'class FooError extends Error { declare name: \'FooError\'; static { this.prototype.name = \'FooError\'; } }',
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(name: string, options?: ErrorOptions) { super(name, options); } }',
+		outdent`
+			class FooError extends Error {
+				static { this.prototype.name = 'FooError'; }
+				constructor(public name: string, options?: ErrorOptions) {
+					super(name, options);
+					this.name = 'FooError';
+				}
+			}
+		`,
 	],
 	invalid: [
+		{
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(public name: string, options?: ErrorOptions) { super(name, options); } }',
+			errors: [invalidNameError('FooError')],
+		},
 		{
 			code: 'class FooError extends Error { declare name: string; }',
 			errors: [invalidNameError('FooError')],
