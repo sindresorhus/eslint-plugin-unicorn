@@ -180,7 +180,7 @@ class CustomError extends Error {
 }
 ```
 
-In a static block, assign a literal name to `this.prototype.name` directly, or use `Object.defineProperty()` or `Object.defineProperties()` with a literal data descriptor.
+In a static block, assign a literal name to `this.prototype.name` directly or use `Object.defineProperty()` or `Object.defineProperties()` with a plain data descriptor and a literal `value`.
 
 ```js
 // ✅
@@ -196,7 +196,7 @@ class CustomError extends Error {
 }
 ```
 
-A superclass can shadow the prototype name with an instance property.
+A superclass can shadow the prototype name with an instance property. The autofix inserts a missing `name` field only in classes without static blocks.
 
 When defining a custom `message` accessor, don't pass the message to `super()` as it would shadow the accessor with an own `message` property. Store the message somewhere else instead.
 

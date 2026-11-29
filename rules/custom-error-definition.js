@@ -9,6 +9,7 @@ import {
 	hasPossibleSideEffect,
 	isNodeMatchesNameOrPath,
 	isParenthesized,
+	isTypeScriptFile,
 	needsSemicolon,
 	unwrapTypeScriptExpression,
 	getVisitorChildNodes,
@@ -171,14 +172,10 @@ const getDefinedPrototypeNameValue = node => {
 	return descriptor.properties.findLast(property => getPropertyName(property) === 'value')?.value;
 };
 
-function getPrototypeNameValue(members) {
+function getPrototypeNameValue(staticBlocks) {
 	let nameValue;
-	for (const member of members) {
-		if (member.type !== 'StaticBlock') {
-			continue;
-		}
-
-		for (const statement of member.body) {
+	for (const {body} of staticBlocks) {
+		for (const statement of body) {
 			if (isNameAssignment(statement, 'this.prototype')) {
 				nameValue = statement.expression.right;
 			} else if (statement.type === 'ExpressionStatement') {
@@ -236,15 +233,10 @@ const hasThisOrSuper = (node, visitorKeys) => {
 	return getVisitorChildNodes(node, visitorKeys).some(childNode => hasThisOrSuper(childNode, visitorKeys));
 };
 
-const getOptionsParameterText = firstParameter => {
-	const parameterIdentifier = getParameterIdentifier(firstParameter);
-
-	if (!parameterIdentifier.typeAnnotation) {
-		return 'options';
-	}
-
-	return parameterIdentifier.optional ? 'options?: ErrorOptions' : 'options: ErrorOptions';
-};
+const getOptionsParameterText = (firstParameter, context) =>
+	isTypeScriptFile(context.filename) || getParameterIdentifier(firstParameter).typeAnnotation
+		? 'options?: ErrorOptions'
+		: 'options';
 
 const canAddOptionsParameter = (constructor, sourceCode) => {
 	const scope = sourceCode.getScope(constructor.value);
@@ -292,7 +284,7 @@ const fixMissingOptionsParameter = (context, constructor, superCallExpression, m
 		return;
 	}
 
-	yield fixer.insertTextAfter(firstParameter, `, ${getOptionsParameterText(firstParameter)}`);
+	yield fixer.insertTextAfter(firstParameter, `, ${getOptionsParameterText(firstParameter, context)}`);
 	yield superOptionsFix;
 };
 
@@ -548,7 +540,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 				}
 
 				if (shouldAddOptionsParameter) {
-					yield fixer.insertTextAfter(firstParameter, `, ${getOptionsParameterText(firstParameter)}`);
+					yield fixer.insertTextAfter(firstParameter, `, ${getOptionsParameterText(firstParameter, context)}`);
 				}
 
 				const replacement = needsSemicolon(sourceCode.getTokenBefore(expression), context) ? ';' : '';
@@ -599,7 +591,8 @@ function * customErrorDefinition(context, node) {
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
 	const nameField = body.findLast(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
-	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(body);
+	const staticBlocks = body.filter(member => member.type === 'StaticBlock');
+	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(staticBlocks);
 
 	if (!constructor) {
 		const problem = getInvalidNameProblem(nameValue, node, name);
@@ -607,8 +600,8 @@ function * customErrorDefinition(context, node) {
 			return;
 		}
 
-		// Fix an existing initializer or insert a field when there is no name definition.
-		if (nameField ? !nameField.value : nameValue) {
+		// A static block may define a prototype name the rule cannot infer.
+		if (nameField ? !nameField.value : staticBlocks.length > 0) {
 			yield problem;
 			return;
 		}

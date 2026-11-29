@@ -3,6 +3,7 @@ import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
 import unicorn from '../index.js';
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, avoidTestTitleConflict} from './utils/test.js';
 
 const {test: ruleTest, rule} = getTester(import.meta);
@@ -1748,7 +1749,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class FooError extends Error {
-					constructor(message: string, options: ErrorOptions) {
+					constructor(message: string, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -1777,6 +1778,7 @@ ruleTest.typescript({
 			`,
 		},
 		{
+			filename: 'error.ts',
 			code: outdent`
 				class FooError extends (globalThis.Error as typeof Error) {
 					constructor(message) {
@@ -1788,7 +1790,7 @@ ruleTest.typescript({
 			errors: [missingOptionsParameterError],
 			output: outdent`
 				class FooError extends (globalThis.Error as typeof Error) {
-					constructor(message, options) {
+					constructor(message, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -1809,7 +1811,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class FooError extends Error {
-					constructor(message: string, options: ErrorOptions) {
+					constructor(message: string, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -1856,7 +1858,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class FooError extends Error {
-					constructor(message: string, options: ErrorOptions) {
+					constructor(message: string, options?: ErrorOptions) {
 						super(message satisfies string, options);
 						this.name = 'FooError';
 					}
@@ -1877,7 +1879,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class FooError extends Error {
-					constructor(message: string, options: ErrorOptions) {
+					constructor(message: string, options?: ErrorOptions) {
 						super(<string>message, options);
 						this.name = 'FooError';
 					}
@@ -1898,7 +1900,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class ParameterPropertyError extends Error {
-					constructor(public readonly requestId: string, options: ErrorOptions) {
+					constructor(public readonly requestId: string, options?: ErrorOptions) {
 						super(\`Result for id "\${requestId}" does not exist\`, options);
 						this.name = 'ParameterPropertyError';
 					}
@@ -1966,7 +1968,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class ParameterPropertyError extends Error {
-					constructor(public message: string, options: ErrorOptions) {
+					constructor(public message: string, options?: ErrorOptions) {
 						super(message!, options);
 						this.name = 'ParameterPropertyError';
 					}
@@ -2036,7 +2038,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class ParameterPropertyError extends Error {
-					constructor(public readonly requestId: string = 'unknown', options: ErrorOptions) {
+					constructor(public readonly requestId: string = 'unknown', options?: ErrorOptions) {
 						super(\`Result for id "\${requestId}" does not exist\`, options);
 						this.name = 'ParameterPropertyError';
 					}
@@ -2079,7 +2081,7 @@ ruleTest.typescript({
 			],
 			output: outdent`
 				class ParameterPropertyError extends Error {
-					constructor(public message: string, options: ErrorOptions) {
+					constructor(public message: string, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'ParameterPropertyError';
 					}
@@ -2087,6 +2089,7 @@ ruleTest.typescript({
 			`,
 		},
 		{
+			filename: 'error.ts',
 			code: outdent`
 				class FooError extends (Error satisfies typeof Error) {
 					constructor(message) {
@@ -2098,7 +2101,7 @@ ruleTest.typescript({
 			errors: [missingOptionsParameterError],
 			output: outdent`
 				class FooError extends (Error satisfies typeof Error) {
-					constructor(message, options) {
+					constructor(message, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -2142,6 +2145,7 @@ ruleTest.typescript({
 			`,
 		},
 		{
+			filename: 'error.ts',
 			code: outdent`
 				class FooError extends (Error!) {
 					constructor(message) {
@@ -2153,7 +2157,7 @@ ruleTest.typescript({
 			errors: [missingOptionsParameterError],
 			output: outdent`
 				class FooError extends (Error!) {
-					constructor(message, options) {
+					constructor(message, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -2161,6 +2165,7 @@ ruleTest.typescript({
 			`,
 		},
 		{
+			filename: 'error.ts',
 			code: outdent`
 				class FooError extends (<typeof Error>Error) {
 					constructor(message) {
@@ -2172,7 +2177,7 @@ ruleTest.typescript({
 			errors: [missingOptionsParameterError],
 			output: outdent`
 				class FooError extends (<typeof Error>Error) {
-					constructor(message, options) {
+					constructor(message, options?: ErrorOptions) {
 						super(message, options);
 						this.name = 'FooError';
 					}
@@ -2385,7 +2390,11 @@ ruleTest({
 			errors: [{...invalidNameError('FooError'), line: 4}],
 		},
 		{
-			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', ...descriptor}); } constructor() { super(); } }',
+			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', ...descriptor}); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {__proto__: null, value: \'FooError\'}); } }',
 			errors: [invalidNameError('FooError')],
 		},
 		{
@@ -2475,6 +2484,34 @@ ruleTest.typescript({
 	],
 	invalid: [
 		{
+			filename: 'error.ts',
+			code: outdent`
+				class FooError extends Error {
+					static { this.prototype.name = 'FooError'; }
+					constructor(message = 'failure') {
+						super(message);
+					}
+				}
+				new FooError();
+			`,
+			errors: [missingOptionsParameterError],
+			output: outdent`
+				class FooError extends Error {
+					static { this.prototype.name = 'FooError'; }
+					constructor(message = 'failure', options?: ErrorOptions) {
+						super(message, options);
+					}
+				}
+				new FooError();
+			`,
+		},
+		{
+			filename: 'error.js',
+			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message = \'failure\') { super(message); } }',
+			errors: [missingOptionsParameterError],
+			output: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message = \'failure\', options) { super(message, options); } }',
+		},
+		{
 			code: 'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(public name: string, options?: ErrorOptions) { super(name, options); } }',
 			errors: [invalidNameError('FooError')],
 		},
@@ -2485,6 +2522,19 @@ ruleTest.typescript({
 		{
 			code: 'class FooError extends Error { @decorate \'name\'; static { this.prototype.name = \'FooError\'; } }',
 			errors: [invalidNameError('FooError')],
+		},
+	],
+});
+
+ruleTest.vue({
+	valid: [],
+	invalid: [
+		{
+			filename: 'error.vue',
+			languageOptions: {parserOptions: {parser: typescriptEslintParser}},
+			code: '<script>class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message) { super(message); } }</script>',
+			errors: [missingOptionsParameterError],
+			output: '<script>class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }</script>',
 		},
 	],
 });
