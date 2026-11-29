@@ -2364,6 +2364,7 @@ ruleTest({
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } }',
 		'class FooError extends Error { static { this.prototype[\'name\'] = \'FooError\'; } }',
 		'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', writable: true, configurable: true}); } }',
+		'class FooError extends Error { static { this.prototype.name = \'FooError\'; Object.defineProperty(this.prototype, \'name\', {enumerable: false}); } }',
 		'class FooError extends Error { static { this.prototype.name = \'WrongError\'; } static { this.prototype.name = \'FooError\'; } }',
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } constructor(message, options) { super(message, options); } }',
 		'class FooError extends Error { static { this.prototype.name = \'FooError\'; } \'name\' = \'WrongError\'; label = this.name; name = \'FooError\'; }',
@@ -2376,6 +2377,10 @@ ruleTest({
 		},
 		{
 			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'WrongError\'}); } }',
+			errors: [invalidNameError('FooError')],
+		},
+		{
+			code: 'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {enumerable: false}); } }',
 			errors: [invalidNameError('FooError')],
 		},
 		{
