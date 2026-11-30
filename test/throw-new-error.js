@@ -249,7 +249,6 @@ test.typescript({
 			declare function TaggedError<Tag extends string>(tag: Tag): new <P>(props: P) => Error & P;
 			class NotFound extends TaggedError('NotFound')<{id: string}> {}
 		`,
-		'const TaggedError = () => Error; class NotFound extends (TaggedError() as ErrorConstructor) {}',
 		'const TaggedError = () => () => Error; class NotFound extends (TaggedError() as () => ErrorConstructor)() {}',
 		'const CreateError = () => String.raw; const result = (CreateError() as typeof String.raw)`error`;',
 		'class B extends Schema.TaggedError<B>()(\'B\', {message: Schema.String}) {}',
@@ -257,7 +256,19 @@ test.typescript({
 		'class B extends RenamedSchema.TaggedError<B>()(\'B\', {message: RenamedSchema.String}) {}',
 		'class B extends TaggedError<B>()(\'B\', {message: Schema.String}) {}',
 	],
-	invalid: [],
+	invalid: [
+		{
+			code: outdent`
+				const TaggedError = (_cause: Error) => Error;
+				class NotFound extends (TaggedError(Error() satisfies Error) as ErrorConstructor) {}
+			`,
+			output: outdent`
+				const TaggedError = (_cause: Error) => Error;
+				class NotFound extends (TaggedError(new Error() satisfies Error) as ErrorConstructor) {}
+			`,
+			errors: [{messageId: 'throw-new-error'}],
+		},
+	],
 });
 
 test({
