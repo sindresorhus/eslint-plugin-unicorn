@@ -111,7 +111,7 @@ test.snapshot({
 		// Not `FooError` like
 		'throw lib.getError()',
 		// https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2654 (Effect library)
-		'class QueryError extends Data.TaggedError(\'QueryError\') {}',
+		'const QueryError = Data.TaggedError(\'QueryError\');',
 		{
 			code: outdent`
 				function RegisterServiceError() {
@@ -200,12 +200,18 @@ test({
 // Error factories return functions, not error instances.
 test({
 	valid: [
+		'const CustomError = class extends lib.TaggedError() {};',
 		'class B extends Schema.TaggedError()(\'B\', {message: Schema.String}) {}',
 		'class C extends Schema.Error(\'C\')({message: Schema.String}) {}',
 		'const factory = CustomError()(options);',
 		'const factory = (CustomError())(options);',
 	],
 	invalid: [
+		{
+			code: 'class CustomError extends TaggedError(Error()) {}',
+			output: 'class CustomError extends TaggedError(new Error()) {}',
+			errors: [{messageId: 'throw-new-error'}],
+		},
 		{
 			code: 'consume(CustomError());',
 			output: 'consume(new CustomError());',
@@ -226,6 +232,11 @@ test({
 
 test.typescript({
 	valid: [
+		outdent`
+			declare function TaggedError<Tag extends string>(tag: Tag): new <P>(props: P) => Error & P;
+			class NotFound extends TaggedError('NotFound')<{id: string}> {}
+		`,
+		'const TaggedError = () => Error; class NotFound extends (TaggedError() as ErrorConstructor) {}',
 		'class B extends Schema.TaggedError<B>()(\'B\', {message: Schema.String}) {}',
 		'class C extends Schema.Error<C>(\'C\')({message: Schema.String}) {}',
 		'class B extends RenamedSchema.TaggedError<B>()(\'B\', {message: RenamedSchema.String}) {}',

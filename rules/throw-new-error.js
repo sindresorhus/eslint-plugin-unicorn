@@ -1,5 +1,5 @@
 import {isMemberExpression} from './ast/index.js';
-import {hasOptionalChainElement, withTypeInformation} from './utils/index.js';
+import {getOutermostTypeScriptExpression, hasOptionalChainElement, withTypeInformation} from './utils/index.js';
 import {switchCallExpressionToNewExpression} from './fix/index.js';
 
 const messageId = 'throw-new-error';
@@ -14,11 +14,15 @@ const customError = /^(?:[A-Z][\da-z]*)*Error$/;
 */
 const create = context => {
 	context.on('CallExpression', node => {
-		// Decorators, template tags, and calls used as callees rely on the return value; `new` produces the constructed instance instead
+		const {parent} = node;
+		const expression = getOutermostTypeScriptExpression(node);
+
+		// A factory call can supply a decorator, template tag, callee, or superclass.
 		if (
-			node.parent.type === 'Decorator'
-			|| (node.parent.type === 'TaggedTemplateExpression' && node.parent.tag === node)
-			|| (node.parent.type === 'CallExpression' && node.parent.callee === node)
+			parent.type === 'Decorator'
+			|| (parent.type === 'TaggedTemplateExpression' && parent.tag === node)
+			|| (parent.type === 'CallExpression' && parent.callee === node)
+			|| expression.parent.superClass === expression
 		) {
 			return;
 		}
