@@ -21,7 +21,7 @@ const create = context => {
 		if (
 			parent.type === 'Decorator'
 			|| (parent.type === 'TaggedTemplateExpression' && parent.tag === expression)
-			|| (parent.type === 'CallExpression' && parent.callee === expression)
+			|| parent.callee === expression
 			|| parent.superClass === expression
 		) {
 			return;

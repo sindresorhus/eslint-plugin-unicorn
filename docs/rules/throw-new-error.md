@@ -11,7 +11,7 @@
 
 While it's possible to create a new error without using the `new` keyword, it's better to be explicit.
 
-This rule identifies error constructors by names such as `Error`, `TypeError`, and `CustomError`. To allow factories, it ignores calls whose results are used directly as a superclass, decorator, template tag, or callee of another call.
+This rule identifies error constructors by names such as `Error`, `TypeError`, and `CustomError`. To allow factories, it ignores calls whose results are used directly as a superclass, decorator, template tag, or target of a call or `new` expression.
 
 When TypeScript type information is available, calls that return a function or class are also ignored, including factories whose result is stored for later use.
 

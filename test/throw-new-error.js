@@ -221,6 +221,11 @@ test({
 			errors: [{messageId: 'throw-new-error'}],
 		},
 		{
+			code: 'const TaggedError = () => Error; new (TaggedError())(Error());',
+			output: 'const TaggedError = () => Error; new (TaggedError())(new Error());',
+			errors: [{messageId: 'throw-new-error'}],
+		},
+		{
 			code: 'consume(CustomError());',
 			output: 'consume(new CustomError());',
 			errors: [{messageId: 'throw-new-error'}],
