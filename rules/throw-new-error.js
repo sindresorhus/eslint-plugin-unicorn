@@ -14,15 +14,15 @@ const customError = /^(?:[A-Z][\da-z]*)*Error$/;
 */
 const create = context => {
 	context.on('CallExpression', node => {
-		const {parent} = node;
 		const expression = getOutermostTypeScriptExpression(node);
+		const {parent} = expression;
 
 		// A factory call can supply a decorator, template tag, callee, or superclass.
 		if (
 			parent.type === 'Decorator'
-			|| (parent.type === 'TaggedTemplateExpression' && parent.tag === node)
-			|| (parent.type === 'CallExpression' && parent.callee === node)
-			|| expression.parent.superClass === expression
+			|| (parent.type === 'TaggedTemplateExpression' && parent.tag === expression)
+			|| (parent.type === 'CallExpression' && parent.callee === expression)
+			|| parent.superClass === expression
 		) {
 			return;
 		}

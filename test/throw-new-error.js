@@ -134,6 +134,14 @@ test.snapshot({
 		},
 		{
 			code: outdent`
+				const RegisterServiceError = () => () => {};
+				@(RegisterServiceError() as ClassDecorator)
+				export class SomeError extends Error {}
+			`,
+			languageOptions: typescriptDecoratorsLanguageOptions,
+		},
+		{
+			code: outdent`
 				class Service {
 					@OnQueueError()
 					handle() {}
@@ -237,6 +245,8 @@ test.typescript({
 			class NotFound extends TaggedError('NotFound')<{id: string}> {}
 		`,
 		'const TaggedError = () => Error; class NotFound extends (TaggedError() as ErrorConstructor) {}',
+		'const TaggedError = () => () => Error; class NotFound extends (TaggedError() as () => ErrorConstructor)() {}',
+		'const CreateError = () => String.raw; const result = (CreateError() as typeof String.raw)`error`;',
 		'class B extends Schema.TaggedError<B>()(\'B\', {message: Schema.String}) {}',
 		'class C extends Schema.Error<C>(\'C\')({message: Schema.String}) {}',
 		'class B extends RenamedSchema.TaggedError<B>()(\'B\', {message: RenamedSchema.String}) {}',
