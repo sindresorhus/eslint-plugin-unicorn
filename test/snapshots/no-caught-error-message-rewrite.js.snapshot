@@ -12,6 +12,34 @@ Message:
 
 `;
 
+exports[`no-caught-error-message-rewrite > invalid(10): class Wrapper { static { try { work(); } catch (error) { error.message = \"context\"; throw error; } } } 1`] = `
+
+  1 | class Wrapper { static { try { work(); } catch (error) { error.message = "context"; throw error; } } }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(10): class Wrapper { static { try { work(); } catch (error) { error.message = \"context\"; throw error; } } } 2`] = `
+
+Message:
+> 1 | class Wrapper { static { try { work(); } catch (error) { error.message = "context"; throw error; } } }
+    |                                                          ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(11): try { work(); } catch (error) { if (error instanceof Error) { error[\"message\" as const] = \"context\"; throw error; } } 1`] = `
+
+  1 | try { work(); } catch (error) { if (error instanceof Error) { error["message" as const] = "context"; throw error; } }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(11): try { work(); } catch (error) { if (error instanceof Error) { error[\"message\" as const] = \"context\"; throw error; } } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (error instanceof Error) { error["message" as const] = "context"; throw error; } }
+    |                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
 exports[`no-caught-error-message-rewrite > invalid(2): try { work(); } catch (failure) { (failure)[\"message\"] += \" context\"; /* Keep this context. */ throw (failure); } 1`] = `
 
   1 | try { work(); } catch (failure) { (failure)["message"] += " context"; /* Keep this context. */ throw (failure); }
