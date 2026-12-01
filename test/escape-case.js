@@ -1,10 +1,47 @@
 /* eslint-disable no-template-curly-in-string */
-import {getTester, languages} from './utils/test.js';
+import nodeTest from 'node:test';
+import {Linter} from 'eslint';
+import unicorn from '../index.js';
+import {getTester, languages, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
 const MESSAGE_ID_UPPERCASE = 'escape-uppercase';
 const MESSAGE_ID_LOWERCASE = 'escape-lowercase';
+
+nodeTest('scans long backslash runs efficiently', t => {
+	const backslashes = '\\\\'.repeat(40_000);
+	const code = String.raw`const value = '${backslashes}u00a9${backslashes}\u00a9';`;
+	const linter = new Linter();
+	const config = {
+		plugins: {unicorn},
+		rules: {'unicorn/escape-case': 'error'},
+	};
+	const startUsage = process.cpuUsage();
+	const messages = linter.verify(code, config);
+	const {user, system} = process.cpuUsage(startUsage);
+	const duration = (user + system) / 1000;
+
+	t.assert.strictEqual(messages.length, 1);
+	t.assert.strictEqual(messages[0].fix.text, String.raw`'${backslashes}u00a9${backslashes}\u00A9'`);
+	t.assert.strictEqual(duration < 2000, true, `Expected linting to use less than 2 seconds of CPU time, but it used ${duration} milliseconds.`);
+});
+
+test({
+	testerOptions: {languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
+	valid: [
+		String.raw`<Icon title="\xa9\ud834\u{1d306}" />;`,
+		{code: String.raw`<Icon title='\xA9\uD834\u{1D306}' />;`, options: ['lowercase']},
+		{code: String.raw`<Icon<string> title="\xa9" />;`, languageOptions: {parser: parsers.typescript}},
+	],
+	invalid: [
+		{
+			code: String.raw`<Icon title={'\xa9'} />;`,
+			output: String.raw`<Icon title={'\xA9'} />;`,
+			errors: [{messageId: MESSAGE_ID_UPPERCASE}],
+		},
+	],
+});
 
 for (const option of ['uppercase', 'lowercase']) {
 	test({
@@ -66,6 +103,8 @@ test({
 		String.raw`const foo = /foo\uD834/`,
 		String.raw`const foo = /foo\u{1D306}/u`,
 		String.raw`const foo = /foo\cA/`,
+		String.raw`const foo = /\u{AaAa}/;`,
+		String.raw`const foo = /\u{abcd}/g;`,
 		// Escape
 		String.raw`const foo = /foo\\xa9/;`,
 		String.raw`const foo = /foo\\\\xa9/;`,
@@ -262,14 +301,14 @@ test({
 			output: String.raw`const foo = /\uAAAA/;`,
 		},
 		{
-			code: String.raw`const foo = /\u{AaAa}/;`,
-			output: String.raw`const foo = /\u{AAAA}/;`,
+			code: String.raw`const foo = /[\u{AaAa}]/v;`,
+			output: String.raw`const foo = /[\u{AAAA}]/v;`,
 		},
 
 		// Many
 		{
 			code: String.raw`const foo = /\xAab\xaab\xAAb\uAaAab\uaaaab\uAAAAb\u{AaAa}b\u{aaaa}b\u{AAAA}b\ca/;`,
-			output: String.raw`const foo = /\xAAb\xAAb\xAAb\uAAAAb\uAAAAb\uAAAAb\u{AAAA}b\u{AAAA}b\u{AAAA}b\cA/;`,
+			output: String.raw`const foo = /\xAAb\xAAb\xAAb\uAAAAb\uAAAAb\uAAAAb\u{AaAa}b\u{aaaa}b\u{AAAA}b\cA/;`,
 		},
 
 		// RegExp
@@ -329,6 +368,7 @@ test({
 		String.raw`const foo = /foo\ud834/`,
 		String.raw`const foo = /foo\u{1d306}/u`,
 		String.raw`const foo = /foo\ca/`,
+		String.raw`const foo = /\u{aAaA}/;`,
 		// Escape
 		String.raw`const foo = /foo\\xA9/;`,
 		String.raw`const foo = /foo\\\\xA9/;`,
@@ -511,14 +551,14 @@ test({
 			output: String.raw`const foo = /\uaaaa/;`,
 		},
 		{
-			code: String.raw`const foo = /\u{aAaA}/;`,
-			output: String.raw`const foo = /\u{aaaa}/;`,
+			code: String.raw`const foo = /[\u{aAaA}]/v;`,
+			output: String.raw`const foo = /[\u{aaaa}]/v;`,
 		},
 
 		// Many
 		{
 			code: String.raw`const foo = /\xAab\xaAb\xaab\xAAb\uAaAab\uaaaab\uAAAAb\u{AaAa}b\u{aaaa}b\u{AAAA}b\cA/;`,
-			output: String.raw`const foo = /\xaab\xaab\xaab\xaab\uaaaab\uaaaab\uaaaab\u{aaaa}b\u{aaaa}b\u{aaaa}b\ca/;`,
+			output: String.raw`const foo = /\xaab\xaab\xaab\xaab\uaaaab\uaaaab\uaaaab\u{AaAa}b\u{aaaa}b\u{AAAA}b\ca/;`,
 		},
 
 		// RegExp

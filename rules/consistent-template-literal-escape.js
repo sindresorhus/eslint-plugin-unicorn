@@ -6,6 +6,8 @@ const MESSAGE_ID = 'consistent-template-literal-escape';
 const messages = {
 	[MESSAGE_ID]: 'Use `\\${` instead of `$\\{` to escape in template literals.',
 };
+const escapedBrace = String.raw`$\{`;
+const escapedDollar = '\\${';
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -19,12 +21,16 @@ const create = context => {
 		const raw = getTemplateElementRaw(node, context);
 
 		// Match `$\{` or `\$\{` and replace with `\${`.
-		// The `\\?` makes the leading backslash optional to handle both patterns.
-		// The lookbehind ensures an even number of preceding backslashes (including zero).
-		const fixedRaw = raw.replaceAll(
-			/(?<=(?:^|[^\\])(?:\\\\)*)\\?\$\\{/g,
-			'\\${',
-		);
+		// Consume every backslash run once and include the escaped brace when it follows directly.
+		// Keep all paired backslashes before the dollar sign.
+		const fixedRaw = raw.replaceAll(/\\+(?:\$\\\{)?|\$\\\{/g, match => {
+			if (!match.endsWith(escapedBrace)) {
+				return match;
+			}
+
+			const backslashCount = match.length - escapedBrace.length;
+			return match.slice(0, backslashCount - (backslashCount % 2)) + escapedDollar;
+		});
 
 		if (raw !== fixedRaw) {
 			const problem = {

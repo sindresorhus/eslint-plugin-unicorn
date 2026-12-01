@@ -10,12 +10,22 @@ const messages = {
 	[MESSAGE_ID_LOWERCASE]: 'Use lowercase characters for the value of the escape sequence.',
 };
 
-const escapeCase = /(?<=(?:^|[^\\])(?:\\\\)*\\)(?<data>x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|u{[\dA-Fa-f]+})/g;
-const escapePatternCase = /(?<=(?:^|[^\\])(?:\\\\)*\\)(?<data>x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|u{[\dA-Fa-f]+}|c[A-Za-z])/g;
-const fixedWidthEscapeCase = /(?<=(?:^|[^\\])(?:\\\\)*\\)(?<data>x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|U[\dA-Fa-f]{8})/g;
-const cssEscapeCase = /(?<!\\)(?:\\\\)*\\[\da-f]{1,6}/gi;
+// Consume whole backslash runs even without an escape suffix so each run is scanned once.
+const escapeCase = /(\\+)(x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|u{[\dA-Fa-f]+})?/g;
+const escapePatternCase = /(\\+)(x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|u{[\dA-Fa-f]+}|c[A-Za-z])?/g;
+const legacyEscapePatternCase = /(\\+)(x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|c[A-Za-z])?/g;
+const fixedWidthEscapeCase = /(\\+)(x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4}|U[\dA-Fa-f]{8})?/g;
+const cssEscapeCase = /(\\+)([\da-f]{1,6})?/gi;
 const getProblem = ({node, original, regex = escapeCase, lowercase, fix}) => {
-	const fixed = original.replace(regex, data => data[0] + data.slice(1)[lowercase ? 'toLowerCase' : 'toUpperCase']());
+	const prefixLength = regex === cssEscapeCase ? 0 : 1;
+	const changeCase = lowercase ? 'toLowerCase' : 'toUpperCase';
+	const fixed = original.replace(regex, (match, backslashes, escape) => {
+		if (!escape || backslashes.length % 2 === 0) {
+			return match;
+		}
+
+		return backslashes + escape.slice(0, prefixLength) + escape.slice(prefixLength)[changeCase]();
+	});
 
 	if (fixed !== original) {
 		return {
@@ -97,7 +107,8 @@ const create = context => {
 	});
 
 	context.on('Literal', node => {
-		if (isStringLiteral(node)) {
+		// In quoted JSX attributes, backslashes are literal characters.
+		if (isStringLiteral(node) && node.parent.type !== 'JSXAttribute') {
 			return getProblem({
 				node,
 				original: node.raw,
@@ -108,10 +119,12 @@ const create = context => {
 
 	context.on('Literal', node => {
 		if (isRegexLiteral(node)) {
+			// In legacy patterns, braced escapes can match literal text whose case matters.
+			const regex = /[uv]/v.test(node.regex.flags) ? escapePatternCase : legacyEscapePatternCase;
 			return getProblem({
 				node,
 				original: node.raw,
-				regex: escapePatternCase,
+				regex,
 				lowercase: isLowercase,
 			});
 		}

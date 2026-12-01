@@ -1,6 +1,25 @@
+import {test as nodeTest} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {Linter} from 'eslint';
 import {getTester} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+nodeTest('template escape fixes preserve cooked segments after backslash runs', t => {
+	const linter = new Linter();
+	const config = {
+		plugins: {fixture: {rules: {'consistent-template-literal-escape': rule}}},
+		rules: {'fixture/consistent-template-literal-escape': 'error'},
+	};
+	for (const length of [0, 1, 2, 3, 257, 258]) {
+		const backslashes = '\\'.repeat(length);
+		const code = `\`${backslashes}$\\{start}\${value}${backslashes}$\\{end}\``;
+		const {fixed, messages, output} = linter.verifyAndFix(code, config);
+		t.assert.strictEqual(fixed, true);
+		t.assert.deepStrictEqual(messages, []);
+		t.assert.strictEqual(runInNewContext(output, {value: 42}), runInNewContext(code, {value: 42}));
+	}
+});
 
 test.snapshot({
 	valid: [

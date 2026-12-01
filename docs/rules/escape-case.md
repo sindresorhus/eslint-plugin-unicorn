@@ -13,6 +13,8 @@ Enforces a consistent escaped value style by defining escape sequence values wit
 
 Tagged template literals are ignored because tag functions can observe the raw escape sequences.
 
+The rule checks braced Unicode escapes in `u` and `v` regex literals.
+
 In SOML, the configured case is ignored because Unicode escapes must use lowercase hexadecimal digits. Literal strings and keys are skipped.
 
 In TOML, it checks basic strings and quoted keys, including multiline strings. It preserves `\u` and `\U` prefixes and also normalizes parser-tolerated `\x` escapes, which TOML 1.0 does not define. Literal strings and keys are skipped.
