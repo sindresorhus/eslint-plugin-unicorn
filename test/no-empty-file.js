@@ -206,6 +206,38 @@ test.snapshot({
 	],
 });
 
+test({
+	valid: [
+		{code: '// Compiler metadata follows.\n/// <reference lib="dom" />\n;', filename: 'example.ts'},
+		{code: '/// <REFERENCE path="./types.d.ts" />', filename: 'example.ts'},
+		{code: '/// <AMD-Module name="example" />', filename: 'example.ts'},
+		{code: '/// <amd-module name="example" />', filename: 'example.ts'},
+		{code: '/// <reference path="./types>generated.d.ts" />', filename: 'example.ts'},
+		{
+			code: '<script lang="ts">\n/// <reference types="vite/client" />\n</script>',
+			filename: 'example.vue',
+			languageOptions: {parser: parsers.vue},
+		},
+		{code: '/// Notes for later.', filename: 'example.ts', options: [{allowComments: true}]},
+	],
+	invalid: [
+		...[
+			'/// Notes for later.',
+			'//// <reference types="example" />',
+			'/// <summary>Example</summary>',
+			'/// <reference/>',
+			';\n/// <reference types="example" />',
+			'"use strict";\n/// <reference types="example" />',
+		].map(code => ({code, filename: 'example.ts', errors: [{messageId: 'no-empty-file'}]})),
+		{
+			code: '<script lang="ts">\n;\n/// <reference types="vite/client" />\n</script>',
+			filename: 'example.vue',
+			languageOptions: {parser: parsers.vue},
+			errors: [{messageId: 'no-empty-file'}],
+		},
+	],
+});
+
 // Test for https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2175
 test.typescript({
 	valid: [

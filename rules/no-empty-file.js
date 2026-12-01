@@ -28,10 +28,14 @@ const isRegularComment = node =>
 	|| node.type === 'Block';
 
 const isTripleSlashDirective = node =>
-	node.type === 'Line' && node.value.startsWith('/');
+	node.type === 'Line' && /^\/\s*<(?:reference|amd-dependency|amd-module)\s.*?\/>/iv.test(node.value);
 
-const hasTripleSlashDirectives = comments =>
-	comments.some(currentNode => isTripleSlashDirective(currentNode));
+const hasTripleSlashDirectives = (comments, sourceCode) => {
+	// TypeScript only reads triple-slash directives from comments before the first statement.
+	const [firstStatement] = sourceCode.ast.body;
+	const firstStatementStart = firstStatement ? sourceCode.getRange(firstStatement)[0] : Infinity;
+	return comments.some(comment => isTripleSlashDirective(comment) && sourceCode.getRange(comment)[1] <= firstStatementStart);
+};
 
 const hasAllowedComments = (context, comments = getComments(context)) =>
 	comments.some(comment => !isEslintDisableOrEnableDirective(context, comment));
@@ -115,7 +119,7 @@ const create = context => {
 			return;
 		}
 
-		if (hasTripleSlashDirectives(comments)) {
+		if (hasTripleSlashDirectives(comments, sourceCode)) {
 			return;
 		}
 
