@@ -14,6 +14,19 @@ const typeAware = code => ({
 	},
 });
 
+test({
+	valid: [
+		'enum Key {Safe = 9007199254740991} object[Key.Safe];',
+		'enum Key {Label = "9007199254740992"} object[Key.Label];',
+		'enum Key {Entry = 1} object[Key[1]];',
+	].map(code => typeAware(code)),
+	invalid: [
+		'enum Key {Large = 9007199254740992} object[Key.Large];',
+		'enum Key {Large = 9007199254740992} const output = {[Key["Large"]]: value};',
+		'const enum Key {Small = -9007199254740992} const key = Key.Small; object[key];',
+	].map(code => ({...typeAware(code), errors: [{messageId: 'no-unsafe-property-key'}]})),
+});
+
 test.snapshot({
 	valid: [
 		'object["key"]',

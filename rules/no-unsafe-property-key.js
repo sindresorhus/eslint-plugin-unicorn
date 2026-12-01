@@ -458,9 +458,12 @@ function getStaticPropertyKeyType(node, context, visitedVariables = new Set()) {
 		}
 
 		case 'MemberExpression': {
-			return isTypeScriptEnumMemberAccess(node, context)
-				? nonTarget
-				: getExpressionStaticPropertyKeyType(node, context);
+			if (isTypeScriptEnumMemberAccess(node, context)) {
+				// With type information, a numeric enum member can still be an unsafe number.
+				return getTypeInformationPropertyKeyType(node, context) === target ? target : nonTarget;
+			}
+
+			return getExpressionStaticPropertyKeyType(node, context);
 		}
 
 		case 'TSAsExpression':
