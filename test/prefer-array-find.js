@@ -30,6 +30,36 @@ const getSuggestionError = (messageId, output, method = 'find') => ({
 	suggestions: [{messageId: SUGGESTION_ID, data: {method}, output}],
 });
 
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'const[first] = array.filter(value => value > 0);',
+			output: 'const first = array.find(value => value > 0);',
+			errors: [{messageId: ERROR_DESTRUCTURING_DECLARATION}],
+		},
+		{
+			code: 'for (let[first] = array.filter(predicate); first; ) {}',
+			errors: [getSuggestionError(ERROR_DESTRUCTURING_DECLARATION, 'for (let first = array.find(predicate); first; ) {}')],
+		},
+		{
+			code: 'const matches = array.filter(value => value > 0); var[first] = matches;',
+			output: 'const match = array.find(value => value > 0); var first = match;',
+			errors: [{messageId: ERROR_DECLARATION}],
+		},
+		{
+			code: 'const initial = 0,[first] = array.filter(value => value > initial);',
+			output: 'const initial = 0,first = array.find(value => value > initial);',
+			errors: [{messageId: ERROR_DESTRUCTURING_DECLARATION}],
+		},
+		{
+			code: 'const[{name}] = array.filter(value => value);',
+			output: 'const{name} = array.find(value => value);',
+			errors: [{messageId: ERROR_DESTRUCTURING_DECLARATION}],
+		},
+	],
+});
+
 for (const languageOptions of [
 	{},
 	{parser: parsers.typescript},
@@ -550,6 +580,16 @@ test({
 		// Test `[item] = …`
 		// Not `AssignmentExpression`
 		'function a([foo] = array.filter(bar)) {}',
+		// A destructuring assignment evaluates to the original array.
+		'const matches = ([first] = array.filter(value => value > 0));',
+		'function getMatches() { return ([first] = array.filter(predicate)); }',
+		'for (; ([first] = array.filter(predicate)); ) {}',
+		'const getMatches = () => ([first] = array.filter(value => value > 0));',
+		'const matches = (prepare(), [first] = array.filter(value => value > 0));',
+		{
+			code: 'const matches = ([first] = array.filter(value => value > 0)) as number[];',
+			languageOptions: {parser: parsers.typescript},
+		},
 		// Not `ArrayPattern`
 		'foo = array.filter(bar)',
 		'items = array.filter(bar)', // Plural variable name.
@@ -610,6 +650,15 @@ test({
 		{
 			code: 'for ([i] = array.filter(bar); i< 10; i++) {}',
 			errors: [getSuggestionError(ERROR_DESTRUCTURING_ASSIGNMENT, 'for (i = array.find(bar); i< 10; i++) {}')],
+		},
+		{
+			code: 'for (; condition; [first] = array.filter(predicate)) {}',
+			errors: [getSuggestionError(ERROR_DESTRUCTURING_ASSIGNMENT, 'for (; condition; first = array.find(predicate)) {}')],
+		},
+		{
+			code: 'const available = ([first] = array.filter(value => value > 0), true);',
+			output: 'const available = (first = array.find(value => value > 0), true);',
+			errors: [{messageId: ERROR_DESTRUCTURING_ASSIGNMENT}],
 		},
 		// `no-semi` style
 		{
@@ -687,6 +736,7 @@ test({
 		'const foo = array.find(bar); [first] = foo;',
 		'const foo = array.filter(bar); const [first] = notFoo;',
 		'const foo = array.filter(bar); [first] = notFoo;',
+		'const matches = array.filter(value => value > 0); consume(([first] = matches));',
 		'const foo = array.filter(bar); const first = foo;',
 		'const foo = array.filter(bar); first = foo;',
 		'const foo = array.filter(bar); const {0: first} = foo;',

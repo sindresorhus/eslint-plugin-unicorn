@@ -67,3 +67,5 @@ const item = array.filter(x => isUnicorn(x)).pop();
 ## Caveats
 
 A destructuring default (`const [foo = bar] = array.filter(baz)`) is reported but not fixed or suggested. A destructuring default only applies to `undefined`, while `??` also applies to `null` and `||` to every falsy value, so no replacement operator preserves the found element.
+
+The rule checks destructuring assignments only when their result, the full filtered array, is unused.

@@ -1,6 +1,7 @@
 import {isParenthesized, findVariable} from '@eslint-community/eslint-utils';
 import {
 	extendFixRange,
+	fixSpaceAroundKeyword,
 	removeMemberExpressionProperty,
 	removeMethodCall,
 	renameVariable,
@@ -8,6 +9,7 @@ import {
 import {
 	isLeftHandSide,
 	isReferenceContext,
+	isValueNotUsable,
 	getOutermostChainAndTypeScriptExpression,
 	singular,
 	getParenthesizedRange,
@@ -105,7 +107,8 @@ const getDestructuringLeftAndRight = node => {
 		return {};
 	}
 
-	if (node.type === 'AssignmentExpression') {
+	// A used destructuring assignment evaluates to the entire array, even if it only binds the first element.
+	if (node.type === 'AssignmentExpression' && (isValueNotUsable(node) || (node.parent.type === 'ForStatement' && node.parent.test !== node))) {
 		return node;
 	}
 
@@ -153,6 +156,9 @@ function * fixDestructuring(node, fixer, context, {abort}) {
 
 	const leftText = sourceCode.getText(element);
 	yield fixer.replaceText(left, leftText);
+	if (node.type === 'VariableDeclarator' && element.type === 'Identifier') {
+		yield fixSpaceAroundKeyword(fixer, left, context);
+	}
 
 	// `AssignmentExpression` always starts with `[` or `(`, so we don't need check ASI
 	if (!assignmentNeedParenthesize(node, sourceCode)) {
@@ -277,13 +283,7 @@ const create = context => {
 
 	// `[foo] = array.filter()`
 	context.on('AssignmentExpression', node => {
-		if (!(
-			node.left.type === 'ArrayPattern'
-			&& node.left.elements.length === 1
-			&& node.left.elements[0]
-			&& node.left.elements[0].type !== 'RestElement'
-			&& isArrayFilterCall(node.right, context, {optionalMember: false})
-		)) {
+		if (!isDestructuringFirstElement(node.right) || !isArrayFilterCall(node.right, context, {optionalMember: false})) {
 			return;
 		}
 
