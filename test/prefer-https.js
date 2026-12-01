@@ -158,6 +158,11 @@ ruleTest.snapshot({
 		'const element = <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d=""/></svg>;',
 		'const element = <html xmlns="http://www.w3.org/1999/xhtml"></html>;',
 		'const element = <tag xmlns:ns="http://example.com/ns"></tag>;',
+		'const element = <tag xmlns:application-design-system-components="http://example.com/ns"></tag>;',
+		'const element = <tag xmlns:日本語="http://example.com/ns" />;',
+		String.raw`const markup = "<svg xmlns:ns=\"http://example.com/ns\" />";`,
+		String.raw`const markup = '<svg xmlns:ελληνικά=\'http://example.com/ns\' />';`,
+		`const element = <tag xmlns = ${' '.repeat(40)}"http://example.com/ns" />;`,
 		// Hyphenated NCName prefix (XML allows hyphens in namespace prefixes)
 		'const element = <tag xmlns:xsl-fo="http://www.w3.org/1999/XSL/Format"></tag>;',
 		// Single-quoted attribute value
@@ -260,6 +265,17 @@ ruleTest.snapshot({
 		// A reserved suffix only counts as the last label
 		'const url = "http://test.com";',
 		'const url = "http://local.example.com";',
+	],
+});
+
+ruleTest({
+	valid: [],
+	invalid: [
+		{
+			code: 'const 日本xmlns = "http://example.com/ns";',
+			output: 'const 日本xmlns = "https://example.com/ns";',
+			errors: 1,
+		},
 	],
 });
 
@@ -382,6 +398,14 @@ const languageCases = [
 		errors: 2,
 	},
 	{
+		name: 'HTML with a long namespace prefix',
+		filename: 'fixture.html',
+		language: 'html/html',
+		code: '<svg xmlns:application-design-system-components="http://example.com/ns"><image href="http://example.com/image.svg" /></svg>',
+		output: '<svg xmlns:application-design-system-components="http://example.com/ns"><image href="https://example.com/image.svg" /></svg>',
+		errors: 1,
+	},
+	{
 		name: 'CommonMark',
 		filename: 'fixture.md',
 		language: 'markdown/commonmark',
@@ -437,3 +461,80 @@ for (const {name, code, output, language, filename, errors, fixed = true, rule} 
 		);
 	});
 }
+
+ruleTest({
+	valid: ['const entries = [\'http://server.test\',\'support@example.org\'];'],
+	invalid: [
+		{
+			code: 'const url = "http://sindresorhus.com:80/path";',
+			output: 'const url = "https://sindresorhus.com/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://sindresorhus.com:80";',
+			output: 'const url = "https://sindresorhus.com";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: '// See http://user:password@sindresorhus.com:00080?name=value#top',
+			output: '// See https://user:password@sindresorhus.com?name=value#top',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://example.com:80!@example.org/path";',
+			output: 'const url = "https://example.com:80!@example.org/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://example.com:80!@example.org:080/path";',
+			output: 'const url = "https://example.com:80!@example.org:080/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://example.com:80\'@example.org/path";',
+			output: 'const url = "https://example.com:80\'@example.org/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const urls = [\'http://example.com:80\',\'support@example.org\'];',
+			output: 'const urls = [\'https://example.com\',\'support@example.org\'];',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://sindresorhus.com:8080/path";',
+			output: 'const url = "https://sindresorhus.com:8080/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://sindresorhus.com:80" + "81/path";',
+			output: 'const url = "https://sindresorhus.com:80" + "81/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = "http://sindresorhus.com:80" + "/path";',
+			output: 'const url = "https://sindresorhus.com" + "/path";',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const url = (`http://sindresorhus.com:80`) /* keep */ + suffix;',
+			output: 'const url = (`https://sindresorhus.com:80`) /* keep */ + suffix;',
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: 'const portSuffix = "81/path"; <p>http://example.com:80{portSuffix}</p>;',
+			output: 'const portSuffix = "81/path"; <p>https://example.com:80{portSuffix}</p>;',
+			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
+			errors: [{messageId: 'prefer-https'}],
+		},
+		{
+			code: String.raw`const url = "http://sindresorhus.com:80\u0038/path";`,
+			output: String.raw`const url = "https://sindresorhus.com:80\u0038/path";`,
+			errors: [{messageId: 'prefer-https'}],
+		},
+		...['\t', '\r', '\n'].map(separator => ({
+			code: `const url = \`http://sindresorhus.com:80${separator}8/path\`;`,
+			output: `const url = \`https://sindresorhus.com:80${separator}8/path\`;`,
+			errors: [{messageId: 'prefer-https'}],
+		})),
+	],
+});

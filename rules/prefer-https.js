@@ -1,5 +1,12 @@
 import {isRegExp} from 'node:util/types';
-import {matchesAnyRegExp, onRoot, toLocation} from './utils/index.js';
+import {getStaticStringValue} from './ast/index.js';
+import {
+	getOutermostTypeScriptExpression,
+	matchesAnyRegExp,
+	onRoot,
+	toLocation,
+	unwrapTypeScriptExpression,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-https';
 const messages = {
@@ -7,6 +14,7 @@ const messages = {
 };
 
 const URL_PATTERN = /(?<![\w+\-.])(?<protocol>https?):\/\/(?<authority>[^\s!"#'(),/;<>?\\\]`{}]+)[^\s!"'(),;<>\\\]`{}]*/giu;
+const USERINFO_CONTINUATION = /(?:[\w!$&'()*+,\-.:;=~]|%[\da-f]{2})*@/iuy;
 
 // These URIs are opaque identifiers defined to use the `http:` scheme. They are not network requests and must not be rewritten.
 const IGNORED_IDENTIFIER_URIS = new Set([
@@ -104,12 +112,47 @@ function shouldReport(authority) {
 	return Boolean(hostname && hasPublicTld(hostname));
 }
 
+// The inner negative lookbehind prevents matching names ending in "xmlns" (e.g. notxmlns, $xmlns, or data-xmlns).
+// Common XML NCNames include Unicode name characters, hyphens, and dots (e.g. xmlns:xsl-fo). Quotes may be escaped in host-language strings.
+const XML_NAMESPACE_PREFIX = /(?<=(?<![\p{ID_Continue}\p{Join_Control}#$\-.:])xmlns(?::[\p{ID_Continue}\p{Join_Control}\-.]+)?\s*=\s*(?:\\?["'])?)/ivy;
+
 function isXmlNamespaceValue(text, matchIndex) {
-	// 30 chars covers `xmlns:somePrefix="` with a prefix up to 22 chars long.
-	const preceding = text.slice(Math.max(0, matchIndex - 30), matchIndex);
-	// The negative lookbehind prevents matching names ending in "xmlns" (e.g. notxmlns, $xmlns, or data-xmlns).
-	// [\w.-]+ covers XML NCNames, which allow hyphens and dots (e.g. xmlns:xsl-fo).
-	return /(?<![\w#$\-.:])xmlns(?::[\w\-.]+)?\s*=\s*["']?$/i.test(preceding);
+	// Start at the URL so no prefix length limit or scan of preceding source is needed.
+	XML_NAMESPACE_PREFIX.lastIndex = matchIndex;
+	return XML_NAMESPACE_PREFIX.test(text);
+}
+
+function canContinuePort(sourceCode, end) {
+	const nextCharacter = sourceCode.text[end];
+	const isQuote = /["'`]/u.test(nextCharacter ?? '');
+	const node = isQuote ? sourceCode.getNodeByRangeIndex?.(end - 1) : undefined;
+	const closesNode = node && sourceCode.getRange(node)[1] === end + 1;
+
+	// RFC 3986 user information can contain punctuation the source scanner uses as a boundary.
+	USERINFO_CONTINUATION.lastIndex = end;
+	if (!closesNode && USERINFO_CONTINUATION.test(sourceCode.text)) {
+		return true;
+	}
+
+	// An interpolation, escape, tab, or line break can continue the port in source code.
+	if (/[\t\n\r\\{]/u.test(nextCharacter ?? '')) {
+		return true;
+	}
+
+	if (!isQuote) {
+		return false;
+	}
+
+	const expression = node?.type === 'TemplateElement' ? node.parent : node;
+	const fragment = expression && getOutermostTypeScriptExpression(expression);
+	const parent = fragment?.parent;
+	// The raw scanner cannot see a port that continues in another operand.
+	if (parent?.type !== 'BinaryExpression' || parent.operator !== '+') {
+		return false;
+	}
+
+	const suffix = parent.left === fragment ? getStaticStringValue(unwrapTypeScriptExpression(parent.right)) : undefined;
+	return !['/', '?', '#'].includes(suffix?.[0]);
 }
 
 /**
@@ -156,13 +199,20 @@ const create = context => {
 				continue;
 			}
 
-			const end = start + 'http://'.length + match.groups.authority.length;
+			const {authority} = match.groups;
+			const end = start + 'http://'.length + authority.length;
 
 			context.report({
 				node,
 				loc: toLocation([start, end], context),
 				messageId: MESSAGE_ID,
-				fix: fixer => fixer.replaceTextRange([start, start + 4], 'https'),
+				fix(fixer) {
+					// An explicit HTTP default port is equivalent to an omitted port.
+					const httpsAuthority = authority.replace(/:0*80$/u, '');
+					return authority === httpsAuthority || canContinuePort(sourceCode, end)
+						? fixer.replaceTextRange([start, start + 4], 'https')
+						: fixer.replaceTextRange([start, end], `https://${httpsAuthority}`);
+				},
 			});
 		}
 	});

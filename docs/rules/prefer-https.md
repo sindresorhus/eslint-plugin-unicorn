@@ -17,6 +17,8 @@ URLs without a public-looking top-level domain are ignored. For example, `http:/
 
 Some well-known XML identifiers and the JSON Schema meta-schema identifiers (like `http://json-schema.org/draft-07/schema#`) are also ignored because rewriting them to `https:` would change their meaning.
 
+The fix drops an unambiguous HTTP port `80` to use the HTTPS default. It preserves other or ambiguous ports. See [RFC 9110, section 4.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-4.2).
+
 ## Options
 
 ### ignore
