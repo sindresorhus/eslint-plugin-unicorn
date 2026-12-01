@@ -91,6 +91,7 @@ The indexed access example gets an editor suggestion. Removing the guard changes
 
 ## Exceptions
 
+- Console output keeps explicit `undefined` arguments, including in `node:console` imports and direct `const` aliases.
 - A `var` initializer can reset an existing binding.
 - Removing a default on the parameter itself can change the function's `length`.
 - Getters written with `get` keep `return undefined` to satisfy [`getter-return`](https://eslint.org/docs/latest/rules/getter-return).

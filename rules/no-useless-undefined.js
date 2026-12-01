@@ -7,11 +7,14 @@ import {
 } from './fix/index.js';
 import {
 	isFunction,
+	isIdentifierNamed,
 	isMemberExpression,
 	isUndefined,
 } from './ast/index.js';
 import {
+	getConstVariableInitializer,
 	getEnclosingFunction,
+	getIdentifierReference,
 	getParenthesizedRange,
 	getStaticNumberValue,
 	hasCommentInRange,
@@ -121,18 +124,87 @@ const methodsWithUndefinedArgument = new Set([
 	// https://vuejs.org/api/reactivity-core.html#ref
 	'ref',
 ]);
-const shouldIgnoreCall = call => {
+
+const consoleOutputMethods = new Set(['assert', 'debug', 'dirxml', 'error', 'group', 'groupCollapsed', 'info', 'log', 'timeLog', 'trace', 'warn']);
+const consoleModuleNames = new Set(['console', 'node:console']);
+const processModuleNames = new Set(['process', 'node:process']);
+
+function getBuiltinReceiverReference(receiver, name) {
+	receiver = unwrapChainAndTypeScriptExpression(receiver);
+	if (isIdentifierNamed(receiver, name)) {
+		return receiver;
+	}
+
+	if (receiver?.type === 'MemberExpression' && getPropertyName(receiver) === name) {
+		const object = unwrapChainAndTypeScriptExpression(receiver.object);
+		if (isIdentifierNamed(object, 'globalThis')) {
+			return object;
+		}
+	}
+}
+
+function getImportSpecifier(identifier, moduleNames, context) {
+	if (identifier.type !== 'Identifier') {
+		return;
+	}
+
+	const reference = getIdentifierReference(identifier, context.sourceCode.getScope(identifier));
+	const [definition] = reference?.resolved?.defs ?? [];
+	if (definition?.type === 'ImportBinding' && definition.parent.type === 'ImportDeclaration' && moduleNames.has(definition.parent.source.value)) {
+		return definition.node;
+	}
+}
+
+const getImportedName = specifier => specifier?.type === 'ImportSpecifier' ? specifier.imported.name ?? specifier.imported.value : undefined;
+
+const resolveConstAlias = (node, context) => unwrapChainAndTypeScriptExpression(getConstVariableInitializer(node, context) ?? node);
+
+function isConsoleOutputCall(callee, context) {
+	callee = resolveConstAlias(callee, context);
+	if (callee.type !== 'MemberExpression') {
+		return consoleOutputMethods.has(getImportedName(getImportSpecifier(callee, consoleModuleNames, context)));
+	}
+
+	if (!consoleOutputMethods.has(getPropertyName(callee))) {
+		return false;
+	}
+
+	const receiver = resolveConstAlias(unwrapChainAndTypeScriptExpression(callee.object), context);
+	const reference = getBuiltinReceiverReference(receiver, 'console');
+	const specifier = getImportSpecifier(receiver, consoleModuleNames, context);
+	return (reference && isGlobalIdentifier(reference, context))
+		|| specifier?.type === 'ImportDefaultSpecifier'
+		|| specifier?.type === 'ImportNamespaceSpecifier'
+		|| getImportedName(specifier) === 'default';
+}
+
+const shouldIgnoreCall = (call, context) => {
 	const callee = unwrapChainAndTypeScriptExpression(call.callee);
+	if (isConsoleOutputCall(callee, context)) {
+		return true;
+	}
+
 	let name;
 
 	if (callee.type === 'Identifier') {
 		name = callee.name;
 	} else if (callee.type === 'MemberExpression') {
 		name = getPropertyName(callee);
-		// Ignore bound arguments in `Function#bind()`, but allow removing an undefined `this` argument.
-		if (name === 'bind' && call.arguments.length !== 1) {
+
+		// Preserve forwarded arguments in `Function#bind()` and `Function#call()`. An undefined `this` argument can be omitted when there are no other arguments.
+		if ((name === 'bind' || name === 'call') && call.arguments.length > 1) {
 			return true;
 		}
+	}
+
+	// These APIs pass additional arguments to the callback, including explicit `undefined` values.
+	if (
+		call.arguments.length > 1
+		&& (name === 'nextTick'
+			|| (name === 'try' && getBuiltinReceiverReference(callee.object, 'Promise'))
+			|| getImportedName(getImportSpecifier(callee, processModuleNames, context)) === 'nextTick')
+	) {
+		return true;
 	}
 
 	return compareFunctionNames.has(name)
@@ -474,7 +546,7 @@ const create = context => {
 		const argumentNodes = node.arguments;
 		const lastArgument = argumentNodes.at(-1);
 
-		if (!isGlobalUndefined(lastArgument) || shouldIgnoreCall(node)) {
+		if (!isGlobalUndefined(lastArgument) || shouldIgnoreCall(node, context)) {
 			return;
 		}
 

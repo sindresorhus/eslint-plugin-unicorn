@@ -21,6 +21,41 @@ const optionsIgnoreArguments = [{checkArguments: false}];
 const optionsIgnoreArrowFunctionBody = [{checkArrowFunctionBody: false}];
 
 test({
+	valid: [
+		'setTimeout(callback, 0, undefined);',
+		'window.setInterval(callback, 100, payload, undefined);',
+		'setImmediate(callback, undefined);',
+		'process.nextTick(callback, undefined);',
+		'import {nextTick} from "node:process"; nextTick(callback, payload, undefined);',
+		'import {nextTick as tick} from "node:process"; tick(callback, undefined);',
+		'import {nextTick as tick} from "process"; tick(callback, undefined);',
+		'import {nextTick as tick} from "node:process"; function run(value = tick(callback, undefined)) { const tick = local; return value; }',
+		'process.nextTick(...args, undefined);',
+		'Promise.try(callback, undefined);',
+		'Promise["try"]?.(callback, payload, undefined);',
+		'globalThis.Promise.try((...values) => values.length, undefined);',
+		'globalThis["Promise"]?.["try"](callback, undefined);',
+		'Array.prototype.reduce.call([], reducer, undefined);',
+		'(fn?.["call"])(receiver, undefined);',
+	],
+	invalid: [
+		['Promise.resolve(undefined);', 'Promise.resolve();'],
+		['fn.call(undefined);', 'fn.call();'],
+		['fn["call"]?.(undefined);', 'fn["call"]?.();'],
+		['service.try(callback, undefined);', 'service.try(callback);'],
+		['import {nextTick as tick} from "node:process"; function run(tick) { tick(callback, undefined); }', 'import {nextTick as tick} from "node:process"; function run(tick) { tick(callback); }'],
+	].map(([code, output]) => ({code, output, errors})),
+});
+
+test.typescript({
+	valid: [
+		'(globalThis.Promise as PromiseConstructor).try(callback, undefined);',
+		'(fn as Function).call(receiver, undefined);',
+	],
+	invalid: [],
+});
+
+test({
 	valid: [],
 	invalid: [
 		[
@@ -1132,6 +1167,47 @@ test({
 		{
 			code: 'class Foo { set bar(value) { return undefined; } }',
 			output: 'class Foo { set bar(value) { return; } }',
+			errors,
+		},
+	],
+});
+
+test({
+	valid: [
+		'console.log(undefined);',
+		'console.dirxml(undefined);',
+		'console.timeLog("timer", undefined);',
+		'globalThis.console.log(undefined);',
+		'globalThis["console"]?.["dirxml"](undefined);',
+		'console.error("Missing value", undefined);',
+		'console[`warn`](undefined);',
+		'console.trace("value:", undefined);',
+		'console.assert(false, undefined);',
+		'console.group(undefined);',
+		'console.groupCollapsed(undefined);',
+		'import {log, error as printError} from "node:console"; log(undefined); printError(undefined);',
+		'import {log} from "console"; log(undefined);',
+		'import * as logger from "node:console"; logger.log(undefined);',
+		'import logger from "node:console"; logger.log(undefined);',
+		'const print = console.log; print(undefined);',
+		'const logger = globalThis.console; logger.warn(undefined);',
+		'import {log} from "node:console"; const print = log; print(undefined);',
+	],
+	invalid: [
+		{
+			code: 'function run(globalThis) { globalThis.console.log(undefined); }',
+			output: 'function run(globalThis) { globalThis.console.log(); }',
+			errors,
+		},
+		{
+			code: 'let print = console.log; print = other; print(undefined);',
+			output: 'let print = console.log; print = other; print();',
+			errors,
+		},
+		{
+			code: 'import print = external.print; print(undefined);',
+			output: 'import print = external.print; print();',
+			languageOptions: {parser: parsers.typescript},
 			errors,
 		},
 	],
