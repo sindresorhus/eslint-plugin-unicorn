@@ -1,7 +1,6 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {
 	getConstVariableInitializer,
-	getDuplicateArrayElements,
 	getVariableIdentifiers,
 	isComparableStaticValue,
 	isLeftHandSide,
@@ -75,7 +74,7 @@ const isIdentifierInitializedWithArray = (node, context, visitedInitializers = n
 
 	visitedInitializers.add(initializer);
 
-	return isArrayMethodCall(initializer, context, visitedInitializers);
+	return isArrayReceiver(initializer, context, visitedInitializers);
 };
 
 const isIncludesCall = node =>
@@ -159,20 +158,28 @@ const getStaticArrayLength = (node, context) => {
 
 const hasSpread = nodes => nodes.some(node => node?.type === 'SpreadElement');
 
-const isStaticComparableArrayElement = (element, context) => {
-	const result = getStaticValueIfNoSideEffects(element, context);
+const isKnownUniqueArrayExpression = (node, context) => {
+	if (node.type !== 'ArrayExpression') {
+		return false;
+	}
 
-	return result
-		&& isComparableStaticValue(result.value)
-		&& !Object.is(result.value, -0);
+	const seen = new Set();
+	for (const element of node.elements) {
+		if (!element || element.type === 'SpreadElement') {
+			return false;
+		}
+
+		const result = getStaticValueIfNoSideEffects(element, context);
+		// Set preserves insertion order and uses SameValueZero, but normalizes negative zero when iterated.
+		if (!result || !isComparableStaticValue(result.value) || Object.is(result.value, -0) || seen.has(result.value)) {
+			return false;
+		}
+
+		seen.add(result.value);
+	}
+
+	return true;
 };
-
-const isKnownUniqueArrayExpression = (node, context) =>
-	node.type === 'ArrayExpression'
-	&& !hasSpread(node.elements)
-	&& node.elements.every(Boolean)
-	&& node.elements.every(element => isStaticComparableArrayElement(element, context))
-	&& getDuplicateArrayElements(node.elements, context).length === 0;
 
 const isLengthProperty = property => {
 	if (

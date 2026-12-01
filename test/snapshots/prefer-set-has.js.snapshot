@@ -1765,6 +1765,23 @@ Output:
 
 `;
 
+exports[`prefer-set-has > invalid(53): const items = [1, 2]; const alias = items; const values = alias.slice(); values.includes(1); values.includes(2); 1`] = `
+
+  1 | const items = [1, 2]; const alias = items; const values = alias.slice(); values.includes(1); values.includes(2);
+
+`;
+
+exports[`prefer-set-has > invalid(53): const items = [1, 2]; const alias = items; const values = alias.slice(); values.includes(1); values.includes(2); 2`] = `
+
+Message:
+> 1 | const items = [1, 2]; const alias = items; const values = alias.slice(); values.includes(1); values.includes(2);
+    |                                                  ^^^^^^ \`values\` should be a \`Set\`, and use \`values.has()\` to check existence or non-existence.
+
+Output:
+  1 | const items = [1, 2]; const alias = items; const values = new Set(alias.slice()); values.has(1); values.has(2);
+
+`;
+
 exports[`prefer-set-has > invalid(6): const foo = Array.from('hello');\nfunction unicorn() {\n\treturn foo.includes('h');\n} 1`] = `
 
 Options:

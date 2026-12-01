@@ -8,6 +8,18 @@ const createError = name => ({
 	data: {name},
 });
 
+test({
+	valid: [
+		'const values = [undefined, void 0, 1]; const count = values.length; const hasValue = value => values.includes(value);',
+		'const values = [null, 1, null]; const count = values.length; const hasValue = value => values.includes(value);',
+	],
+	invalid: [{
+		code: 'const values = [1, 1n, "1", NaN, undefined, null]; const count = values.length; const hasValue = value => values.includes(value);',
+		output: 'const values = new Set([1, 1n, "1", NaN, undefined, null]); const count = values.size; const hasValue = value => values.has(value);',
+		errors: [createError('values')],
+	}],
+});
+
 const createTypeScriptFixCase = (typeAnnotation, setTypeAnnotation) => ({
 	code: outdent`
 		const a: ${typeAnnotation} = ['foo', 'bar']
@@ -1117,6 +1129,7 @@ test.snapshot({
 				return bar.includes(1);
 			}
 		`,
+		'const items = [1, 2]; const alias = items; const values = alias.slice(); values.includes(1); values.includes(2);',
 	],
 });
 
