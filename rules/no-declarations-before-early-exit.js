@@ -1,10 +1,12 @@
-import {isCommentToken, hasSideEffect} from '@eslint-community/eslint-utils';
+import {isCommentToken, isSemicolonToken, hasSideEffect} from '@eslint-community/eslint-utils';
 import {
 	containsNode,
 	containsSuspensionPoint,
 	getReferencesInside,
 	isBranchExit,
 	isReactHookName,
+	linebreakPattern,
+	needsSemicolon,
 	trackBranchExits,
 } from './utils/index.js';
 import {isInTypeQuery} from './ast/index.js';
@@ -101,16 +103,34 @@ const shouldFix = ({
 	&& !hasCommentNextTo(sourceCode, guardStatement, 'after')
 	&& !sourceCode.commentsExistBetween(declaration, guardStatement);
 
-function getFix(sourceCode, declaration, guardStatement) {
+function getFix(context, declaration, guardStatement) {
+	const {sourceCode} = context;
 	const declarationText = sourceCode.getText(declaration);
 	const guardText = sourceCode.getText(guardStatement);
 	const [declarationStart, declarationEnd] = sourceCode.getRange(declaration);
 	const [guardStart, guardEnd] = sourceCode.getRange(guardStatement);
 	const separator = sourceCode.text.slice(declarationEnd, guardStart);
 
+	const guardLastToken = sourceCode.getLastToken(guardStatement);
+	const guardNeedsSemicolon = !linebreakPattern.test(separator)
+		&& (
+			needsSemicolon(guardLastToken, context)
+			|| ['break', 'continue', 'debugger'].includes(guardLastToken.value)
+		);
+
+	const nextToken = sourceCode.getTokenAfter(guardStatement);
+	const declarationLastToken = sourceCode.getLastToken(declaration);
+	const declarationNeedsSemicolon = !isSemicolonToken(declarationLastToken)
+		&& nextToken
+		&& nextToken.value !== '}'
+		&& (
+			sourceCode.getLoc(guardLastToken).end.line === sourceCode.getLoc(nextToken).start.line
+			|| needsSemicolon(declarationLastToken, context, nextToken.value)
+		);
+
 	return fixer => fixer.replaceTextRange(
 		[declarationStart, guardEnd],
-		`${guardText}${separator}${declarationText}`,
+		`${guardText}${guardNeedsSemicolon ? ';' : ''}${separator}${declarationText}${declarationNeedsSemicolon ? ';' : ''}`,
 	);
 }
 
@@ -139,16 +159,15 @@ function getProblem({
 		return;
 	}
 
-	if (
-		guardIndex > declarationIndex + 1
-		&& !isSimpleInitializer(declarator.init)
-	) {
+	const simpleInitializer = isSimpleInitializer(declarator.init);
+	if (guardIndex > declarationIndex + 1 && !simpleInitializer) {
 		return;
 	}
 
 	// Moving the declaration below the guard reorders its initializer past the guard's condition. That is unsafe when the two interfere through a shared variable and either side has a side effect, e.g. `const x = array.pop()` before `if (array.length > 0)`, or `const first = array[0]` before `if (array.shift())`.
+	// Simple initializers cannot reference a variable.
 	if (
-		declarator.init
+		!simpleInitializer
 		&& hasCommonReferencedVariable(declarator.init, guardStatement, context)
 		&& (
 			hasSideEffect(declarator.init, sourceCode)
@@ -193,42 +212,34 @@ function getProblem({
 		declarationIndex,
 		guardIndex,
 	})) {
-		problem.fix = getFix(sourceCode, declaration, guardStatement);
+		problem.fix = getFix(context, declaration, guardStatement);
 	}
 
 	return problem;
 }
 
 function * getStatementListProblems(context, statements, branchAlwaysExits) {
-	// Resolve whether each statement is a guard at most once per list, instead of re-running the code-path-analysis check for every declaration/statement pair. Resolve lazily, since only the statements between a declaration and the first guard after it are needed, and the check can walk a whole branch.
-	const guards = [];
-	const isGuardAt = index => {
-		guards[index] ??= isGuardStatement(statements[index], branchAlwaysExits);
-		return guards[index];
-	};
-
-	for (const [declarationIndex, declaration] of statements.entries()) {
-		if (
-			!isLetOrConstDeclaration(declaration)
-			|| declaration.declare
-		) {
+	// Collect declarations until their first guard. Each statement is visited once, and guard checks run only when there are declarations to consider.
+	const pendingDeclarations = [];
+	for (const [guardIndex, statement] of statements.entries()) {
+		if (isLetOrConstDeclaration(statement) && !statement.declare) {
+			pendingDeclarations.push(guardIndex);
 			continue;
 		}
 
-		for (let guardIndex = declarationIndex + 1; guardIndex < statements.length; guardIndex++) {
-			if (!isGuardAt(guardIndex)) {
-				continue;
-			}
+		if (pendingDeclarations.length === 0 || !isGuardStatement(statement, branchAlwaysExits)) {
+			continue;
+		}
 
-			const guardStatement = statements[guardIndex];
-
+		for (const declarationIndex of pendingDeclarations) {
+			const declaration = statements[declarationIndex];
 			for (const declarator of declaration.declarations) {
 				const problem = getProblem({
 					context,
 					statements,
 					declaration,
 					declarator,
-					guardStatement,
+					guardStatement: statement,
 					declarationIndex,
 					guardIndex,
 				});
@@ -237,9 +248,9 @@ function * getStatementListProblems(context, statements, branchAlwaysExits) {
 					yield problem;
 				}
 			}
-
-			break;
 		}
+
+		pendingDeclarations.length = 0;
 	}
 }
 

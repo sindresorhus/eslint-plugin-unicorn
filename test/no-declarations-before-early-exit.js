@@ -7,6 +7,32 @@ const typescriptLanguageOptions = {
 	parserOptions: parsers.typescript.mergeParserOptions(),
 };
 
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'function read(skip) { const result = 1; if (skip) return\nreturn result; }',
+			output: 'function read(skip) { if (skip) return; const result = 1;\nreturn result; }',
+			errors: [{messageId: 'no-declarations-before-early-exit'}],
+		},
+		...['break', 'continue'].map(keyword => ({
+			code: `for (const skip of flags) { const result = 1; if (skip) ${keyword}\nconsume(result); }`,
+			output: `for (const skip of flags) { if (skip) ${keyword}; const result = 1;\nconsume(result); }`,
+			errors: [{messageId: 'no-declarations-before-early-exit'}],
+		})),
+		{
+			code: 'function read(skip) { const result = 1\nif (skip) return;\n[result].forEach(consume); }',
+			output: 'function read(skip) { if (skip) return;\nconst result = 1;\n[result].forEach(consume); }',
+			errors: [{messageId: 'no-declarations-before-early-exit'}],
+		},
+		{
+			code: 'function read(skip) { const result = 1\nif (skip) {return;} return result; }',
+			output: 'function read(skip) { if (skip) {return;}\nconst result = 1; return result; }',
+			errors: [{messageId: 'no-declarations-before-early-exit'}],
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		outdent`
@@ -1223,6 +1249,24 @@ test.snapshot({
 				function log() {
 					console.log(value);
 				}
+			}
+		`,
+		outdent`
+			function run(first, second, other) {
+				const alreadyUsed = 1;
+				const firstResult = 2;
+				if (other) {
+					log(other);
+				}
+				if (first) {
+					return alreadyUsed;
+				}
+				const secondResult = 3;
+				if (second) {
+					return;
+				}
+				const finalResult = 4;
+				return [alreadyUsed, firstResult, secondResult, finalResult];
 			}
 		`,
 	],

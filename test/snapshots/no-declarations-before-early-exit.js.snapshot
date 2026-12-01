@@ -1535,6 +1535,91 @@ Output:
 
 `;
 
+exports[`no-declarations-before-early-exit > invalid(50): function run(first, second, other) {\n\tconst alreadyUsed = 1;\n\tconst firstResult = 2;\n\tif (other) {\n\t\tlog(other);\n\t}\n\tif (first) {\n\t\treturn alreadyUsed;\n\t}\n\tconst secondResult = 3;\n\tif (second) {\n\t\treturn;\n\t}\n\tconst finalResult = 4;\n\treturn [alreadyUsed, firstResult, secondResult, finalResult];\n} 1`] = `
+
+   1 | function run(first, second, other) {
+   2 | 	const alreadyUsed = 1;
+   3 | 	const firstResult = 2;
+   4 | 	if (other) {
+   5 | 		log(other);
+   6 | 	}
+   7 | 	if (first) {
+   8 | 		return alreadyUsed;
+   9 | 	}
+  10 | 	const secondResult = 3;
+  11 | 	if (second) {
+  12 | 		return;
+  13 | 	}
+  14 | 	const finalResult = 4;
+  15 | 	return [alreadyUsed, firstResult, secondResult, finalResult];
+  16 | }
+
+`;
+
+exports[`no-declarations-before-early-exit > invalid(50): function run(first, second, other) {\n\tconst alreadyUsed = 1;\n\tconst firstResult = 2;\n\tif (other) {\n\t\tlog(other);\n\t}\n\tif (first) {\n\t\treturn alreadyUsed;\n\t}\n\tconst secondResult = 3;\n\tif (second) {\n\t\treturn;\n\t}\n\tconst finalResult = 4;\n\treturn [alreadyUsed, firstResult, secondResult, finalResult];\n} 2`] = `
+
+Message:
+   1 | function run(first, second, other) {
+   2 | 	const alreadyUsed = 1;
+>  3 | 	const firstResult = 2;
+     | 	      ^^^^^^^^^^^ Move this declaration after the early exit.
+   4 | 	if (other) {
+   5 | 		log(other);
+   6 | 	}
+   7 | 	if (first) {
+   8 | 		return alreadyUsed;
+   9 | 	}
+  10 | 	const secondResult = 3;
+  11 | 	if (second) {
+  12 | 		return;
+  13 | 	}
+  14 | 	const finalResult = 4;
+  15 | 	return [alreadyUsed, firstResult, secondResult, finalResult];
+  16 | }
+
+`;
+
+exports[`no-declarations-before-early-exit > invalid(50): function run(first, second, other) {\n\tconst alreadyUsed = 1;\n\tconst firstResult = 2;\n\tif (other) {\n\t\tlog(other);\n\t}\n\tif (first) {\n\t\treturn alreadyUsed;\n\t}\n\tconst secondResult = 3;\n\tif (second) {\n\t\treturn;\n\t}\n\tconst finalResult = 4;\n\treturn [alreadyUsed, firstResult, secondResult, finalResult];\n} 3`] = `
+
+Message:
+   1 | function run(first, second, other) {
+   2 | 	const alreadyUsed = 1;
+   3 | 	const firstResult = 2;
+   4 | 	if (other) {
+   5 | 		log(other);
+   6 | 	}
+   7 | 	if (first) {
+   8 | 		return alreadyUsed;
+   9 | 	}
+> 10 | 	const secondResult = 3;
+     | 	      ^^^^^^^^^^^^ Move this declaration after the early exit.
+  11 | 	if (second) {
+  12 | 		return;
+  13 | 	}
+  14 | 	const finalResult = 4;
+  15 | 	return [alreadyUsed, firstResult, secondResult, finalResult];
+  16 | }
+
+Output:
+   1 | function run(first, second, other) {
+   2 | 	const alreadyUsed = 1;
+   3 | 	const firstResult = 2;
+   4 | 	if (other) {
+   5 | 		log(other);
+   6 | 	}
+   7 | 	if (first) {
+   8 | 		return alreadyUsed;
+   9 | 	}
+  10 | 	if (second) {
+  11 | 		return;
+  12 | 	}
+  13 | 	const secondResult = 3;
+  14 | 	const finalResult = 4;
+  15 | 	return [alreadyUsed, firstResult, secondResult, finalResult];
+  16 | }
+
+`;
+
 exports[`no-declarations-before-early-exit > invalid(6): const result = 1;\nif (!bar) {\n\tthrow new Error();\n}\nconsole.log(result); 1`] = `
 
   1 | const result = 1;
