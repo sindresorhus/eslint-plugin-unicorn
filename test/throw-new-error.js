@@ -111,7 +111,7 @@ test.snapshot({
 		// Not `FooError` like
 		'throw lib.getError()',
 		// https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2654 (Effect library)
-		'class QueryError extends Data.TaggedError(\'QueryError\') {}',
+		'const QueryError = Data.TaggedError(\'QueryError\');',
 		{
 			code: outdent`
 				function RegisterServiceError() {
@@ -128,6 +128,14 @@ test.snapshot({
 		{
 			code: outdent`
 				@decorators.RegisterServiceError()
+				export class SomeError extends Error {}
+			`,
+			languageOptions: typescriptDecoratorsLanguageOptions,
+		},
+		{
+			code: outdent`
+				const RegisterServiceError = () => () => {};
+				@(RegisterServiceError() as ClassDecorator)
 				export class SomeError extends Error {}
 			`,
 			languageOptions: typescriptDecoratorsLanguageOptions,
@@ -200,12 +208,23 @@ test({
 // Error factories return functions, not error instances.
 test({
 	valid: [
+		'const CustomError = class extends lib.TaggedError() {};',
 		'class B extends Schema.TaggedError()(\'B\', {message: Schema.String}) {}',
 		'class C extends Schema.Error(\'C\')({message: Schema.String}) {}',
 		'const factory = CustomError()(options);',
 		'const factory = (CustomError())(options);',
 	],
 	invalid: [
+		{
+			code: 'class CustomError extends TaggedError(Error()) {}',
+			output: 'class CustomError extends TaggedError(new Error()) {}',
+			errors: [{messageId: 'throw-new-error'}],
+		},
+		{
+			code: 'const TaggedError = () => Error; new (TaggedError())(Error());',
+			output: 'const TaggedError = () => Error; new (TaggedError())(new Error());',
+			errors: [{messageId: 'throw-new-error'}],
+		},
 		{
 			code: 'consume(CustomError());',
 			output: 'consume(new CustomError());',
@@ -226,12 +245,30 @@ test({
 
 test.typescript({
 	valid: [
+		outdent`
+			declare function TaggedError<Tag extends string>(tag: Tag): new <P>(props: P) => Error & P;
+			class NotFound extends TaggedError('NotFound')<{id: string}> {}
+		`,
+		'const TaggedError = () => () => Error; class NotFound extends (TaggedError() as () => ErrorConstructor)() {}',
+		'const CreateError = () => String.raw; const result = (CreateError() as typeof String.raw)`error`;',
 		'class B extends Schema.TaggedError<B>()(\'B\', {message: Schema.String}) {}',
 		'class C extends Schema.Error<C>(\'C\')({message: Schema.String}) {}',
 		'class B extends RenamedSchema.TaggedError<B>()(\'B\', {message: RenamedSchema.String}) {}',
 		'class B extends TaggedError<B>()(\'B\', {message: Schema.String}) {}',
 	],
-	invalid: [],
+	invalid: [
+		{
+			code: outdent`
+				const TaggedError = (_cause: Error) => Error;
+				class NotFound extends (TaggedError(Error() satisfies Error) as ErrorConstructor) {}
+			`,
+			output: outdent`
+				const TaggedError = (_cause: Error) => Error;
+				class NotFound extends (TaggedError(new Error() satisfies Error) as ErrorConstructor) {}
+			`,
+			errors: [{messageId: 'throw-new-error'}],
+		},
+	],
 });
 
 test({
