@@ -18,7 +18,7 @@ export {
 export {getArithmeticOrBitwiseOperator, isNumericUnaryOperator} from './operators.js';
 
 export {default as isArrowFunctionBody} from './is-arrow-function-body.js';
-export {default as isDirective} from './is-directive.js';
+export {default as isDirective, canBeDirective} from './is-directive.js';
 export {default as isDirectEvalCall} from './is-direct-eval-call.js';
 export {default as isElseIfStatement} from './is-else-if-statement.js';
 export {default as isArgumentsObject} from './is-arguments-object.js';

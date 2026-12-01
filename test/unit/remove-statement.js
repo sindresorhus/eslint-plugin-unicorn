@@ -162,3 +162,33 @@ test('preserves the boundary when adjacent statements are removed together', t =
 test('keeps a separator outside a preceding line comment', t => {
 	t.assert.strictEqual(fix('bar() // keep\nfoo();\n[1].map(bar)'), 'bar() // keep\n;\n[1].map(bar)');
 });
+
+test('does not turn a following string into a directive', t => {
+	t.assert.strictEqual(fix('foo();\n"use client";\nbar();'), ';\n"use client";\nbar();');
+	t.assert.strictEqual(fixGroup('"use client";\r\nfoo(1);\r\nfoo(2);\r\n"use strict";'), '"use client";\r\n;\r\n"use strict";');
+	t.assert.strictEqual(
+		fix('function run(value = 1) {\n\tfoo();\n\t"use strict";\n\treturn value;\n}'),
+		'function run(value = 1) {\n\t;\n\t"use strict";\n\treturn value;\n}',
+	);
+});
+
+test('preserves the directive boundary when earlier statements are also removed', t => {
+	t.assert.strictEqual(
+		fix('function run(value = 0) {\n  foo();\n  // Keep this.\n  foo();\n  "use strict";\n  return value;\n}'),
+		'function run(value = 0) {\n  // Keep this.\n  ;\n  "use strict";\n  return value;\n}',
+	);
+});
+
+test('does not make a script function strict after deleting its first statement', t => {
+	const code = 'function run() {\n\tfoo();\n\t"use strict";\n\treturn this === undefined;\n}\nrun();';
+	const output = fix(code);
+	t.assert.strictEqual(runInNewContext(code, {foo() {}}), false);
+	t.assert.strictEqual(runInNewContext(output), false);
+});
+
+test('removes statements before strings that cannot become directives', t => {
+	t.assert.strictEqual(fix('foo();\n("use strict");'), '("use strict");');
+	t.assert.strictEqual(fix('foo();\n"use strict" + suffix;'), '"use strict" + suffix;');
+	t.assert.strictEqual(fix('bar();\nfoo();\n"use strict";'), 'bar();\n;\n"use strict";');
+	t.assert.strictEqual(fix('if (ready) {\n\tfoo();\n\t"use strict";\n}'), 'if (ready) {\n\t"use strict";\n}');
+});

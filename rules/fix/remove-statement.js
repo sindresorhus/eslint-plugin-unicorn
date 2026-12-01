@@ -1,7 +1,53 @@
 import {isSemicolonToken} from '@eslint-community/eslint-utils';
+import {canBeDirective, isDirective, isFunction} from '../ast/index.js';
 import needsSemicolon from '../utils/needs-semicolon.js';
 
 const isWhitespaceOnly = text => /^\s*$/.test(text);
+
+const isErasedTypeScriptStatement = statement =>
+	statement.type === 'TSTypeAliasDeclaration'
+	|| statement.type === 'TSInterfaceDeclaration'
+	|| statement.type === 'TSDeclareFunction'
+	|| statement.declare === true
+	|| statement.declaration?.declare === true
+	|| statement.importKind === 'type'
+	|| statement.exportKind === 'type';
+
+function couldExposeDirective(firstStatement, lastStatement, context) {
+	const {sourceCode} = context;
+	const {parent} = lastStatement;
+	if (parent.type !== 'Program' && !(parent.type === 'BlockStatement' && isFunction(parent.parent))) {
+		return false;
+	}
+
+	// Outside TypeScript, a directive has to start with a bare string token.
+	const nextToken = sourceCode.getTokenAfter(lastStatement);
+	if (!nextToken || (nextToken.type !== 'String' && !sourceCode.parserServices?.esTreeNodeToTSNodeMap)) {
+		return false;
+	}
+
+	const {body} = parent;
+	const lastIndex = body.indexOf(lastStatement);
+	// At the top level, an erased TypeScript statement cannot separate a directive from the emitted prologue.
+	// In functions, also preserve the source boundary: a new "use strict" directive can make the parameters invalid.
+	if (
+		parent.type === 'Program'
+		&& isErasedTypeScriptStatement(firstStatement)
+		&& body.slice(body.indexOf(firstStatement), lastIndex + 1).every(statement => isErasedTypeScriptStatement(statement))
+	) {
+		return false;
+	}
+
+	// Other fixes can remove earlier statements in the same pass and expose a new directive.
+	for (let index = lastIndex + 1; index < body.length; index++) {
+		const statement = body[index];
+		if (!isErasedTypeScriptStatement(statement)) {
+			return !isDirective(statement) && canBeDirective(statement, context);
+		}
+	}
+
+	return false;
+}
 
 /**
 Remove a statement, or an array of consecutive statements (first to last), along with the surrounding whitespace, while preserving comments. When the preceding expression needs a boundary, replace only the statements with a semicolon.
@@ -18,7 +64,8 @@ export default function removeStatement(statements, context, fixer, preserveSemi
 	const [firstStatement, lastStatement] = Array.isArray(statements) ? [statements[0], statements.at(-1)] : [statements, statements];
 
 	// Removing statements can expose the preceding expression to a following continuation. Preserve the boundary independently of other fixes removing surrounding statements.
-	if (needsSemicolon(sourceCode.getTokenBefore(firstStatement), context)) {
+	// A preceding TypeScript declaration without a semicolon can absorb the separator before it is erased.
+	if (needsSemicolon(sourceCode.getTokenBefore(firstStatement), context) || couldExposeDirective(firstStatement, lastStatement, context)) {
 		return fixer.replaceTextRange([sourceCode.getRange(firstStatement)[0], sourceCode.getRange(lastStatement)[1]], ';');
 	}
 

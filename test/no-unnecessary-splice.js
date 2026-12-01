@@ -5,6 +5,25 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		...[
+			'"use strict" as string;',
+			'type Text = string; ("use strict" satisfies Text);',
+		].map(statement => ({
+			code: `function run(...values: unknown[]) { [].splice(0, 0); ${statement} }`,
+			output: `function run(...values: unknown[]) { ; ${statement} }`,
+			errors: 1,
+		})),
+		{
+			code: 'function run(...values: unknown[]) { [].splice(0, 0); ("use strict") as string; }',
+			output: 'function run(...values: unknown[]) {  ("use strict") as string; }',
+			errors: 1,
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		// Known non-array receiver (type information)
