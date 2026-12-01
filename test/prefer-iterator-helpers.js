@@ -16,6 +16,7 @@ test.snapshot({
 	valid: [
 		// Unknown iterable values are intentionally ignored.
 		'[...iterator].find(fn)',
+		'[...iterable[Symbol.iterator]()].some(value => value)',
 		'[...set].some(fn)',
 		'[...array].every(fn)',
 		'Array.from(set).some(fn)',

@@ -30,7 +30,7 @@ const result = iterator.toArray().filter(element => element > 1);
 const result = iterator.filter(element => element > 1).toArray();
 ```
 
-A named callback is not reported. `Array` callbacks receive the element, the index and the array, while `Iterator` callbacks receive only the element, so a callback that reads the third argument would stop working. A callback declared with one or two parameters is safe and is reported:
+The rule checks only inline callbacks that cannot read the array argument.
 
 ```js
 // ✅ Not reported, its parameter list is not visible here
@@ -39,7 +39,9 @@ const result = iterator.toArray().map(callback);
 
 Cases are reported as suggestions instead of autofixes because moving `toArray()` changes when callbacks run: `Array` methods run after the iterator has been exhausted, while `Iterator` helpers run lazily as the result is consumed. `Array` callbacks also receive an extra `array` argument that `Iterator` callbacks do not.
 
-`flatMap()` has an additional difference: `Array#flatMap()` accepts non-iterable callback results, while `Iterator#flatMap()` requires iterable results.
+For `flatMap()`, a synchronous callback must return an array literal directly. Iterator `flatMap()` also flattens other iterable objects and throws on primitives.
+
+The rule skips calls with multiple type arguments and withholds suggestions for `flatMap()` with one type argument because the callback return type can change.
 
 ```js
 // ❌

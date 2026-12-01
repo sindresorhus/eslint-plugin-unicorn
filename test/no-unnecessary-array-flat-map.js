@@ -1,4 +1,8 @@
+import {test as nodeTest} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
+import plugin from '../index.js';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
@@ -30,6 +34,17 @@ const vueWithTypeScriptParser = code => ({
 
 test({
 	valid: [
+		'Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; }).toArray();',
+		'const method = Symbol.iterator; const alias = method; { const method = "values"; [1, 2][alias]().flatMap(function (value) { return [value * 2]; }).toArray(); }',
+		'[1, 2][Symbol.iterator]().flatMap(function (value) { return [value * 2]; }).toArray();',
+		'const method = Symbol.iterator; const iterator = [1, 2][method](); iterator.flatMap(value => [value * 2]);',
+		'iterator.flatMap(function (value) { return [value * 2]; }).filter(Boolean).map(value => value).toArray();',
+		typescript('([1, 2][Symbol.iterator]()!).map(value => value).flatMap(value => [value * 2]);'),
+		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
+		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
+		'new Map([["key", 1]]).values().filter(Boolean).flatMap(value => [value * 2]).toArray();',
+		'function* values() { yield 1; } values().flatMap(value => { return [value * 2]; }).toArray();',
+		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
 		typescript('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
@@ -38,6 +53,21 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: '[1, 2].flatMap(function (value) { return [value * 2]; }).toArray();',
+			output: '[1, 2].flatMap(function (value) { return value * 2; }).toArray();',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			code: '[1, 2].values().toArray().flatMap(function (value) { return [value * 2]; });',
+			output: '[1, 2].values().toArray().flatMap(function (value) { return value * 2; });',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			code: '[1, 2]["map"](value => value).flatMap(function (value) { return [value * 2]; });',
+			output: '[1, 2]["map"](value => value).flatMap(function (value) { return value * 2; });',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
 		{
 			...typescript('declare const condition: boolean; const output = [0].flatMap(() => condition ? [1] : []); output.push(2);'),
 			errors: [{
@@ -74,6 +104,30 @@ test({
 			}],
 		},
 	],
+});
+
+nodeTest('moving flatMap before toArray keeps the array wrappers required by the iterator', t => {
+	const linter = new Linter();
+	const config = {
+		plugins: {unicorn: plugin},
+		rules: {
+			'unicorn/prefer-iterator-to-array-at-end': 'error',
+			'unicorn/no-unnecessary-array-flat-map': 'error',
+		},
+	};
+	for (const code of [
+		'[1, 2][Symbol.iterator]().toArray().flatMap(function (value) { return [value * 2]; });',
+		'const read = iterator => iterator.toArray().flatMap(function (value) { return [value * 2]; }); read(Iterator.from([1, 2]));',
+	]) {
+		const message = linter.verify(code, config).find(({ruleId}) => ruleId === 'unicorn/prefer-iterator-to-array-at-end');
+		const {range, text} = message.suggestions[0].fix;
+		const [start, end] = range;
+		const suggested = code.slice(0, start) + text + code.slice(end);
+		const {output, messages} = linter.verifyAndFix(suggested, config);
+		t.assert.deepStrictEqual(messages, []);
+		t.assert.strictEqual(output, suggested);
+		t.assert.deepStrictEqual([...runInNewContext(output)], [2, 4]);
+	}
 });
 
 test.snapshot({

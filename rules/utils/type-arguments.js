@@ -2,7 +2,7 @@ import getTokenStore from './get-token-store.js';
 import isSameTokens from './is-same-tokens.js';
 
 // `typeParameters` is the name used by older `@typescript-eslint/parser` versions.
-const getTypeArguments = node => node.typeArguments ?? node.typeParameters;
+export const getTypeArguments = node => node.typeArguments ?? node.typeParameters;
 
 /**
 Check if a call, `new` expression, or tagged template has explicit TypeScript type arguments, like `foo<string>()`.

@@ -44,7 +44,7 @@ Message:
 > 1 | new WeakMap((iterator.toArray()))
     |                       ^^^^^^^ \`new WeakMap(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new WeakMap((iterator))
 
 `;
@@ -129,7 +129,7 @@ Message:
 > 1 | Object.fromEntries(iterator.toArray())
     |                             ^^^^^^^ \`Object.fromEntries(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | Object.fromEntries(iterator)
 
 `;
@@ -248,7 +248,7 @@ Message:
 > 1 | new Map(iterator.toArray())
     |                  ^^^^^^^ \`new Map(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new Map(iterator)
 
 `;
@@ -477,7 +477,7 @@ Message:
 > 1 | new WeakSet(iterator.toArray())
     |                      ^^^^^^^ \`new WeakSet(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new WeakSet(iterator)
 
 `;
@@ -576,7 +576,7 @@ Message:
 > 1 | Object.fromEntries((iterator.toArray()))
     |                              ^^^^^^^ \`Object.fromEntries(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | Object.fromEntries((iterator))
 
 `;
@@ -661,7 +661,7 @@ Message:
 > 1 | new Map((iterator as IteratorObject<[string, number]>).toArray())
     |                                                        ^^^^^^^ \`new Map(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new Map((iterator as IteratorObject<[string, number]>))
 
 `;
@@ -678,7 +678,7 @@ Message:
 > 1 | new WeakMap(iterator.toArray())
     |                      ^^^^^^^ \`new WeakMap(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new WeakMap(iterator)
 
 `;
@@ -743,7 +743,7 @@ Message:
 > 1 | Object.fromEntries(iterator!.toArray())
     |                              ^^^^^^^ \`Object.fromEntries(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | Object.fromEntries(iterator!)
 
 `;
@@ -794,7 +794,7 @@ Message:
 > 1 | new WeakSet((iterator satisfies IteratorObject<object>).toArray())
     |                                                         ^^^^^^^ \`new WeakSet(…)\` accepts an iterable, \`.toArray()\` is unnecessary.
 
-Output:
+Suggestion 1/1: Remove \`.toArray()\`.:
   1 | new WeakSet((iterator satisfies IteratorObject<object>))
 
 `;

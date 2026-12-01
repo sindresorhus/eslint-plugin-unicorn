@@ -22,6 +22,8 @@
   - `TypedArray.from(…)`
   - `Object.fromEntries(…)`
 
+  `Map`, `WeakMap`, `WeakSet`, and `Object.fromEntries(…)` get suggestions because they can process entries or throw before the iterator is exhausted.
+
 - `for…of` and `for await…of` can iterate over any iterable, so converting to an array first is unnecessary.
 
 - `yield*` can delegate to any iterable, so converting to an array first is unnecessary.

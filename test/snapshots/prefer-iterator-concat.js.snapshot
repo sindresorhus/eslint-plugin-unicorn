@@ -95,7 +95,7 @@ Message:
 > 1 | Object.fromEntries([...foo, ...bar])
     |                    ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Object.fromEntries(Iterator.concat(foo, bar))
 
 `;
@@ -197,7 +197,7 @@ Message:
 > 1 | new Map([...foo, ...bar])
     |         ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Map(Iterator.concat(foo, bar))
 
 `;
@@ -399,7 +399,7 @@ Message:
 > 1 | new WeakSet([...foo, ...bar])
     |             ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new WeakSet(Iterator.concat(foo, bar))
 
 `;
@@ -580,7 +580,7 @@ Message:
 > 1 | new WeakMap([...foo, ...bar])
     |             ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new WeakMap(Iterator.concat(foo, bar))
 
 `;

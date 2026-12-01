@@ -1,15 +1,21 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
+import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
+	getConstVariableInitializer,
+	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
+	getStaticValueForControlFlow,
 	hasTypeArguments,
+	isIndexedCollection,
 	isKnownNonIndexedCollection,
 	isParenthesized,
 	isSameIdentifier,
 	isTypeScriptFile,
 	getMemberExpressionObjectText,
+	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {createTypeCheckers, target, unknown} from './utils/type-helpers.js';
@@ -240,6 +246,48 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callba
 		: problem;
 }
 
+function hasPossibleComputedIteratorSource(expression, context, visitedNodes = new Set()) {
+	const node = unwrapChainAndTypeScriptExpression(expression);
+	if (!node || visitedNodes.has(node)) {
+		return false;
+	}
+
+	const computedCall = isMethodCall(node, {computed: true});
+	// A zero-argument computed call could be `[Symbol.iterator]()`, even when its key cannot be resolved.
+	if (computedCall && node.arguments.length === 0) {
+		return true;
+	}
+
+	visitedNodes.add(node);
+	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
+	if (isIteratorHelperMethodCall(node, computedName)) {
+		const {object} = node.callee;
+		return (computedCall && isIteratorExpression(object, context))
+			|| hasPossibleComputedIteratorSource(object, context, visitedNodes);
+	}
+
+	return hasPossibleComputedIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+}
+
+function chainEndsWithIteratorToArray(node) {
+	while (true) {
+		const expression = getOutermostChainAndTypeScriptExpression(node);
+		const member = expression.parent;
+		if (member.type !== 'MemberExpression' || member.object !== expression || member.parent.callee !== member) {
+			return false;
+		}
+
+		node = member.parent;
+		if (isMethodCall(node, {method: 'toArray', argumentsLength: 0, computed: false})) {
+			return true;
+		}
+
+		if (!isIteratorHelperMethodCall(node)) {
+			return false;
+		}
+	}
+}
+
 function isFlatMapCall(flatMapCallExpression, context) {
 	if (
 		!isMethodCall(flatMapCallExpression, {
@@ -254,9 +302,15 @@ function isFlatMapCall(flatMapCallExpression, context) {
 		return false;
 	}
 
-	const filterCallExpression = flatMapCallExpression.callee.object;
-	return !(isFilterCallExpression(filterCallExpression)
-		&& isKnownNonIndexedCollection(filterCallExpression.callee.object, context));
+	const receiver = flatMapCallExpression.callee.object;
+	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
+	const couldBeIterator = isIteratorExpression(receiver, context)
+		|| hasPossibleComputedIteratorSource(receiver, context)
+		|| chainEndsWithIteratorToArray(flatMapCallExpression);
+	return !(
+		(couldBeIterator && !isIndexedCollection(receiver, context))
+		|| (isFilterCallExpression(receiver) && isKnownNonIndexedCollection(receiver.callee.object, context))
+	);
 }
 
 function getProblem(flatMapCallExpression, context, isTypeScript) {

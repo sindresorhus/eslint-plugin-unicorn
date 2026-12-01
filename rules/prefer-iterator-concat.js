@@ -3,9 +3,9 @@ import {
 	getParenthesizedRange,
 	getParenthesizedText,
 	hasPossibleSideEffect,
+	hasStringType,
 	isBuiltinSet,
 	isGlobalIdentifier,
-	isString,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {
@@ -104,19 +104,12 @@ const isKnownSetUnionCase = (arrayExpression, context) => {
 	);
 };
 
-// These only store the values, so they cannot observe that `Iterator.concat()` consumes the iterables lazily
+// These only store the values, so they cannot observe that `Iterator.concat()` consumes the iterables lazily.
 const isValueStoringParent = parent =>
-	isNewExpression(parent, {names: ['Map', 'WeakMap', 'Set', 'WeakSet', ...typedArray], argumentsLength: 1})
+	isNewExpression(parent, {names: ['Set', ...typedArray], argumentsLength: 1})
 	|| isMethodCall(parent, {
 		objects: ['Array', ...typedArray],
 		method: 'from',
-		argumentsLength: 1,
-		optionalCall: false,
-		optionalMember: false,
-	})
-	|| isMethodCall(parent, {
-		object: 'Object',
-		method: 'fromEntries',
 		argumentsLength: 1,
 		optionalCall: false,
 		optionalMember: false,
@@ -157,7 +150,7 @@ const create = context => {
 			|| !isInIterableAcceptingParent(node)
 			|| hasToArraySpreadElement(node)
 			// `Iterator.concat()` requires every argument to be an object, so spreading a string primitive works while passing the string itself throws `TypeError: Iterator.concat called on non-object`. A number or a boolean cannot be spread at all, so a string is the only value where the two differ.
-			|| node.elements.some(element => isString(element.argument, context))
+			|| node.elements.some(element => hasStringType(element.argument, context))
 			|| isKnownSetUnionCase(node, context)
 		) {
 			return;

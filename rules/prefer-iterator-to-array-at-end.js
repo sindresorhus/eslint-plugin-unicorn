@@ -1,8 +1,11 @@
 import {
 	getCallExpressionArgumentsText,
 	getCallExpressionTokens,
+	getFunctionReturnExpression,
 	getMemberExpressionObjectText,
+	getTypeArguments,
 	isParenthesized,
+	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {isKnownNonIterator} from './shared/iterator-helpers.js';
@@ -60,8 +63,12 @@ const getReplacementText = (toArrayCall, methodCall, context, openingParenthesis
 const getFix = (toArrayCall, methodCall, context) => {
 	const {sourceCode} = context;
 
-	// The replacement text is rebuilt around the member access, so parentheses around it would be left behind without the code they wrapped
-	if (isParenthesized(methodCall.callee, context)) {
+	if (
+		// The replacement text is rebuilt around the member access, so parentheses around it would be left behind without the code they wrapped
+		isParenthesized(methodCall.callee, context)
+		// Array flatMap's TypeScript signature also accepts the explicit element type itself as the callback's return type.
+		|| (methodCall.callee.property.name === 'flatMap' && getTypeArguments(methodCall))
+	) {
 		return;
 	}
 
@@ -95,11 +102,22 @@ const create = context => {
 			// `node.callee.object` is the `toArray()` call, its own receiver is what matters
 			|| isKnownNonIterator(node.callee.object.callee.object, context)
 			|| canObserveArrayArgument(node.arguments[0], context)
+			// Array `flatMap` also accepts a type argument for `this`, which iterator helpers do not have.
+			|| getTypeArguments(node)?.params.length > 1
 		) {
 			return;
 		}
 
 		const method = node.callee.property.name;
+		const [callback] = node.arguments;
+		if (method === 'flatMap') {
+			// Array flatMap only flattens arrays, while Iterator flatMap requires a callback result it can iterate.
+			const result = getFunctionReturnExpression(callback);
+			if (callback.async || callback.generator || !result || unwrapTypeScriptExpression(result).type !== 'ArrayExpression') {
+				return;
+			}
+		}
+
 		const toArrayCall = node.callee.object;
 		const fix = getFix(toArrayCall, node, context);
 		const problem = {

@@ -7,6 +7,22 @@ import {getTester, parsers} from './utils/test.js';
 const {test, rule} = getTester(import.meta);
 
 test({
+	valid: [
+		'new Set((source?.iterator).toArray());',
+		'new Uint8Array((source?.getIterator?.()).toArray());',
+		{
+			code: 'new Set((source?.iterator as IteratorObject<string>).toArray());',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [{
+		code: 'new Set((source?.iterator ?? fallback).toArray());',
+		output: 'new Set((source?.iterator ?? fallback));',
+		errors: [{messageId: 'iterable-accepting'}],
+	}],
+});
+
+test({
 	valid: [],
 	invalid: [
 		['new Set(values.map(/* keep */ value => value).toArray())', 'new Set(values.map(/* keep */ value => value))'],
@@ -45,6 +61,67 @@ nodeTest('removing toArray preserves receiver comments and iteration order', t =
 	t.assert.deepStrictEqual(result.messages, []);
 	t.assert.ok(result.output.includes('/* keep */'));
 	t.assert.strictEqual(runInNewContext(result.output), runInNewContext(code));
+});
+
+nodeTest('entry consumers can observe mutations during iteration', t => {
+	const linter = new Linter();
+	const config = {
+		plugins: {unicorn: {rules: {'no-useless-iterator-to-array': rule}}},
+		rules: {'unicorn/no-useless-iterator-to-array': 'error'},
+	};
+	for (const [collection, result] of [
+		['Object.fromEntries(pairs(/* keep */).toArray())', '[entry.a, entry.b]'],
+		['new Map(pairs(/* keep */).toArray())', '[entry.get(first), entry.get(second)]'],
+		['new WeakMap(pairs(/* keep */).toArray())', '[entry.get(first), entry.get(second)]'],
+	]) {
+		const isObject = collection.startsWith('Object.');
+		const code = outdent`
+			const first = ${isObject ? '"a"' : '{}'};
+			const second = ${isObject ? '"b"' : '{}'};
+			function * pairs() {
+				const pair = [first, 1];
+				yield pair;
+				pair[0] = second;
+				pair[1] = 2;
+				yield pair;
+			}
+			const entry = ${collection};
+			JSON.stringify(${result});
+		`;
+		const {fixed, messages, output} = linter.verifyAndFix(code, config);
+		t.assert.strictEqual(fixed, false, collection);
+		t.assert.strictEqual(output, code);
+		t.assert.strictEqual(messages.length, 1);
+		const {fix} = messages[0].suggestions[0];
+		const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+		t.assert.ok(suggestion.includes('pairs(/* keep */)'));
+		t.assert.strictEqual(runInNewContext(code), '[null,2]');
+		t.assert.strictEqual(runInNewContext(suggestion), '[1,2]');
+	}
+});
+
+nodeTest('WeakSet can reject a value before the iterator finishes', t => {
+	const linter = new Linter();
+	const code = outdent`
+		const events = [];
+		function * items() {
+			yield 1;
+			events.push("after yield");
+		}
+		try { new WeakSet(items().toArray()); } catch { events.push("rejected"); }
+		JSON.stringify(events);
+	`;
+	const {fixed, messages, output} = linter.verifyAndFix(code, {
+		plugins: {unicorn: {rules: {'no-useless-iterator-to-array': rule}}},
+		rules: {'unicorn/no-useless-iterator-to-array': 'error'},
+	});
+	t.assert.strictEqual(fixed, false);
+	t.assert.strictEqual(output, code);
+	t.assert.strictEqual(messages.length, 1);
+	const {fix} = messages[0].suggestions[0];
+	const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+	t.assert.strictEqual(runInNewContext(code), '["after yield","rejected"]');
+	t.assert.strictEqual(runInNewContext(suggestion), '["rejected"]');
 });
 
 nodeTest('commented for-of rewrites stay manual because iterator consumption changes', t => {

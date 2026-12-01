@@ -103,12 +103,19 @@ const isIteratorMethodCall = node =>
 		computed: false,
 	});
 
-export const isLazyIteratorHelperCall = (node, context, visitedNodes) =>
+export const isIteratorHelperMethodCall = (node, computedName) =>
 	isMethodCall(node, {
 		methods: iteratorHelperMethods,
 		minimumArguments: 1,
 		computed: false,
 	})
+	|| (
+		iteratorHelperMethods.includes(computedName)
+		&& isMethodCall(node, {minimumArguments: 1, computed: true})
+	);
+
+export const isLazyIteratorHelperCall = (node, context, visitedNodes) =>
+	isIteratorHelperMethodCall(node)
 	&& isIteratorExpression(node.callee.object, context, visitedNodes);
 
 const nonIteratorNodeTypes = new Set([

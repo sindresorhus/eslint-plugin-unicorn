@@ -6,6 +6,47 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [
+		{
+			code: 'Iterator.from([1]).toArray().flatMap<number, undefined>(value => [value])',
+			languageOptions: {parser: parsers.typescript},
+		},
+		'Iterator.from([1]).toArray().flatMap(value => value)',
+		'Iterator.from([new Set([1])]).toArray().flatMap(value => value)',
+		'Iterator.from([1]).toArray().flatMap(value => String(value))',
+		'iterator.toArray().flatMap(async value => [value])',
+		'iterator.toArray().flatMap(function* (value) { return [value]; })',
+		'iterator.toArray().flatMap(value => { return; })',
+		'iterator.toArray().flatMap(value => value ? [value] : value)',
+	],
+	invalid: [{
+		code: 'iterator.toArray().flatMap(value => [value] as number[])',
+		languageOptions: {parser: parsers.typescript},
+		errors: [{
+			messageId: 'prefer-iterator-to-array-at-end',
+			suggestions: [{
+				messageId: 'prefer-iterator-to-array-at-end',
+				output: 'iterator.flatMap(value => [value] as number[]).toArray()',
+			}],
+		}],
+	}, {
+		code: 'Iterator.from([1]).toArray().map<number /* keep */>(value => value)',
+		languageOptions: {parser: parsers.typescript},
+		errors: [{
+			messageId: 'prefer-iterator-to-array-at-end',
+			suggestions: [{
+				messageId: 'prefer-iterator-to-array-at-end',
+				output: 'Iterator.from([1]).map<number /* keep */>(value => value).toArray()',
+			}],
+		}],
+	}, {
+		code: 'Iterator.from([1]).toArray().flatMap<number[]>(value => [value])',
+		languageOptions: {parser: parsers.typescript},
+		errors: [{messageId: 'prefer-iterator-to-array-at-end', suggestions: []}],
+	}],
+});
+
 test.snapshot({
 	valid: [
 		// Already at the end.
@@ -74,7 +115,7 @@ test.snapshot({
 		'iterator.toArray().map(value => value * 2)',
 		'iterator.toArray().filter((value, index) => index > 0)',
 		'iterator.toArray().flatMap(value => [value])',
-		'iterator.toArray().flatMap(value => value)',
+		'iterator.toArray().flatMap(function (value) { return [value]; })',
 
 		// Parenthesized.
 		'(iterator.toArray()).map(value => value)',

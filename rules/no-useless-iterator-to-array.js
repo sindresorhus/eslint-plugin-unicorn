@@ -1,7 +1,7 @@
 import typedArray from './shared/typed-array.js';
 import {isKnownNonIterator, unwrapExpression} from './shared/iterator-helpers.js';
 import {removeMethodCall} from './fix/index.js';
-import {getParenthesizedRange, wouldRemoveComments} from './utils/index.js';
+import {getParenthesizedRange, hasOptionalChainElement, wouldRemoveComments} from './utils/index.js';
 import {
 	isNewExpression,
 	isMethodCall,
@@ -38,12 +38,16 @@ const callbackOnlyIteratorMethods = [
 // `reduce` — both Array and Iterator accept (callback, initialValue).
 const reduceMethod = 'reduce';
 
-const isToArrayCall = (node, context) => isMethodCall(node, {
-	method: 'toArray',
-	argumentsLength: 0,
-	optionalCall: false,
-	optionalMember: false,
-}) && !isKnownNonIterator(node.callee.object, context);
+// The call throws for a missing receiver, but consumers like `Set` accept `undefined`.
+const isToArrayCall = (node, context) =>
+	isMethodCall(node, {
+		method: 'toArray',
+		argumentsLength: 0,
+		optionalCall: false,
+		optionalMember: false,
+	})
+	&& !hasOptionalChainElement(node.callee.object)
+	&& !isKnownNonIterator(node.callee.object, context);
 
 const getRemoveToArrayFix = (toArrayCall, context) => {
 	if (wouldRemoveComments(context, toArrayCall, [getParenthesizedRange(toArrayCall.callee.object, context)])) {
@@ -110,16 +114,13 @@ const getObjectFromEntriesProblem = (node, context) => {
 	}
 
 	const toArrayCall = node.arguments[0];
-	const fix = node.arguments.length === 1 ? getRemoveToArrayFix(toArrayCall, context) : undefined;
-	const suggestion = node.arguments.length > 1
-		? getRemoveToArraySuggestion(toArrayCall, context, MESSAGE_ID_SUGGESTION_ITERABLE_ACCEPTING)
-		: undefined;
+	// `.toArray()` drains the source before `Object.fromEntries()` reads any entry's key or value.
+	const suggestion = getRemoveToArraySuggestion(toArrayCall, context, MESSAGE_ID_SUGGESTION_ITERABLE_ACCEPTING);
 
 	return {
 		node: toArrayCall.callee.property,
 		messageId: MESSAGE_ID_ITERABLE_ACCEPTING,
 		data: {description: `${node.callee.object.name}.${node.callee.property.name}(…)`},
-		...(fix && {fix}),
 		...(suggestion && {suggest: [suggestion]}),
 	};
 };
@@ -234,15 +235,18 @@ const create = context => {
 		}
 
 		const toArrayCall = node.arguments[0];
-		const fix = node.arguments.length === 1 ? getRemoveToArrayFix(toArrayCall, context) : undefined;
-		const suggestion = node.arguments.length > 1
-			? getRemoveToArraySuggestion(toArrayCall, context, MESSAGE_ID_SUGGESTION_ITERABLE_ACCEPTING)
-			: undefined;
+		// Map constructors read keys and values during iteration. WeakSet can stop at an invalid value.
+		const {name} = node.callee;
+		const canAutofix = node.arguments.length === 1 && (name === 'Set' || typedArray.includes(name));
+		const fix = canAutofix ? getRemoveToArrayFix(toArrayCall, context) : undefined;
+		const suggestion = canAutofix
+			? undefined
+			: getRemoveToArraySuggestion(toArrayCall, context, MESSAGE_ID_SUGGESTION_ITERABLE_ACCEPTING);
 
 		return {
 			node: toArrayCall.callee.property,
 			messageId: MESSAGE_ID_ITERABLE_ACCEPTING,
-			data: {description: `new ${node.callee.name}(…)`},
+			data: {description: `new ${name}(…)`},
 			...(fix && {fix}),
 			...(suggestion && {suggest: [suggestion]}),
 		};

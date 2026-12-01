@@ -51,7 +51,12 @@ export {default as getParentPattern} from './get-parent-pattern.js';
 export {default as getAssignmentTargets} from './get-assignment-targets.js';
 export {getFunctionOnlyExpression, getFunctionReturnExpression} from './function-body.js';
 export {getOnlyExpression, getSingleStatement} from './single-statement.js';
-export {getTypeArgumentsText, hasSameTypeArguments, hasTypeArguments} from './type-arguments.js';
+export {
+	getTypeArguments,
+	getTypeArgumentsText,
+	hasSameTypeArguments,
+	hasTypeArguments,
+} from './type-arguments.js';
 export {default as reindentText} from './reindent-text.js';
 export {default as isCallExpressionValueDiscardedWithVoid} from './is-call-expression-value-discarded-with-void.js';
 export {default as isIdentifierName} from './is-identifier-name.js';
@@ -147,7 +152,7 @@ export {
 } from './is-boolean.js';
 export {default as isBigInt, isKnownNonBigInt} from './is-bigint.js';
 export {default as isConstEnumReference} from './is-const-enum-reference.js';
-export {default as isString, isKnownNonString} from './is-string.js';
+export {default as isString, isKnownNonString, hasStringType} from './is-string.js';
 export {default as isUrl, isFreshUrl} from './is-url.js';
 export {default as isNodeValueNotDomNode} from './is-node-value-not-dom-node.js';
 export {default as isNodeValueNotFunction} from './is-node-value-not-function.js';

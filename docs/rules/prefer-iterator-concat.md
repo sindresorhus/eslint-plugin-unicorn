@@ -37,9 +37,9 @@ This rule only reports temporary arrays made entirely from spreads. Mixed arrays
 new Set([first, ...rest]);
 ```
 
-`Iterator.concat()` evaluates all its arguments first and then consumes the iterables lazily. The conversion is autofixed when the array is passed to `new Map(…)`, `new WeakMap(…)`, `new Set(…)`, `new WeakSet(…)`, a `TypedArray` constructor, `Object.fromEntries(…)`, `Array.from(…)`, or `TypedArray.from(…)` without a mapper function, since these only store the values, and no argument after the first has a side effect. Otherwise, it is offered as a suggestion, because replacing the spread array can change argument evaluation, mutation, callback timing, and error handling.
+`Iterator.concat()` evaluates all its arguments first and then consumes the iterables lazily. The conversion is autofixed when the array is passed to `new Set(…)`, a `TypedArray` constructor, `Array.from(…)`, or `TypedArray.from(…)` without a mapper function, since these only store the values, and no argument after the first has a side effect. Otherwise, it is offered as a suggestion, because replacing the spread array can change argument evaluation, mutation, callback timing, and error handling.
 
-A spread of a string is ignored. Spreading a string works, but `Iterator.concat()` throws for a string primitive.
+A spread of a string or a value with a known string member in its union type is ignored. Spreading a string works, but `Iterator.concat()` throws for a string primitive.
 
 ```js
 // ✅

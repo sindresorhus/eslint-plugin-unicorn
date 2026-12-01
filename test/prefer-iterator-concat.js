@@ -69,6 +69,19 @@ nodeTest('iterator concatenation changes when later arguments are evaluated', t 
 	t.assert.strictEqual(runInNewContext(suggestion, {Iterator}), '[2]');
 });
 
+nodeTest('entry consumers can read an entry before the iterator updates it', t => {
+	const code = 'function* entries() { const pair = ["key", 1]; yield pair; pair[1] = 2; } new Map([...entries(), ...[]]).get("key");';
+	const [problem] = linter.verify(code, {
+		plugins: {unicorn: {rules: {'prefer-iterator-concat': rule}}},
+		rules: {'unicorn/prefer-iterator-concat': 'error'},
+	});
+	t.assert.strictEqual(problem.fix, undefined);
+	const {fix} = problem.suggestions[0];
+	const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+	t.assert.strictEqual(runInNewContext(code), 2);
+	t.assert.strictEqual(runInNewContext(suggestion, {Iterator}), 1);
+});
+
 nodeTest('iterator concatenation is autofixed when the consumer only stores the values', t => {
 	for (const consumer of ['[...new Set(VALUES)]', 'Array.from(VALUES)', '[...Uint8Array.from(VALUES)]', '[...new Uint8Array(VALUES)]']) {
 		const code = outdent`
@@ -96,6 +109,22 @@ const typeAware = code => ({
 		parser: typescriptEslintParser,
 		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
 	},
+});
+
+test({
+	valid: [
+		'/** @param {string | string[]} text */ function collect(text, values) { return Array.from([...text, ...values]); }',
+		{
+			code: 'function collect(text: string | string[], values: string[]) { return Array.from([...text, ...values]); }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		typeAware('type Input = Iterable<string> | `a${string}`; function collect(text: Input, values: string[]) { return Array.from([...text, ...values]); }'), // eslint-disable-line no-template-curly-in-string
+	],
+	invalid: [{
+		...typeAware('type Input = Set<string> | string[]; function collect(first: Input, second: string[]) { return Array.from([...first, ...second]); }'),
+		output: 'type Input = Set<string> | string[]; function collect(first: Input, second: string[]) { return Array.from(Iterator.concat(first, second)); }',
+		errors: [{messageId: 'prefer-iterator-concat'}],
+	}],
 });
 
 test.snapshot({

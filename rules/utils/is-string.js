@@ -209,6 +209,20 @@ export default function isString(node, context, isTarget = isStringTarget) {
 	return typeof staticValue?.value === 'string' && !hasJSDocumentTypeReference(node, context);
 }
 
+const possibleStringOptions = {
+	treatMixedUnionAsTarget: true,
+	isTargetTypeAnnotation: node => node?.type === 'TSTemplateLiteralType' || isStringTypeAnnotation(node),
+	isTargetType: (type, checker) => checker.isTypeAssignableTo(type, checker.getStringType()),
+};
+
+const isStringUnionTarget = (node, context) => isStringTarget(node, context, possibleStringOptions);
+
+/**
+Check for known strings or a known string member of a union.
+*/
+const hasStringType = (node, context) => isString(node, context, isStringUnionTarget);
+
 export {
 	isKnownNonString,
+	hasStringType,
 };

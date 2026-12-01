@@ -237,20 +237,20 @@ Suggestion 1/1: Move \`.toArray()\` after \`.flatMap(…)\`.:
 
 `;
 
-exports[`prefer-iterator-to-array-at-end > invalid(5): iterator.toArray().flatMap(value => value) 1`] = `
+exports[`prefer-iterator-to-array-at-end > invalid(5): iterator.toArray().flatMap(function (value) { return [value]; }) 1`] = `
 
-  1 | iterator.toArray().flatMap(value => value)
+  1 | iterator.toArray().flatMap(function (value) { return [value]; })
 
 `;
 
-exports[`prefer-iterator-to-array-at-end > invalid(5): iterator.toArray().flatMap(value => value) 2`] = `
+exports[`prefer-iterator-to-array-at-end > invalid(5): iterator.toArray().flatMap(function (value) { return [value]; }) 2`] = `
 
 Message:
-> 1 | iterator.toArray().flatMap(value => value)
+> 1 | iterator.toArray().flatMap(function (value) { return [value]; })
     |          ^^^^^^^ Move \`.toArray()\` after \`.flatMap(…)\`.
 
 Suggestion 1/1: Move \`.toArray()\` after \`.flatMap(…)\`.:
-  1 | iterator.flatMap(value => value).toArray()
+  1 | iterator.flatMap(function (value) { return [value]; }).toArray()
 
 `;
 
