@@ -9,6 +9,7 @@ import {
 	getOutermostTypeScriptExpression,
 	getParenthesizedRange,
 	hasStrictNullChecks,
+	isGlobalNameAvailable,
 	isTypeScriptFile,
 	withTypeInformation,
 } from './utils/index.js';
@@ -103,8 +104,7 @@ function getNullArgumentRequirementFromTypes(argument, context) {
 	});
 }
 
-function isTypeScriptNullArgument(node, context) {
-	const argument = getOutermostTypeScriptExpression(node);
+function isTypeScriptNullArgument(argument, context) {
 	if (!isCallOrNewArgument(argument) || argument.parent.arguments.some(argument => argument.type === 'SpreadElement')) {
 		return false;
 	}
@@ -113,8 +113,7 @@ function isTypeScriptNullArgument(node, context) {
 		?? isBrowserNullArgument(argument);
 }
 
-function isTypeScriptNullPropertyAssignment(node, context) {
-	const expression = getOutermostTypeScriptExpression(node);
+function isTypeScriptNullPropertyAssignment(expression, context) {
 	const {parent} = expression;
 	if (parent.type !== 'AssignmentExpression' || parent.operator !== '=' || parent.right !== expression || parent.left.type !== 'MemberExpression') {
 		return false;
@@ -173,14 +172,19 @@ const create = context => {
 	const isTypeScript = isTypeScriptFile(context.physicalFilename) || scriptKind === 3 || scriptKind === 4;
 
 	context.on('Literal', node => {
+		if (!isNullLiteral(node)) {
+			return;
+		}
+
+		const outerNode = getOutermostTypeScriptExpression(node);
+		const {parent: outerParent} = outerNode;
 		if (
-			!isNullLiteral(node)
-			|| (!checkStrictEquality && isStrictEqual(node.parent))
-			|| (!checkArguments && isCallOrNewArgument(node))
-			|| (isTypeScript && (isTypeScriptNullArgument(node, context) || isTypeScriptNullPropertyAssignment(node, context)))
+			(!checkStrictEquality && isStrictEqual(outerParent))
+			|| (!checkArguments && isCallOrNewArgument(outerNode))
+			|| (isTypeScript && (isTypeScriptNullArgument(outerNode, context) || isTypeScriptNullPropertyAssignment(outerNode, context)))
 			// `Object.create(null)`, `Object.create(null, foo)`
 			|| (
-				isMethodCall(node.parent, {
+				isMethodCall(outerParent, {
 					object: 'Object',
 					method: 'create',
 					minimumArguments: 1,
@@ -188,32 +192,32 @@ const create = context => {
 					optionalCall: false,
 					optionalMember: false,
 				})
-				&& node.parent.arguments[0] === node
+				&& outerParent.arguments[0] === outerNode
 			)
 			// `useRef(null)`, `React.useRef(null)`
 			|| (
-				isReactUseReferenceCall(node.parent)
-				&& node.parent.arguments[0] === node
+				isReactUseReferenceCall(outerParent)
+				&& outerParent.arguments[0] === outerNode
 			)
 			// `foo.insertBefore(bar, null)`
 			|| (
-				isMethodCall(node.parent, {
+				isMethodCall(outerParent, {
 					method: 'insertBefore',
 					argumentsLength: 2,
 					optionalCall: false,
 				})
-				&& node.parent.arguments[1] === node
+				&& outerParent.arguments[1] === outerNode
 			)
 			// `Object.setPrototypeOf(foo, null)`, `Reflect.setPrototypeOf(foo, null)`
 			|| (
-				isMethodCall(node.parent, {
+				isMethodCall(outerParent, {
 					objects: ['Object', 'Reflect'],
 					method: 'setPrototypeOf',
 					argumentsLength: 2,
 					optionalCall: false,
 					optionalMember: false,
 				})
-				&& node.parent.arguments[1] === node
+				&& outerParent.arguments[1] === outerNode
 			)
 		) {
 			return;
@@ -226,22 +230,27 @@ const create = context => {
 			messageId: ERROR_MESSAGE_ID,
 		};
 
-		const {parent: outerParent} = getOutermostTypeScriptExpression(node);
 		if (outerParent.type === 'UnaryExpression' && outerParent.operator === 'delete') {
 			return problem;
 		}
 
 		const useUndefinedFix = fixer => fixer.replaceText(node, 'undefined');
+		const canUseUndefined = isGlobalNameAvailable('undefined', node, context);
 
 		if (isLooseEqual(parent)) {
-			problem.fix = useUndefinedFix;
+			if (canUseUndefined) {
+				problem.fix = useUndefinedFix;
+			}
+
 			return problem;
 		}
 
-		const useUndefinedSuggestion = {
-			messageId: SUGGESTION_REPLACE_MESSAGE_ID,
-			fix: useUndefinedFix,
-		};
+		const useUndefinedSuggestion = canUseUndefined
+			? {
+				messageId: SUGGESTION_REPLACE_MESSAGE_ID,
+				fix: useUndefinedFix,
+			}
+			: undefined;
 
 		if (parent.type === 'ReturnStatement' && parent.argument === node) {
 			problem.suggest = [
@@ -251,12 +260,13 @@ const create = context => {
 			return problem;
 		}
 
-		// `const`, `using`, and `await using` declarations and destructuring patterns require an initializer
+		// `const`, `using`, and `await using` declarations and destructuring patterns require an initializer.
+		// A `var` initializer may assign to an existing binding, including on a later loop iteration.
 		if (
 			parent.type === 'VariableDeclarator'
 			&& parent.init === node
 			&& parent.id.type === 'Identifier'
-			&& (parent.parent.kind === 'let' || parent.parent.kind === 'var')
+			&& parent.parent.kind === 'let'
 		) {
 			problem.suggest = [
 				getRemoveSuggestion(context, parent.id, node),
@@ -265,7 +275,10 @@ const create = context => {
 			return problem;
 		}
 
-		problem.suggest = [useUndefinedSuggestion];
+		if (useUndefinedSuggestion) {
+			problem.suggest = [useUndefinedSuggestion];
+		}
+
 		return problem;
 	});
 

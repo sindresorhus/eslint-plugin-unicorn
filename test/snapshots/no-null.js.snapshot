@@ -27,10 +27,7 @@ Message:
 > 1 | var foo = 1, bar = null, baz = 2;
     |                    ^^^^ Use \`undefined\` instead of \`null\`.
 
-Suggestion 1/2: Remove \`null\`.:
-  1 | var foo = 1, bar, baz = 2;
-
-Suggestion 2/2: Replace \`null\` with \`undefined\`.:
+Suggestion 1/1: Replace \`null\` with \`undefined\`.:
   1 | var foo = 1, bar = undefined, baz = 2;
 
 `;
@@ -893,10 +890,7 @@ Message:
 > 1 | var foo = null;
     |           ^^^^ Use \`undefined\` instead of \`null\`.
 
-Suggestion 1/2: Remove \`null\`.:
-  1 | var foo;
-
-Suggestion 2/2: Replace \`null\` with \`undefined\`.:
+Suggestion 1/1: Replace \`null\` with \`undefined\`.:
   1 | var foo = undefined;
 
 `;

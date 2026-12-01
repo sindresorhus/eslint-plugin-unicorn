@@ -7,6 +7,74 @@ const {test} = getTester(import.meta);
 
 const optionsIgnoreArguments = [{checkArguments: false}];
 
+test.typescript({
+	valid: [
+		'Object.create(null!);',
+		'Object.setPrototypeOf(object, null!);',
+		'element.insertBefore(child, null!);',
+		'useRef(null!);',
+	],
+	invalid: [],
+});
+
+test.typescript({
+	valid: [
+		'value === (null as unknown);',
+		'(null satisfies unknown) !== value;',
+		'consume(null!);',
+		'new Receiver(<unknown>null);',
+		'consume?.((null as unknown)!);',
+	].map(code => ({code, options: optionsIgnoreArguments})),
+	invalid: [
+		{
+			code: 'value === (null as unknown);',
+			options: [{checkStrictEquality: true}],
+			errors: [{messageId: 'error', suggestions: [{messageId: 'replace', output: 'value === (undefined as unknown);'}]}],
+		},
+		{
+			code: 'consume({value: null as unknown});',
+			options: optionsIgnoreArguments,
+			errors: [{messageId: 'error', suggestions: [{messageId: 'replace', output: 'consume({value: undefined as unknown});'}]}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'function isMissing(value, undefined) { return value == null; }',
+			errors: [{messageId: 'error', suggestions: 0}],
+			output: null,
+		},
+		{
+			code: 'function read(undefined) { return null; }',
+			errors: [{messageId: 'error', suggestions: [{messageId: 'remove', output: 'function read(undefined) { return; }'}]}],
+		},
+		{
+			code: 'function read() { return () => { const undefined = 42; use(null); }; }',
+			errors: [{messageId: 'error', suggestions: 0}],
+		},
+		{
+			code: 'function read(undefined) { let value = null; }',
+			errors: [{messageId: 'error', suggestions: [{messageId: 'remove', output: 'function read(undefined) { let value; }'}]}],
+		},
+		{
+			code: 'function read(undefined) { var value = 42; var value = null; return value; }',
+			errors: [{messageId: 'error', suggestions: 0}],
+		},
+		{
+			code: 'function read(value) { var value = null; return value; }',
+			errors: [{messageId: 'error', suggestions: [{messageId: 'replace', output: 'function read(value) { var value = undefined; return value; }'}]}],
+		},
+		{
+			code: 'function unrelated(undefined) {} if (null != value) {}',
+			errors: [{messageId: 'error'}],
+			output: 'function unrelated(undefined) {} if (undefined != value) {}',
+		},
+	],
+});
+
 const typeAware = code => ({
 	code,
 	filename: 'file.ts',
