@@ -2,6 +2,37 @@ import getScopes from './get-scopes.js';
 
 const getReferences = scope => [...new Set(getScopes(scope).flatMap(({references}) => references))];
 
+const referenceRangesByScope = new WeakMap();
+
+function getReferenceRanges(scope, {sourceCode}) {
+	let ranges = referenceRangesByScope.get(scope);
+	if (!ranges) {
+		// Scope managers can record reads and writes out of source order.
+		ranges = scope.references.map(reference => {
+			const [start, end] = sourceCode.getRange(reference.identifier);
+			return {reference, start, end};
+		}).toSorted((first, second) => first.start - second.start);
+		referenceRangesByScope.set(scope, ranges);
+	}
+
+	return ranges;
+}
+
+function getFirstReferenceIndex(ranges, start) {
+	let lower = 0;
+	let upper = ranges.length;
+	while (lower < upper) {
+		const middle = Math.floor((lower + upper) / 2);
+		if (ranges[middle].start < start) {
+			lower = middle + 1;
+		} else {
+			upper = middle;
+		}
+	}
+
+	return lower;
+}
+
 /**
 Get the references whose identifier is inside `node`.
 
@@ -20,9 +51,10 @@ export function getReferencesInside(node, context) {
 	const scopes = [sourceCode.getScope(node)];
 	for (let index = 0; index < scopes.length; index++) {
 		const scope = scopes[index];
-		for (const reference of scope.references) {
-			const [referenceStart, referenceEnd] = sourceCode.getRange(reference.identifier);
-			if (referenceStart >= start && referenceEnd <= end) {
+		const ranges = getReferenceRanges(scope, context);
+		for (let referenceIndex = getFirstReferenceIndex(ranges, start); referenceIndex < ranges.length && ranges[referenceIndex].start <= end; referenceIndex++) {
+			const {reference, end: referenceEnd} = ranges[referenceIndex];
+			if (referenceEnd <= end) {
 				references.push(reference);
 			}
 		}

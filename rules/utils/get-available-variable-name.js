@@ -90,8 +90,24 @@ function unicorn() {
 ```
 */
 // `scope.through` already contains every unresolved reference from the scope and its descendants, so there is no need to walk child scopes.
-const isUnresolvedName = (name, scope) =>
-	scope.through.some(({identifier, resolved}) => identifier?.name === name && !resolved);
+const unresolvedNamesByScope = new WeakMap();
+
+function isUnresolvedName(name, scope) {
+	let names = unresolvedNamesByScope.get(scope);
+	if (!names) {
+		names = new Set();
+		// ESLint has resolved references by the time rules use this helper.
+		for (const {identifier, resolved} of scope.through) {
+			if (identifier && !resolved) {
+				names.add(identifier.name);
+			}
+		}
+
+		unresolvedNamesByScope.set(scope, names);
+	}
+
+	return names.has(name);
+}
 
 const isSafeName = (name, scopes) =>
 	scopes.every(scope => !(findVariable(scope, name) || isUnresolvedName(name, scope)));

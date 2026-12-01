@@ -61,3 +61,26 @@ test('excludes references in the same scope outside the node', t => {
 		[['inside1']],
 	);
 });
+
+test('indexes out-of-order reference ranges once for repeated queries', t => {
+	const references = Array.from({length: 100}, (_, index) => ({
+		identifier: {range: [index * 2, (index * 2) + 1]},
+	})).toReversed();
+	const scope = {references, childScopes: []};
+	let referenceReads = 0;
+	const context = {
+		sourceCode: {
+			getScope: () => scope,
+			getRange(node) {
+				referenceReads++;
+				return node.range;
+			},
+		},
+	};
+
+	for (const reference of references) {
+		t.assert.deepStrictEqual(getReferencesInside({range: reference.identifier.range}, context), [reference]);
+	}
+
+	t.assert.ok(referenceReads <= 3 * references.length, `Read ${referenceReads} ranges.`);
+});
