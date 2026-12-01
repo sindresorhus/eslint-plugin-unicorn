@@ -1,9 +1,220 @@
+import {test as nodeTest} from 'node:test';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
 
-// `export default` and `export const` capture the current value, a live re-export only differs if the source module reassigns the binding later, so this is still autofixed
+const suggestionErrors = output => [{messageId: 'error', suggestions: [{messageId: 'suggestion', output}]}];
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'import {value} from "./source.js";\nimport "./observer.js";\nexport const snapshot = value;',
+		errors: suggestionErrors('export {value as snapshot} from "./source.js";\nimport "./observer.js";\n'),
+	}],
+});
+
+nodeTest('checks the program for later dependencies once', t => {
+	let statementReads = 0;
+	const instrumentedRule = {
+		...rule,
+		create(context) {
+			const listeners = rule.create(context);
+			const programExit = listeners['Program:exit'];
+			return {
+				...listeners,
+				'Program:exit'(program) {
+					const body = new Proxy(program.body, {
+						get(statements, property, receiver) {
+							if (typeof property === 'string' && /^\d+$/v.test(property)) {
+								statementReads++;
+							}
+
+							return Reflect.get(statements, property, receiver);
+						},
+					});
+					programExit({...program, body});
+				},
+			};
+		},
+	};
+	const statements = Array.from({length: 40}, (_, index) => `import {value as value${index}} from 'dep'; export {value${index}};`);
+	const messages = new Linter().verify(statements.join('\n'), {
+		plugins: {fixture: {rules: {'prefer-export-from': instrumentedRule}}},
+		rules: {'fixture/prefer-export-from': 'error'},
+	});
+
+	t.assert.strictEqual(messages.length, statements.length);
+	t.assert.ok(messages.every(message => message.fix));
+	t.assert.strictEqual(statementReads, statements.length * 2);
+});
+
+test.typescript({
+	valid: [
+		'import defer * as namespace from "source"; export {namespace};',
+		'import defer * as namespace from "source"; export const alias = namespace;',
+	],
+	invalid: [
+		{
+			code: 'import value from "./dep";\nread(module.exports.default);\nexport default value;',
+			filename: 'file.cts',
+			errors: [{messageId: 'error', suggestions: []}],
+		},
+		{
+			code: 'import {value} from "./dep";\nread(module.exports.snapshot);\nexport const snapshot = value;',
+			filename: 'file.ts',
+			errors: [{messageId: 'error', suggestions: []}],
+		},
+		{
+			code: 'import {value, unused} from "./dep";\nrun();\nexport const snapshot = value;',
+			filename: 'file.cts',
+			options: [{checkUsedVariables: false}],
+			errors: [{messageId: 'error', suggestions: []}],
+		},
+		{
+			code: 'import value from "./dep";\nexport default value;',
+			filename: 'file.cts',
+			errors: suggestionErrors('export {default} from "./dep";\n'),
+		},
+		{
+			code: 'export {type Options} from "./first";\nimport "./second";\nimport {value} from "./first";\nexport {value};',
+			output: 'export {type Options} from "./first";\nimport "./second";\nexport {value} from "./first";\n',
+			errors: 1,
+		},
+		{
+			code: 'import {first} from "./first";\nrequire("./second");\nexport {first};',
+			filename: 'file.cts',
+			output: 'export {first} from "./first";\nrequire("./second");\n',
+			errors: 1,
+		},
+		{
+			code: 'import {Value} from "./source";\nexport type {Value};',
+			output: 'export {type Value} from "./source";\n',
+			errors: 1,
+		},
+		{
+			code: 'import Value from "./source";\nimport "./second";\nexport type {Value};',
+			output: 'export {type default as Value} from "./source";\nimport "./second";\n',
+			errors: 1,
+		},
+		{
+			code: 'import type {Thing} from "source" with {"resolution-mode": "require"};\nexport type {Thing};',
+			output: '\n\nexport type {Thing} from "source" with {"resolution-mode": "require"};',
+			errors: 1,
+		},
+		{
+			code: 'import type {Thing} from "source";\n"use client";\nexport type {Thing};\nexport const version = 1;',
+			output: '\n"use client";\n\nexport const version = 1;\nexport type {Thing} from "source";',
+			errors: 1,
+		},
+		{
+			code: 'import {type Thing} from "source";\nexport type {Other} from "source";\nexport type {Thing};',
+			output: 'export {type Thing} from "source";\nexport type {Other} from "source";\n',
+			errors: 1,
+		},
+		{
+			code: 'import type {Thing} from "source";\nexport {value} from "source";\nexport type {Thing};',
+			output: '\nexport {value, type Thing} from "source";\n',
+			errors: 1,
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'import {value} from "./dependency";\nimport defer * as namespace from "./dependency";\nexport {value, namespace};',
+			output: 'export {value} from "./dependency";\nimport defer * as namespace from "./dependency";\nexport { namespace};',
+			errors: 1,
+			languageOptions: {
+				parser: {
+					// Use a parser that supports deferred imports but omit its TypeScript parser services.
+					parseForESLint(...arguments_) {
+						const {ast, scopeManager, visitorKeys} = typescriptEslintParser.parseForESLint(...arguments_);
+						return {ast, scopeManager, visitorKeys};
+					},
+				},
+			},
+		},
+		{
+			code: 'import {value} from "first";\nimport "second";\nexport {value};',
+			output: 'export {value} from "first";\nimport "second";\n',
+			errors: 1,
+		},
+		{
+			code: 'import {value} from "source";\n"use client";\nexport {value};',
+			output: ';\n"use client";\n\nexport {value} from "source";',
+			errors: 1,
+		},
+		{
+			code: 'import value from "source";\nexport default value;\n"use client";',
+			errors: suggestionErrors('\n;\n"use client";\nexport {default} from "source";'),
+		},
+		{
+			code: 'export {value};\n"use client";\nimport * as value from "source";',
+			output: ';\n"use client";\n\nexport * as value from "source";',
+			errors: 1,
+		},
+		{
+			code: 'import * as first from "first";\r\nexport * from "second";\r\nexport {first};',
+			output: 'export * as first from "first";\r\nexport * from "second";\r\n',
+			errors: 1,
+		},
+		{
+			code: 'import {first} from "first";\nimport "second";\nexport {other} from "first";\nexport {first};',
+			output: 'export {first} from "first";\nimport "second";\nexport {other} from "first";\n',
+			errors: 1,
+		},
+		{
+			code: 'import {first, retained} from "first";\nimport "second";\nuse(retained);\nexport {first};',
+			output: 'import { retained} from "first";\nimport "second";\nuse(retained);\n\nexport {first} from "first";',
+			errors: 1,
+		},
+	],
+});
+
+test.typescript({
+	valid: [],
+	invalid: [
+		{
+			code: 'import {first} from "./first";\nimport second = require("./second");\nuse(second);\nexport {first};',
+			output: 'export {first} from "./first";\nimport second = require("./second");\nuse(second);\n',
+			errors: 1,
+		},
+		{
+			code: 'import {first, type Options} from "./first";\nimport "./second";\nexport {first};\nexport type Local = Options;',
+			output: 'import { type Options} from "./first";\nexport {first} from "./first";\nimport "./second";\n\nexport type Local = Options;',
+			errors: 1,
+		},
+		{
+			code: 'import {first} from "./first";\nimport "./second";\nexport {first};\nexport type Alias = typeof first;',
+			output: 'import {first} from "./first";\nexport {first} from "./first";\nimport "./second";\n\nexport type Alias = typeof first;',
+			errors: 1,
+		},
+		{
+			code: 'import {first, type Options} from "./first"; // @ts-expect-error\nimport "./second";\nexport {first};\nexport type Local = Options;',
+			output: null,
+			errors: 1,
+		},
+		{
+			code: '// Options for the public alias.\r\nimport {first, Options} from "./first";\r\nimport "./second";\r\nexport {first};\r\nexport type Local = Options;',
+			output: [
+				'// Options for the public alias.',
+				'import { Options} from "./first";',
+				'export {first} from "./first";',
+				'import "./second";',
+				'',
+				'export type Local = Options;',
+			].join('\r\n'),
+			errors: 1,
+		},
+	],
+});
+
+// `export default` and `export const` capture the current value, so live re-exports are suggestions.
 test.snapshot({
 	valid: [],
 	invalid: [
@@ -570,6 +781,27 @@ test.snapshot({
 });
 
 // Import attributes
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'import {foo} from "source" with {type: "one"};\nexport {foo};\nexport {bar} from "source" with {type: "two"};',
+			output: 'export {foo} from "source" with {type: "one"};\n\nexport {bar} from "source" with {type: "two"};',
+			errors: 1,
+		},
+		{
+			code: 'import {foo} from "source" with {type: "one"};\nexport {foo};\nexport {bar} from "source" with {custom: "one"};',
+			output: 'export {foo} from "source" with {type: "one"};\n\nexport {bar} from "source" with {custom: "one"};',
+			errors: 1,
+		},
+		{
+			code: 'import {foo} from "source" with {type: "one", custom: "two"};\nexport {foo};\nexport {bar} from "source" with {"custom": "two", "type": "one"};',
+			output: '\n\nexport {bar, foo} from "source" with {"custom": "two", "type": "one"};',
+			errors: 1,
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 	],
@@ -714,6 +946,16 @@ test({
 	valid: [],
 	invalid: [
 		{
+			code: 'import value, * as namespace from "source";\nuse(value);\nexport {namespace};',
+			output: 'import value from "source";\nuse(value);\n\nexport * as namespace from "source";',
+			errors: 1,
+		},
+		{
+			code: 'import value,\r\n  * as namespace from "source";\r\nexport {namespace as alias};\r\nuse(value);',
+			output: 'import value from "source";\r\n\r\nuse(value);\r\nexport * as alias from "source";',
+			errors: 1,
+		},
+		{
 			code: 'import {foo} from "foo";\r\nexport {foo};\r\n',
 			output: '\r\n\r\n\r\nexport {foo} from "foo";',
 			errors: 1,
@@ -772,11 +1014,13 @@ test({
 			['export {foo};', 'foo'],
 			['export default foo;', 'foo as default'],
 			['export const bar = foo;', 'foo as bar'],
-		].map(([declaration, specifier]) => ({
-			code: `import {foo} from "foo";\nlog()\n${declaration}\n[1].forEach(log);`,
-			output: `\nlog()\n;\n[1].forEach(log);\nexport {${specifier}} from "foo";`,
-			errors: 1,
-		})),
+		].map(([declaration, specifier]) => {
+			const code = `import {foo} from "foo";\nlog()\n${declaration}\n[1].forEach(log);`;
+			const output = `\nlog()\n;\n[1].forEach(log);\nexport {${specifier}} from "foo";`;
+			return declaration === 'export {foo};'
+				? {code, output, errors: 1}
+				: {code, errors: suggestionErrors(output)};
+		}),
 		{
 			code: 'log()\nimport {foo} from "foo";\n[1].forEach(log);\nexport {foo};',
 			output: 'log()\n;\n[1].forEach(log);\n\nexport {foo} from "foo";',

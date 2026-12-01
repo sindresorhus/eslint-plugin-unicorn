@@ -217,6 +217,8 @@ export {
 	isRuntimeImportSpecifier,
 	isTypeImportSpecifier,
 	isTypeOnlyDefinition,
+	getModuleRequestPhase,
+	isSameModuleRequest,
 } from './imports.js';
 export {
 	getIdentifierReference,

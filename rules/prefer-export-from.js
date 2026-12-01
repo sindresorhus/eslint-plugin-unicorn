@@ -1,7 +1,15 @@
 import {isOpeningBraceToken} from '@eslint-community/eslint-utils';
 import {isStringLiteral} from './ast/index.js';
-import {removeSpecifier} from './fix/index.js';
-import {getLinebreak, isTypeImportSpecifier, needsSemicolon} from './utils/index.js';
+import {getStatementSeparator, removeSpecifier} from './fix/index.js';
+import {
+	getLastTrailingCommentOnSameLine,
+	getLineIndent,
+	getLinebreak,
+	getModuleRequestPhase,
+	isSameModuleRequest,
+	isTypeImportSpecifier,
+	isTypeScriptFile,
+} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'error';
 const MESSAGE_ID_SUGGESTION = 'suggestion';
@@ -61,9 +69,7 @@ function * removeImportOrExport(node, fixer, context) {
 
 		case 'ExportDefaultDeclaration':
 		case 'ExportNamedDeclaration': {
-			const {sourceCode} = context;
-			const tokenBefore = sourceCode.getTokenBefore(node);
-			yield fixer.replaceText(node, needsSemicolon(tokenBefore, context) ? ';' : '');
+			yield fixer.replaceText(node, getStatementSeparator(node, context));
 		}
 
 		// No default
@@ -81,42 +87,104 @@ function getSourceAndAssertionsText(declaration, context) {
 	return sourceCode.text.slice(start, end);
 }
 
+function getLastModuleRequests(program) {
+	const requests = program.body.filter(node => isStringLiteral(node.source));
+	const last = requests.pop();
+	// If the last request matches the import, use the last one before it with a different destination, phase, or attributes.
+	return [last, last && requests.findLast(request => !isSameModuleRequest(request, last))];
+}
+
+function mayChangeExportTiming({isTypeScript, shouldExportAsType, imported, exported, sourceCode}) {
+	// With CommonJS emit, snapshot exports assign at their original statement, after any intervening code.
+	return isTypeScript
+		&& !shouldExportAsType
+		&& exported.node.type !== 'ExportSpecifier'
+		&& sourceCode.getTokenAfter(imported.declaration) !== sourceCode.getFirstToken(exported.node);
+}
+
 function getFixFunction({
 	context,
 	imported,
 	exported,
 	exportDeclarations,
 	program,
+	lastModuleRequests,
+	isTypeScript,
 }) {
 	const importDeclaration = imported.declaration;
-	const sourceNode = importDeclaration.source;
-	const sourceValue = sourceNode.value;
 	const shouldExportAsType = imported.isTypeImport || exported.isTypeExport;
-
-	let exportDeclaration;
-	if (shouldExportAsType) {
-		// If a type export declaration already exists, reuse it, else use a value export declaration with an inline type specifier.
-		exportDeclaration = exportDeclarations.find(({source, exportKind}) => (exportKind === 'type') && (source.value === sourceValue));
+	const isTypeOnlyImport = importDeclaration.importKind === 'type';
+	const isNamespaceImport = imported.name === NAMESPACE_SPECIFIER_NAME;
+	const {sourceCode} = context;
+	// A type-only namespace export has no inline form that preserves dependency evaluation.
+	if (isNamespaceImport && shouldExportAsType && !isTypeOnlyImport) {
+		return;
 	}
 
-	exportDeclaration ||= exportDeclarations.find(({source, exportKind}) => (exportKind !== 'type') && (source.value === sourceValue));
+	if (mayChangeExportTiming({
+		isTypeScript,
+		shouldExportAsType,
+		imported,
+		exported,
+		sourceCode,
+	})) {
+		return;
+	}
+
+	const matchesImport = declaration => isSameModuleRequest(importDeclaration, declaration);
+	const canRemoveImport = imported.variable.references.length === 1;
+	const [lastRequest, lastDifferentRequest] = lastModuleRequests;
+	const lastOtherRequest = lastRequest && matchesImport(lastRequest) ? lastDifferentRequest : lastRequest;
+	const canReplaceImport = canRemoveImport && importDeclaration.specifiers.length === 1;
+	// TypeScript can erase requests or emit them as require calls between executable statements.
+	const keepImportPosition = isTypeScript
+		? !isTypeOnlyImport
+		: canReplaceImport && lastOtherRequest && sourceCode.getRange(lastOtherRequest)[0] > sourceCode.getRange(importDeclaration)[0];
+	const replaceImport = keepImportPosition && canReplaceImport;
+	// A trailing comment can control the next line, so leave that boundary intact.
+	if (keepImportPosition && !replaceImport && getLastTrailingCommentOnSameLine(context, importDeclaration)) {
+		return;
+	}
+
+	let exportDeclaration;
+	if (!keepImportPosition) {
+		// Inline `type` imports can still evaluate their module under `verbatimModuleSyntax`.
+		if (isTypeOnlyImport) {
+			// Prefer a type export declaration when reusing an existing declaration.
+			exportDeclaration = exportDeclarations.find(declaration => declaration.exportKind === 'type' && matchesImport(declaration));
+		}
+
+		exportDeclaration ||= exportDeclarations.find(declaration => declaration.exportKind !== 'type' && matchesImport(declaration));
+	}
 
 	/**
 	@param {import('eslint').Rule.RuleFixer} fixer
 	*/
 	return function * (fixer) {
-		if (imported.name === NAMESPACE_SPECIFIER_NAME) {
-			yield fixer.insertTextAfter(
-				program,
-				`${getLinebreak(context)}export ${shouldExportAsType ? 'type ' : ''}* as ${exported.text} ${getSourceAndAssertionsText(importDeclaration, context)}`,
-			);
+		const addExport = specifiers => {
+			const text = `export ${specifiers} ${getSourceAndAssertionsText(importDeclaration, context)}`;
+			if (replaceImport) {
+				return fixer.replaceText(importDeclaration, text);
+			}
+
+			const linebreak = getLinebreak(context);
+			if (keepImportPosition) {
+				return fixer.insertTextAfter(importDeclaration, linebreak + getLineIndent(importDeclaration, context) + text);
+			}
+
+			return fixer.insertTextAfter(program, linebreak + text);
+		};
+
+		if (isNamespaceImport) {
+			yield addExport(`${shouldExportAsType ? 'type ' : ''}* as ${exported.text}`);
 		} else {
+			const isTypeOnlyExport = exportDeclaration ? exportDeclaration.exportKind === 'type' : isTypeOnlyImport;
 			let specifierText = exported.name === imported.name
 				? exported.text
 				: `${imported.text} as ${exported.text}`;
 
 			// Add an inline type specifier if the value is a type and the export declaration is a value declaration
-			if (shouldExportAsType && (!exportDeclaration || exportDeclaration.exportKind !== 'type')) {
+			if (shouldExportAsType && !isTypeOnlyExport) {
 				specifierText = `type ${specifierText}`;
 			}
 
@@ -131,15 +199,11 @@ function getFixFunction({
 					yield fixer.insertTextAfter(openingBraceToken, specifierText);
 				}
 			} else {
-				yield fixer.insertTextAfter(
-					program,
-					`${getLinebreak(context)}export {${specifierText}} ${getSourceAndAssertionsText(importDeclaration, context)}`,
-				);
+				yield addExport(`${isTypeOnlyExport ? 'type ' : ''}{${specifierText}}`);
 			}
 		}
 
-		const importHasSideEffects = exported.isTypeExport && !imported.isTypeImport;
-		if (imported.variable.references.length === 1 && !importHasSideEffects) {
+		if (canRemoveImport && !replaceImport) {
 			yield removeImportOrExport(imported.node, fixer, context);
 		}
 
@@ -305,11 +369,13 @@ const schema = [
 function create(context) {
 	const {sourceCode} = context;
 	const {checkUsedVariables} = context.options[0];
+	const isTypeScript = isTypeScriptFile(context.physicalFilename) || Boolean(sourceCode.parserServices.esTreeNodeToTSNodeMap);
 	const importDeclarations = new Set();
 	const exportDeclarations = [];
 
 	context.on('ImportDeclaration', node => {
-		if (node.specifiers.length > 0) {
+		// Direct re-exports evaluate their dependencies.
+		if (node.specifiers.length > 0 && getModuleRequestPhase(node) === 'evaluation') {
 			importDeclarations.add(node);
 		}
 	});
@@ -322,6 +388,11 @@ function create(context) {
 	});
 
 	context.on('Program:exit', function * (program) {
+		if (importDeclarations.size === 0) {
+			return;
+		}
+
+		const lastModuleRequests = isTypeScript ? [] : getLastModuleRequests(program);
 		for (const importDeclaration of importDeclarations) {
 			let variables = sourceCode.getDeclaredVariables(importDeclaration);
 
@@ -347,7 +418,7 @@ function create(context) {
 				continue;
 			}
 
-			const shouldUseSuggestion = !checkUsedVariables
+			const hasUnusedImport = !checkUsedVariables
 				&& variables.some(({variable}) => variable.references.length === 0);
 
 			for (const {imported, exports} of variables) {
@@ -373,9 +444,12 @@ function create(context) {
 							exported,
 							exportDeclarations,
 							program,
+							lastModuleRequests,
+							isTypeScript,
 						});
 
-					if (!shouldUseSuggestion) {
+					// A live re-export can expose a snapshot binding early in a module cycle.
+					if (!hasUnusedImport && exported.node.type === 'ExportSpecifier') {
 						problem.fix = fix;
 					} else if (fix) {
 						problem.suggest = [

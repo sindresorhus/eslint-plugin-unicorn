@@ -172,6 +172,11 @@ test('does not turn a following string into a directive', t => {
 	);
 });
 
+test('keeps a following string out of the directive prologue after ASI', t => {
+	const code = 'function run(value = 42) {\n"other"\nfoo();\n"use strict";\nreturn value;\n}\nrun();';
+	t.assert.strictEqual(runInNewContext(fix(code)), 42);
+});
+
 test('preserves the directive boundary when earlier statements are also removed', t => {
 	t.assert.strictEqual(
 		fix('function run(value = 0) {\n  foo();\n  // Keep this.\n  foo();\n  "use strict";\n  return value;\n}'),

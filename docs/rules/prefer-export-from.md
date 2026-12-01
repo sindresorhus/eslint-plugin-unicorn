@@ -11,9 +11,13 @@
 
 When re-exporting from a module, it's unnecessary to import and then export. It can be done in a single `export…from` declaration.
 
-`export default importedValue` and `export const alias = importedValue` capture the current value, while `export…from` is a live binding. The fix only changes behavior if the source module reassigns the exported binding later, which is not supported.
+The rule suggests converting snapshot exports such as `export default importedValue` and `export const alias = importedValue`. These capture a value once. Live re-exports can expose values earlier in cycles or reflect later reassignments.
 
 Single-const re-export assignments with an attached JSDoc comment are left unchanged to preserve the documentation.
+
+The rule skips `import defer` to preserve evaluation timing.
+
+In TypeScript, re-exports that load a dependency stay at the original import position. The rule reports without a fix when a snapshot export is separated from its import or a type re-export uses a value namespace import.
 
 ## Examples
 

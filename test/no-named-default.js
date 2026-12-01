@@ -122,7 +122,7 @@ test.snapshot({
 				};
 			`,
 		].map(code => outdent`
-			const foo = 1, bar = 2;
+			const bar = 2; const foo = 1;
 			${code}
 		`),
 		// Invalid, but TypeScript allow
@@ -153,9 +153,32 @@ test({
 			errors: 1,
 		},
 		{
-			code: 'const foo = 1, bar = 2;\r\nexport {foo as default, bar};\r\n',
-			output: 'const foo = 1, bar = 2;\r\nexport default foo;\r\nexport { bar};\r\n',
+			code: 'const bar = 2; const foo = 1;\r\nexport {foo as default, bar};\r\n',
+			output: 'const bar = 2; const foo = 1;\r\nexport default foo;\r\nexport { bar};\r\n',
 			errors: 1,
 		},
 	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'let value = 1; export {value as default}; value = 2;',
+		'export {value as default}; const value = 1;',
+		'import {value} from "./module.js"; export {value as default};',
+		'let value = 1; export {value as default}; eval("value = 2");',
+		'export {value as default}; function value() {} queueMicrotask(() => eval("value = () => {}"));',
+		'class Value {} export {Value as default}; eval("Value = class {}");',
+		'import "./cycle.js"; export {value as default}; function value() {}',
+		'const value = 1; notify(); export {value as default};',
+		'const value = 1, other = notify(); export {value as default, other};',
+		'let value = 1; export {value as default};',
+	].map(code => ({code, errors: [{messageId: 'no-named-default'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		['eval("1"); const value = 1; export {value as default};', 'eval("1"); const value = 1; export default value;\n'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'no-named-default'}]})),
 });

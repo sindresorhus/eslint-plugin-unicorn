@@ -1,7 +1,7 @@
 import {isCommaToken, isOpeningBraceToken} from '@eslint-community/eslint-utils';
 import {removeSpecifier} from './fix/index.js';
 import assertToken from './utils/assert-token.js';
-import {getLinebreak} from './utils/index.js';
+import {getLinebreak, getPreviousNode} from './utils/index.js';
 
 const MESSAGE_ID = 'no-named-default';
 const messages = {
@@ -34,6 +34,24 @@ const hasCommentInExportRemovalRange = (specifier, sourceCode) => {
 	const removalNode = declaration.specifiers.length === 1 ? declaration : specifier;
 	return sourceCode.getCommentsInside(removalNode).length > 0;
 };
+
+/**
+@param {import('@typescript-eslint/types').TSESTree.ExportSpecifier} specifier
+@param {import('eslint').Rule.RuleContext} context
+*/
+function canSnapshotExport(specifier, context) {
+	// A single adjacent `const` has no opportunity to change or be observed before the snapshot.
+	const declaration = getPreviousNode(specifier.parent, context);
+	if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const' || declaration.declarations.length !== 1) {
+		return false;
+	}
+
+	const [declarator] = declaration.declarations;
+	return declarator.id.type === 'Identifier'
+		&& specifier.local.type === 'Identifier'
+		&& declarator.id.name === specifier.local.name
+		&& Boolean(declarator.init);
+}
 
 const fixImportSpecifier = (importSpecifier, context) => function * (fixer) {
 	const {sourceCode} = context;
@@ -111,7 +129,7 @@ const create = context => {
 			messageId: MESSAGE_ID,
 			data: {type: 'export'},
 			// Skip the autofix when it would drop a comment.
-			fix: hasCommentInExportRemovalRange(specifier, sourceCode)
+			fix: !canSnapshotExport(specifier, context) || hasCommentInExportRemovalRange(specifier, sourceCode)
 				? undefined
 				: fixExportSpecifier(specifier, context),
 		};

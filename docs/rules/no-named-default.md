@@ -13,6 +13,8 @@ Enforces the use of the [`default import`](https://developer.mozilla.org/en-US/d
 
 The named form is easy to mistake for a named specifier during refactors; dedicated default syntax makes the binding's intent explicit.
 
+The rule autofixes local default exports immediately after a single initialized `const` for that binding.
+
 ## Examples
 
 ```js
@@ -42,8 +44,8 @@ export default foo;
 ```
 
 ```js
-const foo = 1;
 const bar = 2;
+const foo = 1;
 
 // ❌
 export {foo as default, bar};

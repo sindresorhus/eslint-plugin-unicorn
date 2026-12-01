@@ -1,19 +1,19 @@
-exports[`no-named-default > invalid(1): const foo = 1, bar = 2;\nexport {foo as default}; 1`] = `
+exports[`no-named-default > invalid(1): const bar = 2; const foo = 1;\nexport {foo as default}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default};
 
 `;
 
-exports[`no-named-default > invalid(1): const foo = 1, bar = 2;\nexport {foo as default}; 2`] = `
+exports[`no-named-default > invalid(1): const bar = 2; const foo = 1;\nexport {foo as default}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 |
 
@@ -36,9 +36,9 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(10): const foo = 1, bar = 2;\nexport {\n\tfoo as default,\n\tbar, // keep this\n}; 1`] = `
+exports[`no-named-default > invalid(10): const bar = 2; const foo = 1;\nexport {\n\tfoo as default,\n\tbar, // keep this\n}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {
   3 | 	foo as default,
   4 | 	bar, // keep this
@@ -46,10 +46,10 @@ exports[`no-named-default > invalid(10): const foo = 1, bar = 2;\nexport {\n\tfo
 
 `;
 
-exports[`no-named-default > invalid(10): const foo = 1, bar = 2;\nexport {\n\tfoo as default,\n\tbar, // keep this\n}; 2`] = `
+exports[`no-named-default > invalid(10): const bar = 2; const foo = 1;\nexport {\n\tfoo as default,\n\tbar, // keep this\n}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {
 > 3 | 	foo as default,
     | 	^^^^^^^^^^^^^^ Prefer using the default export over named export.
@@ -57,7 +57,7 @@ Message:
   5 | };
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 | export {
   4 | 	
@@ -84,19 +84,19 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(11): const foo = 1, bar = 2;\nexport {\n\tfoo as default // comment\n}; 1`] = `
+exports[`no-named-default > invalid(11): const bar = 2; const foo = 1;\nexport {\n\tfoo as default // comment\n}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {
   3 | 	foo as default // comment
   4 | };
 
 `;
 
-exports[`no-named-default > invalid(11): const foo = 1, bar = 2;\nexport {\n\tfoo as default // comment\n}; 2`] = `
+exports[`no-named-default > invalid(11): const bar = 2; const foo = 1;\nexport {\n\tfoo as default // comment\n}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {
 > 3 | 	foo as default // comment
     | 	^^^^^^^^^^^^^^ Prefer using the default export over named export.
@@ -134,10 +134,6 @@ Message:
 > 1 | export{foo as default, bar as default};
     |        ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
-Output:
-  1 | export default foo;
-  2 | export{ bar as default};
-
 `;
 
 exports[`no-named-default > invalid(12): export{foo as default, bar as default}; 3`] = `
@@ -145,10 +141,6 @@ exports[`no-named-default > invalid(12): export{foo as default, bar as default};
 Message:
 > 1 | export{foo as default, bar as default};
     |                        ^^^^^^^^^^^^^^ Prefer using the default export over named export.
-
-Output:
-  1 | export default bar;
-  2 | export{foo as default, };
 
 `;
 
@@ -192,11 +184,6 @@ Message:
 > 2 | export {foo as default};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
-Output:
-  1 | export default foo;
-  2 | export default foo;
-  3 |
-
 `;
 
 exports[`no-named-default > invalid(13): import{default as named}from\"foo\"; 1`] = `
@@ -229,11 +216,6 @@ Message:
   1 | export default bar;
 > 2 | export {foo as default};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
-
-Output:
-  1 | export default bar;
-  2 | export default foo;
-  3 |
 
 `;
 
@@ -339,22 +321,22 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(2): const foo = 1, bar = 2;\nexport {foo as default,}; 1`] = `
+exports[`no-named-default > invalid(2): const bar = 2; const foo = 1;\nexport {foo as default,}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default,};
 
 `;
 
-exports[`no-named-default > invalid(2): const foo = 1, bar = 2;\nexport {foo as default,}; 2`] = `
+exports[`no-named-default > invalid(2): const bar = 2; const foo = 1;\nexport {foo as default,}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default,};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 |
 
@@ -535,22 +517,22 @@ Message:
 
 `;
 
-exports[`no-named-default > invalid(3): const foo = 1, bar = 2;\nexport {foo as default, bar}; 1`] = `
+exports[`no-named-default > invalid(3): const bar = 2; const foo = 1;\nexport {foo as default, bar}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default, bar};
 
 `;
 
-exports[`no-named-default > invalid(3): const foo = 1, bar = 2;\nexport {foo as default, bar}; 2`] = `
+exports[`no-named-default > invalid(3): const bar = 2; const foo = 1;\nexport {foo as default, bar}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default, bar};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 | export { bar};
 
@@ -672,22 +654,22 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(4): const foo = 1, bar = 2;\nexport {foo as default, bar,}; 1`] = `
+exports[`no-named-default > invalid(4): const bar = 2; const foo = 1;\nexport {foo as default, bar,}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default, bar,};
 
 `;
 
-exports[`no-named-default > invalid(4): const foo = 1, bar = 2;\nexport {foo as default, bar,}; 2`] = `
+exports[`no-named-default > invalid(4): const bar = 2; const foo = 1;\nexport {foo as default, bar,}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default, bar,};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 | export { bar,};
 
@@ -710,22 +692,22 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(5): const foo = 1, bar = 2;\nexport{foo as default}; 1`] = `
+exports[`no-named-default > invalid(5): const bar = 2; const foo = 1;\nexport{foo as default}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export{foo as default};
 
 `;
 
-exports[`no-named-default > invalid(5): const foo = 1, bar = 2;\nexport{foo as default}; 2`] = `
+exports[`no-named-default > invalid(5): const bar = 2; const foo = 1;\nexport{foo as default}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export{foo as default};
     |        ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 |
 
@@ -748,22 +730,22 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(6): const foo = 1, bar = 2;\nexport {bar, foo as default}; 1`] = `
+exports[`no-named-default > invalid(6): const bar = 2; const foo = 1;\nexport {bar, foo as default}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {bar, foo as default};
 
 `;
 
-exports[`no-named-default > invalid(6): const foo = 1, bar = 2;\nexport {bar, foo as default}; 2`] = `
+exports[`no-named-default > invalid(6): const bar = 2; const foo = 1;\nexport {bar, foo as default}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {bar, foo as default};
     |              ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 | export {bar, };
 
@@ -786,22 +768,22 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(7): const foo = 1, bar = 2;\nexport {foo as default, /*comment*/bar}; 1`] = `
+exports[`no-named-default > invalid(7): const bar = 2; const foo = 1;\nexport {foo as default, /*comment*/bar}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default, /*comment*/bar};
 
 `;
 
-exports[`no-named-default > invalid(7): const foo = 1, bar = 2;\nexport {foo as default, /*comment*/bar}; 2`] = `
+exports[`no-named-default > invalid(7): const bar = 2; const foo = 1;\nexport {foo as default, /*comment*/bar}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default, /*comment*/bar};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
 Output:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export default foo;
   3 | export { /*comment*/bar};
 
@@ -825,17 +807,17 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(8): const foo = 1, bar = 2;\nexport {foo as default/*comment*/}; 1`] = `
+exports[`no-named-default > invalid(8): const bar = 2; const foo = 1;\nexport {foo as default/*comment*/}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as default/*comment*/};
 
 `;
 
-exports[`no-named-default > invalid(8): const foo = 1, bar = 2;\nexport {foo as default/*comment*/}; 2`] = `
+exports[`no-named-default > invalid(8): const bar = 2; const foo = 1;\nexport {foo as default/*comment*/}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as default/*comment*/};
     |         ^^^^^^^^^^^^^^ Prefer using the default export over named export.
 
@@ -859,17 +841,17 @@ Output:
 
 `;
 
-exports[`no-named-default > invalid(9): const foo = 1, bar = 2;\nexport {foo as/*comment*/default, bar}; 1`] = `
+exports[`no-named-default > invalid(9): const bar = 2; const foo = 1;\nexport {foo as/*comment*/default, bar}; 1`] = `
 
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
   2 | export {foo as/*comment*/default, bar};
 
 `;
 
-exports[`no-named-default > invalid(9): const foo = 1, bar = 2;\nexport {foo as/*comment*/default, bar}; 2`] = `
+exports[`no-named-default > invalid(9): const bar = 2; const foo = 1;\nexport {foo as/*comment*/default, bar}; 2`] = `
 
 Message:
-  1 | const foo = 1, bar = 2;
+  1 | const bar = 2; const foo = 1;
 > 2 | export {foo as/*comment*/default, bar};
     |         ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using the default export over named export.
 

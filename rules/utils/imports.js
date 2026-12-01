@@ -15,8 +15,25 @@ const isTypeOnlyDefinition = definition =>
 	definition.type === 'Type'
 	|| (definition.type === 'ImportBinding' && isTypeImportSpecifier(definition.node));
 
+const getAttributeName = key => key.type === 'Identifier' ? key.name : key.value;
+const getModuleRequestPhase = node => node.phase ?? 'evaluation';
+
+function isSameModuleRequest(first, second) {
+	// Some parsers omit `attributes` when there are none.
+	const {attributes: firstAttributes = []} = first;
+	const {attributes: secondAttributes = []} = second;
+	return first.source.value === second.source.value
+		&& getModuleRequestPhase(first) === getModuleRequestPhase(second)
+		&& firstAttributes.length === secondAttributes.length
+		&& firstAttributes.every(({key, value}) => secondAttributes.some(attribute =>
+			getAttributeName(key) === getAttributeName(attribute.key) && value.value === attribute.value.value,
+		));
+}
+
 export {
 	isRuntimeImportSpecifier,
 	isTypeImportSpecifier,
 	isTypeOnlyDefinition,
+	getModuleRequestPhase,
+	isSameModuleRequest,
 };

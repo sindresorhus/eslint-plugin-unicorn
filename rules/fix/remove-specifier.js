@@ -1,5 +1,5 @@
 import {isCommaToken, isOpeningBraceToken} from '@eslint-community/eslint-utils';
-import {needsSemicolon} from '../utils/index.js';
+import {getStatementSeparator} from './remove-statement.js';
 
 /**
 @import {TSESTree as ESTree} from '@typescript-eslint/types';
@@ -19,8 +19,7 @@ export default function * removeSpecifier(specifier, fixer, context, keepDeclara
 	const {specifiers} = declaration;
 
 	if (specifiers.length === 1 && !keepDeclaration) {
-		const tokenBefore = sourceCode.getTokenBefore(declaration);
-		yield fixer.replaceText(declaration, needsSemicolon(tokenBefore, context) ? ';' : '');
+		yield fixer.replaceText(declaration, getStatementSeparator(declaration, context));
 		return;
 	}
 
@@ -44,7 +43,6 @@ export default function * removeSpecifier(specifier, fixer, context, keepDeclara
 		}
 
 		case 'ExportSpecifier':
-		case 'ImportNamespaceSpecifier':
 		case 'ImportDefaultSpecifier': {
 			yield fixer.remove(specifier);
 
@@ -53,6 +51,13 @@ export default function * removeSpecifier(specifier, fixer, context, keepDeclara
 				yield fixer.remove(tokenAfter);
 			}
 
+			break;
+		}
+
+		case 'ImportNamespaceSpecifier': {
+			// A namespace import can only follow a default import. Remove the separator with it.
+			const comma = sourceCode.getTokenBefore(specifier);
+			yield fixer.removeRange([sourceCode.getRange(comma)[0], sourceCode.getRange(specifier)[1]]);
 			break;
 		}
 

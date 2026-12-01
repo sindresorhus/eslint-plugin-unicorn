@@ -1,5 +1,6 @@
 import {isSemicolonToken} from '@eslint-community/eslint-utils';
 import {canBeDirective, isDirective, isFunction} from '../ast/index.js';
+import {getPreviousNode} from '../utils/get-sibling-node.js';
 import needsSemicolon from '../utils/needs-semicolon.js';
 
 const isWhitespaceOnly = text => /^\s*$/.test(text);
@@ -49,8 +50,25 @@ function couldExposeDirective(firstStatement, lastStatement, context) {
 	return false;
 }
 
+// Test both boundaries so the edit is safe even if other fixes remove nearby statements in the same pass.
+export function getStatementSeparator(firstStatement, context, lastStatement = firstStatement) {
+	const tokenBefore = context.sourceCode.getTokenBefore(firstStatement);
+	const terminatesPreviousStatement = needsSemicolon(tokenBefore, context);
+	if (!couldExposeDirective(firstStatement, lastStatement, context)) {
+		return terminatesPreviousStatement ? ';' : '';
+	}
+
+	// An ASI-terminated statement can absorb the separator, even if TypeScript later erases it.
+	const previousStatement = getPreviousNode(firstStatement, context);
+	if (terminatesPreviousStatement || (previousStatement && !isSemicolonToken(tokenBefore) && isErasedTypeScriptStatement(previousStatement))) {
+		return ';;';
+	}
+
+	return ';';
+}
+
 /**
-Remove a statement, or an array of consecutive statements (first to last), along with the surrounding whitespace, while preserving comments. When the preceding expression needs a boundary, replace only the statements with a semicolon.
+Remove a statement, or an array of consecutive statements (first to last), along with the surrounding whitespace, while preserving comments. When the preceding expression needs a boundary, replace only the statements with the necessary semicolons.
 
 @param {import('estree').Statement | import('estree').Statement[]} statements - A statement, or an array of consecutive statements. Everything from the first to the last statement is removed, including comments between them.
 @param {import('eslint').Rule.RuleContext} context
@@ -64,9 +82,9 @@ export default function removeStatement(statements, context, fixer, preserveSemi
 	const [firstStatement, lastStatement] = Array.isArray(statements) ? [statements[0], statements.at(-1)] : [statements, statements];
 
 	// Removing statements can expose the preceding expression to a following continuation. Preserve the boundary independently of other fixes removing surrounding statements.
-	// A preceding TypeScript declaration without a semicolon can absorb the separator before it is erased.
-	if (needsSemicolon(sourceCode.getTokenBefore(firstStatement), context) || couldExposeDirective(firstStatement, lastStatement, context)) {
-		return fixer.replaceTextRange([sourceCode.getRange(firstStatement)[0], sourceCode.getRange(lastStatement)[1]], ';');
+	const separator = getStatementSeparator(firstStatement, context, lastStatement);
+	if (separator) {
+		return fixer.replaceTextRange([sourceCode.getRange(firstStatement)[0], sourceCode.getRange(lastStatement)[1]], separator);
 	}
 
 	let endToken = lastStatement;

@@ -3,6 +3,83 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'export {value} from "first"; import "second"; export * from "first";',
+		'export {value} from "first"; export * as other from "second"; export * from "first";',
+		'export {value} from "first" with {mode: "strict"}; import "first" with {mode: "loose"}; export * from "first" with {mode: "strict"};',
+		...[
+			'export {value} from "first"; import second = require("second"); export * from "first"; console.log(second);',
+			'export {value} from "first"; console.log("before the wildcard"); export * from "first";',
+			'export {type Options} from "first"; export {value} from "first"; console.log("before the wildcard"); export * from "first";',
+			'import {Options} from "first"; export {value} from "first"; console.log("before the wildcard"); export * from "first"; type Config = Options;',
+			'export {} from "first"; export {value} from "first"; console.log("before the wildcard"); export * from "first";',
+			'import "first"; export {value} from "first"; console.log(module.exports.value); export * from "first";',
+			'export * from "first"; console.log(module.exports.value); export {value} from "first";',
+			'export {value} from "first"; type Options = string; export * from "first";',
+		].map(code => ({code, filename: 'index.cts', languageOptions: {parser: parsers.typescript}})),
+		{
+			code: 'import {Options} from "first"; export {value} from "first"; import "second"; export * from "first"; type Config = Options;',
+			filename: 'index.mts',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'export {value} from "first"; console.log("before the wildcard"); export * from "first";',
+			filename: 'index.mts',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [
+		...[
+			'export {value} from "first"; export {other} from "first"; import "second"; export * from "first";',
+			'import "first"; export {other} from "first"; import "second"; export * from "first";',
+			'export * from "first"; import "second"; export {other} from "first";',
+		].map(code => ({
+			code,
+			errors: [{messageId: 'no-useless-re-export', column: code.indexOf('{other}') + 2}],
+		})),
+		{
+			code: 'export {value} from "first"; import type {Options} from "types"; export * from "first";',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'no-useless-re-export'}],
+		},
+		{
+			code: 'export {value} from "first"; import defer * as namespace from "second"; export * from "first";',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'no-useless-re-export'}],
+		},
+		{
+			code: 'export {value} from "first"; export * from "first";',
+			filename: 'index.cts',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'no-useless-re-export'}],
+		},
+		{
+			code: 'export * from "first"; export {value} from "first";',
+			filename: 'index.cts',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'no-useless-re-export'}],
+		},
+		{
+			code: 'export {value} from "first"; console.log("before the wildcard"); export * from "first";',
+			errors: [{messageId: 'no-useless-re-export'}],
+		},
+	],
+});
+
+test({
+	valid: [
+		'export * from "lib" with {mode: "strict"}; export {value} from "lib" with {mode: "loose"};',
+		'export * from "lib" with {mode: "strict"}; export {value} from "lib";',
+	],
+	invalid: [
+		'export * from "lib" with {mode: "strict", format: "text"}; export {value} from "lib" with {format: "text", mode: "strict"};',
+		'export * from "lib" with {mode: "strict"}; export {value} from "lib" with {"mode": \'strict\'};',
+		'export * from "lib" with {mode: "strict"}; export * from "lib" with {"mode": "strict"}; export {value} from "lib" with {mode: "strict"};',
+		String.raw`export * from "lib" with {mode: "strict"}; export {value} from "lib" with {"\u006dode": "strict"};`,
+	].map(code => ({code, errors: [{messageId: 'no-useless-re-export'}]})),
+});
+
 test.snapshot({
 	valid: [
 		outdent`

@@ -1,3 +1,12 @@
+import {isStringLiteral} from './ast/index.js';
+import {
+	getModuleRequestPhase,
+	getNextNode,
+	getPreviousNode,
+	isSameModuleRequest,
+	isTypeScriptFile,
+} from './utils/index.js';
+
 /**
 @import * as ESLint from 'eslint';
 */
@@ -9,20 +18,33 @@ const messages = {
 
 const getName = node => node.type === 'Identifier' ? node.name : node.value;
 
-function getModuleRequest(declaration, sourceCode) {
-	// Defensive: some parsers omit `attributes` when there are none.
-	/* node:coverage ignore next */
-	const attributes = declaration.attributes ?? [];
-	return `${declaration.source.value}\u0000${attributes.map(attribute => sourceCode.getText(attribute)).join('\u0000')}`;
-}
-
 function isTypeExport(specifier, declaration) {
 	return specifier.exportKind === 'type' || declaration.exportKind === 'type';
 }
 
-function isCoveredByWildcard(wildcard, name, typeExport) {
-	return name !== 'default'
-		&& (wildcard.node.exportKind !== 'type' || typeExport);
+function getOrderSensitiveExport(program, wildcard) {
+	let firstNamedExport;
+	for (const statement of program.body) {
+		if (
+			!isStringLiteral(statement.source)
+			|| statement.importKind === 'type'
+			|| statement.exportKind === 'type'
+			|| getModuleRequestPhase(statement) !== 'evaluation'
+		) {
+			continue;
+		}
+
+		if (isSameModuleRequest(statement, wildcard)) {
+			if (statement.type !== 'ExportNamedDeclaration' || statement.specifiers.length === 0) {
+				return;
+			}
+
+			firstNamedExport ??= statement;
+		} else if (firstNamedExport) {
+			// Keep the first request before other dependencies even if all later named re-exports are removed.
+			return firstNamedExport;
+		}
+	}
 }
 
 /**
@@ -35,10 +57,7 @@ const create = context => {
 
 	context.on('ExportAllDeclaration', declaration => {
 		if (!declaration.exported) {
-			wildcards.push({
-				node: declaration,
-				request: getModuleRequest(declaration, sourceCode),
-			});
+			wildcards.push(declaration);
 		}
 	});
 
@@ -48,7 +67,7 @@ const create = context => {
 		}
 	});
 
-	const getRedundantExportProblem = (declaration, specifier) => {
+	const getRedundantExportProblem = (declaration, specifier, hasValueWildcard) => {
 		const exportedName = getName(specifier.exported);
 		if (exportedName === 'default') {
 			return;
@@ -61,14 +80,9 @@ const create = context => {
 			return;
 		}
 
-		const typeExport = isTypeExport(specifier, declaration);
-		const request = getModuleRequest(declaration, sourceCode);
-
 		if (
 			importedName === exportedName
-			&& wildcards.some(wildcard =>
-				wildcard.request === request
-				&& isCoveredByWildcard(wildcard, exportedName, typeExport))
+			&& (hasValueWildcard || isTypeExport(specifier, declaration))
 		) {
 			return {
 				node: specifier,
@@ -77,16 +91,31 @@ const create = context => {
 		}
 	};
 
-	context.on('Program:exit', function * () {
-		const wildcardRequests = new Set(wildcards.map(wildcard => wildcard.request));
+	context.on('Program:exit', function * (program) {
+		const [firstWildcard] = wildcards;
+		if (!firstWildcard || wildcards.some(wildcard => !isSameModuleRequest(wildcard, firstWildcard))) {
+			return;
+		}
 
-		if (wildcardRequests.size === 1) {
-			for (const declaration of exportDeclarations) {
-				for (const specifier of declaration.specifiers) {
-					const problem = getRedundantExportProblem(declaration, specifier);
-					if (problem) {
-						yield problem;
-					}
+		const valueWildcards = new Set(wildcards.filter(wildcard => wildcard.exportKind !== 'type'));
+		const hasValueWildcard = valueWildcards.size > 0;
+		// TypeScript may erase imports or expose exports before or after the wildcard in CommonJS.
+		const needsAdjacentWildcard = hasValueWildcard && isTypeScriptFile(context.physicalFilename);
+		const orderSensitiveExport = hasValueWildcard && !needsAdjacentWildcard ? getOrderSensitiveExport(program, firstWildcard) : undefined;
+		for (const declaration of exportDeclarations) {
+			if (declaration === orderSensitiveExport || !isSameModuleRequest(declaration, firstWildcard)) {
+				continue;
+			}
+
+			// Check adjacent value re-exports only when emit may change which declaration loads the dependency or exposes the binding.
+			if (needsAdjacentWildcard && declaration.exportKind !== 'type' && !valueWildcards.has(getPreviousNode(declaration, context)) && !valueWildcards.has(getNextNode(declaration, context))) {
+				continue;
+			}
+
+			for (const specifier of declaration.specifiers) {
+				const problem = getRedundantExportProblem(declaration, specifier, hasValueWildcard);
+				if (problem) {
+					yield problem;
 				}
 			}
 		}
