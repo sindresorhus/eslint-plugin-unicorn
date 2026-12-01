@@ -359,16 +359,20 @@ function caseBreaksSwitch(switchCase) {
 }
 
 // After a `case` that deletes, the code keeps running until it leaves the loop. A `case` without a `break` falls through into the following ones, so a later `continue` skips the code after the switch just the same.
-function isFollowedByLoopExit(cases, index) {
-	for (const switchCase of cases.slice(index)) {
+function hasSwitchDeleteBeforeFollowingCode(cases, loopInformation, context) {
+	// Each case inherits the next case's destination unless it exits on its own.
+	let reachesFollowingCode = true;
+	for (const switchCase of cases.toReversed()) {
 		// A loop exit skips the code after the switch
 		if (caseLeavesLoop(switchCase)) {
-			return true;
+			reachesFollowingCode = false;
+			continue;
 		}
 
 		// A `break` only leaves the switch, the code after it still runs
-		if (caseBreaksSwitch(switchCase)) {
-			return false;
+		reachesFollowingCode ||= caseBreaksSwitch(switchCase);
+		if (reachesFollowingCode && switchCase.consequent.some(statement => hasDirectCurrentDeleteStatement(statement, loopInformation, context))) {
+			return true;
 		}
 	}
 
@@ -425,26 +429,45 @@ function hasDirectCurrentDeleteStatement(statement, loopInformation, context) {
 
 	// A `case` that deletes and is not followed by a loop exit runs into the code after the switch
 	if (statement.type === 'SwitchStatement') {
-		return statement.cases.some((switchCase, index) =>
-			!isFollowedByLoopExit(statement.cases, index)
-			&& switchCase.consequent.some(child => hasDirectCurrentDeleteStatement(child, loopInformation, context)),
-		);
+		return hasSwitchDeleteBeforeFollowingCode(statement.cases, loopInformation, context);
 	}
 
 	return false;
 }
 
-function hasEarlierCurrentDelete(callExpression, loopInformation, context) {
-	const parent = getStatementListParent(callExpression);
+function hasEarlierCurrentDelete(node, loopInformation, context) {
+	const parent = getStatementListParent(node);
 
 	if (!parent) {
 		return false;
 	}
 
 	const {statement, statements} = parent;
-	const statementIndex = statements.indexOf(statement);
+	const {sourceCode} = context;
+	const [start] = sourceCode.getRange(statement);
+	loopInformation.deleteScans ??= new WeakMap();
+	const {deleteScans} = loopInformation;
+	let scan = deleteScans.get(statements);
+	if (!scan) {
+		scan = {nextIndex: 0, firstDeleteEnd: Infinity};
+		deleteScans.set(statements, scan);
+	}
 
-	if (statements.slice(0, statementIndex).some(previousStatement => hasDirectCurrentDeleteStatement(previousStatement, loopInformation, context))) {
+	// Each list is in source order. Resume where the last lookup stopped and only inspect preceding statements.
+	while (scan.firstDeleteEnd === Infinity && scan.nextIndex < statements.length) {
+		const previous = statements[scan.nextIndex];
+		const [, end] = sourceCode.getRange(previous);
+		if (end > start) {
+			break;
+		}
+
+		scan.nextIndex++;
+		if (hasDirectCurrentDeleteStatement(previous, loopInformation, context)) {
+			scan.firstDeleteEnd = end;
+		}
+	}
+
+	if (scan.firstDeleteEnd <= start) {
 		return true;
 	}
 

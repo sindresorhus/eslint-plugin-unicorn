@@ -1,6 +1,7 @@
 import nodeTest from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
+import {parse} from 'espree';
 import outdent from 'outdent';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
@@ -8,6 +9,77 @@ import {getTester, parsers} from './utils/test.js';
 const {test, rule} = getTester(import.meta);
 
 const linter = new Linter();
+
+nodeTest('checks large fallthrough switches without rescanning later cases', t => {
+	let consequentReads = 0;
+	const caseCount = 100;
+	const cases = Array.from({length: caseCount}, (_, index) => `case ${index}: consume(${index});`);
+	const code = `const values = new Set([1]); for (const value of values) {
+		switch (kind) { ${cases.join(' ')} default: values.delete(value); break; }
+		values.add(value);
+	}`;
+	const parser = {
+		parse(source, options) {
+			const ast = parse(source, options);
+			for (const switchCase of ast.body[1].body.body[0].cases) {
+				const {consequent} = switchCase;
+				Object.defineProperty(switchCase, 'consequent', {
+					get() {
+						consequentReads++;
+						return consequent;
+					},
+				});
+			}
+
+			return ast;
+		},
+	};
+	const messages = linter.verify(code, {
+		languageOptions: {parser},
+		plugins: {unicorn: {rules: {'no-loop-iterable-mutation': rule}}},
+		rules: {'unicorn/no-loop-iterable-mutation': 'error'},
+	});
+
+	t.assert.deepStrictEqual(messages.map(({messageId}) => messageId), ['no-loop-iterable-mutation']);
+	t.assert.ok(consequentReads < 30 * caseCount, `Read ${consequentReads} case bodies.`);
+});
+
+nodeTest('checks earlier deletes without rescanning the same statements', t => {
+	let expressionReads = 0;
+	const additionCount = 100;
+	const code = [
+		'const values = new Set([1]);',
+		'for (const value of values) {',
+		...Array.from({length: additionCount}, () => 'values.add(value);'),
+		'values.delete(value);',
+		'if (ready) { values.add(value); }',
+		'}',
+	].join('\n');
+	const parser = {
+		parse(source, options) {
+			const ast = parse(source, options);
+			for (const statement of ast.body[1].body.body.slice(0, additionCount)) {
+				const {expression} = statement;
+				Object.defineProperty(statement, 'expression', {
+					get() {
+						expressionReads++;
+						return expression;
+					},
+				});
+			}
+
+			return ast;
+		},
+	};
+	const messages = linter.verify(code, {
+		languageOptions: {parser},
+		plugins: {unicorn: {rules: {'no-loop-iterable-mutation': rule}}},
+		rules: {'unicorn/no-loop-iterable-mutation': 'error'},
+	});
+
+	t.assert.deepStrictEqual(messages.map(({messageId, line}) => [messageId, line]), [['no-loop-iterable-mutation', additionCount + 4]]);
+	t.assert.ok(expressionReads < 25 * additionCount, `Read ${expressionReads} statement expressions.`);
+});
 
 for (const languageOptions of [
 	{},
@@ -994,6 +1066,23 @@ test({
 			`,
 			errors: 1,
 		},
+		{
+			code: outdent`
+				const set = new Set([1]);
+				for (const value of set) {
+					switch (kind) {
+						case 'delete':
+							set.delete(value);
+						case 'stop':
+							break;
+						default:
+							continue;
+					}
+					set.add(value);
+				}
+			`,
+			errors: 1,
+		},
 		// The last `case` has no `break`, the switch is left and the code after it runs
 		{
 			code: outdent`
@@ -1016,8 +1105,66 @@ test({
 	valid: [
 		'for (const value of set) {\n\tswitch (kind) {\n\t\tcase \'delete\':\n\t\t\tset.delete(value);\n\t\t\tcontinue;\n\t}\n\tset.add(value);\n}',
 		'for (const value of set) {\n\tswitch (kind) {\n\t\tcase \'delete\':\n\t\t\tset.delete(value);\n\t\tcase \'other\':\n\t\t\tcontinue;\n\t}\n\tset.add(value);\n}',
+		outdent`
+			const set = new Set([1]);
+			for (const value of set) {
+				switch (kind) {
+					case 'delete':
+						set.delete(value);
+					case 'skip':
+						continue;
+					default:
+						break;
+				}
+				set.add(value);
+			}
+		`,
 	],
-	invalid: [],
+	invalid: [{
+		code: outdent`
+			const set = new Set([1]);
+			for (const value of set) {
+				switch (kind) {
+					case 'delete':
+						set.delete(value);
+					case 'skip':
+						continue;
+					default:
+						set.delete(value);
+				}
+				set.add(value);
+			}
+		`,
+		errors: 1,
+	}],
+});
+
+test({
+	valid: [
+		outdent`
+			const values = new Set([1]);
+			for (const value of values) {
+				switch (kind) {
+					case values.add(value):
+						values.delete(value);
+						break;
+				}
+			}
+		`,
+	],
+	invalid: [{
+		code: outdent`
+			const values = new Set([1]);
+			for (const value of values) {
+				values.delete(value);
+				switch (kind) {
+					case values.add(value):
+						break;
+				}
+			}
+		`,
+		errors: [{messageId: 'no-loop-iterable-mutation'}],
+	}],
 });
 
 // A whole `[key, value]` entry is never a key, so deleting by it removes nothing, also with `.entries()`
