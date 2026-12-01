@@ -1,6 +1,7 @@
-import {isMethodCall} from './ast/index.js';
+import {isCallOrNewExpression, isMethodCall} from './ast/index.js';
 import {
 	getConstVariableInitializer,
+	getStaticValueForControlFlow,
 	isGlobalIdentifier,
 	isKnownNonArray,
 	unwrapTypeScriptExpression,
@@ -12,9 +13,35 @@ const messages = {
 };
 
 function isRegExpConstruction(node, context) {
-	return node.type === 'NewExpression'
-		&& node.callee.name === 'RegExp'
+	return isCallOrNewExpression(node, {name: 'RegExp', optional: false})
 		&& isGlobalIdentifier(node.callee, context);
+}
+
+const hasStatefulRegExpFlags = flags => typeof flags === 'string' && /[gy]/.test(flags);
+
+function isStatefulRegExpConstruction(node, context) {
+	const visited = new Set();
+	do {
+		visited.add(node);
+		const [patternArgument, flagsArgument] = node.arguments;
+		if (patternArgument?.type === 'SpreadElement' || flagsArgument?.type === 'SpreadElement') {
+			return false;
+		}
+
+		const flags = unwrapTypeScriptExpression(flagsArgument);
+		if (flags && !(flags.type === 'UnaryExpression' && flags.operator === 'void')) {
+			const result = getStaticValueForControlFlow(flags, context);
+			if (!result || result.value !== undefined) {
+				return hasStatefulRegExpFlags(result?.value);
+			}
+		}
+
+		// A copied RegExp inherits its pattern's flags when no flags are supplied.
+		const pattern = unwrapTypeScriptExpression(patternArgument);
+		node = unwrapTypeScriptExpression(pattern?.type === 'Identifier' ? getConstVariableInitializer(pattern, context) : pattern);
+	} while (node && !visited.has(node) && isRegExpConstruction(node, context));
+
+	return hasStatefulRegExpFlags(node?.regex?.flags);
 }
 
 function isReferenceExpression(node, context) {
@@ -34,8 +61,11 @@ function isReferenceExpression(node, context) {
 		return true;
 	}
 
-	return node.type === 'NewExpression'
-		&& !isRegExpConstruction(node, context);
+	if (isRegExpConstruction(node, context)) {
+		return isStatefulRegExpConstruction(node, context);
+	}
+
+	return node.type === 'NewExpression' || hasStatefulRegExpFlags(node.regex?.flags);
 }
 
 function isReferenceFillValue(node, context) {

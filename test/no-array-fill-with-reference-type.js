@@ -1,8 +1,62 @@
+import {test as nodeTest} from 'node:test';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+nodeTest('finds stateful flags through a deep chain of RegExp copies', t => {
+	const copies = Array.from({length: 10_000}, (_, index) => `const pattern${index + 1} = new RegExp(pattern${index});`);
+	const code = ['const pattern0 = /x/g;', ...copies, 'array.fill(pattern10000);'].join('\n');
+	const messages = new Linter().verify(code, {
+		plugins: {unicorn: {rules: {'no-array-fill-with-reference-type': rule}}},
+		rules: {'unicorn/no-array-fill-with-reference-type': 'error'},
+	});
+	t.assert.deepStrictEqual(messages.map(({messageId, line}) => ({messageId, line})), [
+		{messageId: 'no-array-fill-with-reference-type', line: copies.length + 2},
+	]);
+});
+
+test({
+	valid: [
+		'const pattern = new RegExp("x", "g"); array.fill(new RegExp(pattern, "i"));',
+		'const pattern = new RegExp(pattern); array.fill(pattern);',
+	],
+	invalid: [
+		'const pattern = new RegExp("x", "g"); array.fill(new RegExp(pattern));',
+		'array.fill(new RegExp(RegExp("x", "y"), undefined));',
+	].map(code => ({code, errors: [{messageId: 'no-array-fill-with-reference-type'}]})),
+});
+
+test({
+	valid: [
+		'const patterns = new Array(2).fill(/x/imu);',
+		'const defaultFlags = "i"; const flags = defaultFlags; { const defaultFlags = "g"; new Array(2).fill(new RegExp("x", flags)); }',
+		'const patterns = new Array(2).fill(new RegExp(/x/g, "i"));',
+		'const patterns = new Array(2).fill(new RegExp());',
+		'const patterns = new Array(2).fill(new RegExp(...["x", "i"], "g"));',
+		'{ const undefined = "i"; new Array(2).fill(new RegExp(/x/g, undefined)); }',
+		'new Uint8Array(2).fill(/x/g);',
+	],
+	invalid: [
+		'const patterns = new Array(2).fill(/x/g);',
+		'const pattern = /x/y; const patterns = new Array(2).fill(pattern);',
+		'const patterns = new Array(2).fill(new RegExp("x", "g"));',
+		'const patterns = new Array(2).fill(RegExp("x", "y"));',
+		'const flags = "gi"; const patterns = new Array(2).fill(new RegExp("x", flags));',
+		'const pattern = /x/y; const patterns = new Array(2).fill(new RegExp(pattern));',
+		'const patterns = new Array(2).fill(new RegExp(/x/g, undefined));',
+		'const flags = undefined; new Array(2).fill(new RegExp(/x/g, flags));',
+		'new Array(2).fill(new RegExp(/x/y, void log()));',
+		'{ const undefined = "g"; new Array(2).fill(new RegExp(/x/i, undefined)); }',
+	].map(code => ({code, errors: [{messageId: 'no-array-fill-with-reference-type'}]})),
+});
+
+test.typescript({
+	valid: [],
+	invalid: [{code: 'array.fill(/x/g as RegExp);', errors: [{messageId: 'no-array-fill-with-reference-type'}]}],
+});
 
 const typeAware = code => ({
 	code,
