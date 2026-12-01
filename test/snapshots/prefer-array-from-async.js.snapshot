@@ -57,23 +57,6 @@ Output:
 
 `;
 
-exports[`prefer-array-from-async > invalid(1): export const result = []; for await (const element of iterable) { result.push(await element); } 1`] = `
-
-  1 | export const result = []; for await (const element of iterable) { result.push(await element); }
-
-`;
-
-exports[`prefer-array-from-async > invalid(1): export const result = []; for await (const element of iterable) { result.push(await element); } 2`] = `
-
-Message:
-> 1 | export const result = []; for await (const element of iterable) { result.push(await element); }
-    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`Array.fromAsync()\` over array accumulation loops.
-
-Output:
-  1 | export const result = await Array.fromAsync(iterable, element => element);
-
-`;
-
 exports[`prefer-array-from-async > invalid(1): let length; const result = []; for (const element of [\"a\"]) { result.push(await ({length} = element)); } 1`] = `
 
   1 | let length; const result = []; for (const element of ["a"]) { result.push(await ({length} = element)); }

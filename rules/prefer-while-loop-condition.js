@@ -1,10 +1,12 @@
 import {
 	isBooleanLiteral,
+	isDirectEvalCall,
 	isFunction,
 	isLoop,
 } from './ast/index.js';
 import {removeStatement} from './fix/index.js';
 import {
+	containsNode,
 	getCommentSafeProblem,
 	getLastTrailingCommentOnSameLine,
 	getNegatedExpressionText,
@@ -69,7 +71,9 @@ const hasLoopBodyLexicalDefinition = (variable, loop, sourceCode) => {
 };
 
 const hasUnsafeLiftReference = (loop, firstStatement, context) =>
-	getReferencesInside(firstStatement.test, context).some(reference =>
+	// Direct eval can read the block's lexical bindings without an AST reference to them.
+	containsNode(firstStatement.test, context, isDirectEvalCall)
+	|| getReferencesInside(firstStatement.test, context).some(reference =>
 		reference.resolved
 		&& hasLoopBodyLexicalDefinition(reference.resolved, loop, context.sourceCode));
 

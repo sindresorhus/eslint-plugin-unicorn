@@ -9,7 +9,6 @@ import {
 	getParenthesizedRange,
 	getParenthesizedText,
 	getReferencesInside,
-	getVisitorChildNodes,
 	hasMultilineToken,
 	reindentText,
 } from './utils/index.js';
@@ -58,14 +57,6 @@ function isDescendantWithoutScopeBoundary(node, ancestor) {
 	}
 
 	return current === ancestor;
-}
-
-function hasDynamicScope(node, visitorKeys) {
-	if (node.type === 'WithStatement' || isDirectEvalCall(node)) {
-		return true;
-	}
-
-	return getVisitorChildNodes(node, visitorKeys).some(child => hasDynamicScope(child, visitorKeys));
 }
 
 function getAssignment(writeReference) {
@@ -148,7 +139,7 @@ function getUninitializedDeclarationFix({
 	};
 }
 
-function getInitializedDeclarationProblem(declaration, sourceCode, references) {
+function getInitializedDeclarationProblem(declaration, sourceCode, references, hasDynamicScope) {
 	const [declarator] = declaration.declarations;
 	const {init} = declarator;
 	if (
@@ -172,7 +163,7 @@ function getInitializedDeclarationProblem(declaration, sourceCode, references) {
 		branch?.type === 'BlockStatement'
 		&& references.every(reference => isDescendantWithoutScopeBoundary(reference.identifier, branch)),
 	);
-	if (!block || hasDynamicScope(declaration.parent, sourceCode.visitorKeys)) {
+	if (!block || hasDynamicScope(declaration.parent)) {
 		return;
 	}
 
@@ -205,7 +196,7 @@ function getInitializedDeclarationProblem(declaration, sourceCode, references) {
 	return problem;
 }
 
-function getProblem(node, sourceCode) {
+function getProblem(node, sourceCode, hasDynamicScope) {
 	if (!isDeclarationCandidate(node)) {
 		return;
 	}
@@ -221,7 +212,7 @@ function getProblem(node, sourceCode) {
 
 	const references = variable.references.filter(reference => !reference.init);
 	if (declarator.init) {
-		return getInitializedDeclarationProblem(node, sourceCode, references);
+		return getInitializedDeclarationProblem(node, sourceCode, references, hasDynamicScope);
 	}
 
 	if (node.kind !== 'let') {
@@ -251,7 +242,7 @@ function getProblem(node, sourceCode) {
 
 	if (
 		!isDescendantWithoutScopeBoundary(block, node.parent)
-		|| hasDynamicScope(node.parent, sourceCode.visitorKeys)
+		|| hasDynamicScope(node.parent)
 	) {
 		return;
 	}
@@ -389,16 +380,57 @@ function getTypeAliasProblem(declaration, context) {
 	return problem;
 }
 
+function isTypeScriptModule({sourceCode}) {
+	const {ast, parserServices} = sourceCode;
+	// Vue components have their own scope even when TypeScript parses the embedded script as a global script.
+	if (parserServices.getDocumentFragment?.()) {
+		return true;
+	}
+
+	if (ast.sourceType === 'script') {
+		return false;
+	}
+
+	if (parserServices.program) {
+		return Boolean(parserServices.getSymbolAtLocation?.(ast));
+	}
+
+	// Other TypeScript files can reference aliases declared in a script's global scope.
+	// ESLint's default source type does not establish that TypeScript treats a file as a module.
+	return ast.body.some(statement =>
+		statement.type === 'ImportDeclaration'
+		|| statement.type.startsWith('Export')
+		|| statement.type === 'TSExportAssignment'
+		|| (statement.type === 'TSImportEqualsDeclaration' && statement.moduleReference.type === 'TSExternalModuleReference'),
+	);
+}
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
 	const {sourceCode} = context;
 	const {checkTypeAliases} = context.options[0];
+	const dynamicScopes = new WeakMap();
+	const hasDynamicScope = block => {
+		// Several declarations can share the same enclosing block or program.
+		let isDynamic = dynamicScopes.get(block);
+		if (isDynamic === undefined) {
+			isDynamic = containsNode(block, context, node => node.type === 'WithStatement' || isDirectEvalCall(node));
+			dynamicScopes.set(block, isDynamic);
+		}
 
-	context.on('VariableDeclaration', node => getProblem(node, sourceCode));
+		return isDynamic;
+	};
+
+	context.on('VariableDeclaration', node => getProblem(node, sourceCode, hasDynamicScope));
 	if (checkTypeAliases) {
-		context.on('TSTypeAliasDeclaration', node => getTypeAliasProblem(node, context));
+		let isModule;
+		context.on('TSTypeAliasDeclaration', node => {
+			if (node.parent.type !== 'Program' || (isModule ??= isTypeScriptModule(context))) {
+				return getTypeAliasProblem(node, context);
+			}
+		});
 	}
 };
 

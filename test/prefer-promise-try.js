@@ -3,6 +3,41 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		'const load = () => "value"; const result = new Promise<string>(resolve => resolve(load()));',
+		'const load = async () => "value"; const result = new Promise<Promise<string>>(resolve => resolve(load()));',
+	].map(code => ({code, errors: [{messageId: 'prefer-promise-try'}]})),
+});
+
+test({
+	valid: [
+		'new Promise(resolve => resolve(eval("typeof resolve")));',
+		'new Promise(resolve => resolve(run(() => eval("typeof resolve"))));',
+		{
+			code: 'new Promise(resolve => resolve(eval("typeof resolve") as string));',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [
+		{
+			code: 'new Promise(resolve => resolve((0, eval)("typeof resolve")));',
+			output: 'Promise.try(() => (0, eval)("typeof resolve"));',
+			errors: [{messageId: 'prefer-promise-try'}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		['function run() { return(new Promise(resolve => resolve(work()))); }', 'function run() { return Promise.try(() => work()); }'],
+		['function run() { throw((new Promise(resolve => resolve(work())))); }', 'function run() { throw Promise.try(() => work()); }'],
+		['void(new Promise(resolve => resolve(work())));', 'void Promise.try(() => work());'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'prefer-promise-try'}]})),
+});
+
 test.snapshot({
 	valid: [
 		'Promise.try(fn);',

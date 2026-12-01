@@ -1,11 +1,12 @@
 import {getFunctionHeadLocation, getFunctionNameWithKind} from '@eslint-community/eslint-utils';
 import {
+	containsNode,
 	getReferences,
 	isNodeContainsLexicalThis,
 	isNodeMatches,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
-import {functionTypes} from './ast/index.js';
+import {functionTypes, isDirectEvalCall} from './ast/index.js';
 
 const MESSAGE_ID = 'consistent-function-scoping';
 const messages = {
@@ -59,13 +60,23 @@ function checkReferences(scope, parentScopes, scopeManager) {
 		return isSameScopeAsAny(parentScopes, identifierParentScope.upper);
 	});
 
-	return getReferences(scope)
-		.map(({resolved}) => resolved)
-		.filter(Boolean)
-		.some(variable =>
+	const checkedVariables = new Set();
+	for (const {resolved: variable} of getReferences(scope)) {
+		if (!variable || checkedVariables.has(variable)) {
+			continue;
+		}
+
+		checkedVariables.add(variable);
+		if (
 			hitReference(variable.references)
 			|| hitDefinitions(variable.defs)
-			|| hitIdentifier(variable.identifiers));
+			|| hitIdentifier(variable.identifiers)
+		) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 // https://reactjs.org/docs/hooks-reference.html
@@ -214,7 +225,9 @@ function getParentNodeAfterNestedArrowFunctions(parentNode, node) {
 	return parentNode;
 }
 
-function shouldSkipFunction(node, scopeManager, sourceCode) {
+function shouldSkipFunction(node, context) {
+	const {sourceCode} = context;
+	const {scopeManager} = sourceCode;
 	const scope = scopeManager.acquire(node);
 
 	if (
@@ -265,6 +278,8 @@ function shouldSkipFunction(node, scopeManager, sourceCode) {
 
 	// Checked last, since it walks the whole function body
 	return isArrowFunctionNodeWithThis(node, sourceCode.visitorKeys)
+		// Direct eval can read the outer scope without a reference the analyzer can see.
+		|| containsNode(node, context, isDirectEvalCall)
 		|| checkReferences(scope, parentScopes, scopeManager);
 }
 
@@ -273,24 +288,21 @@ function shouldSkipFunction(node, scopeManager, sourceCode) {
 */
 const create = context => {
 	const {checkArrowFunctions} = context.options[0];
-	const {sourceCode} = context;
-	const {scopeManager} = sourceCode;
-
 	context.onExit(functionTypes, node => {
 		if (node.type === 'ArrowFunctionExpression' && !checkArrowFunctions) {
 			return;
 		}
 
-		if (shouldSkipFunction(node, scopeManager, sourceCode)) {
+		if (shouldSkipFunction(node, context)) {
 			return;
 		}
 
 		return {
 			node,
-			loc: getFunctionHeadLocation(node, sourceCode),
+			loc: getFunctionHeadLocation(node, context.sourceCode),
 			messageId: MESSAGE_ID,
 			data: {
-				functionNameWithKind: getFunctionNameWithKind(node, sourceCode),
+				functionNameWithKind: getFunctionNameWithKind(node, context.sourceCode),
 			},
 		};
 	});

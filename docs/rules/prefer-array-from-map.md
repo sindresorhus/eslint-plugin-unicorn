@@ -15,7 +15,7 @@ Prefer passing the mapping function directly to `Array.from()` instead of callin
 
 When checking `.map()` calls, this rule only reports inline arrow function callbacks that do not use `Array#map`'s third callback argument.
 
-When checking `for…of` loops, this rule only reports adjacent empty-array declarations followed by a simple loop body that adds exactly one mapped value. Trivial copies are handled by [`prefer-spread`](./prefer-spread.md).
+The rule checks `for…of` loops that directly follow an empty-array declaration and only add one mapped value. It skips direct `eval`. [`prefer-spread`](./prefer-spread.md) handles trivial copies.
 
 When a function that can run during the loop references the array, the loop replacement is a suggestion, because the function could run while the new initializer is built, before the array is initialized.
 

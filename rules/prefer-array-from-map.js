@@ -1,6 +1,7 @@
 import {isCommaToken} from '@eslint-community/eslint-utils';
-import {isIdentifierNamed, isMethodCall} from './ast/index.js';
+import {isDirectEvalCall, isIdentifierNamed, isMethodCall} from './ast/index.js';
 import {
+	containsNode,
 	containsSuspensionPoint,
 	getCommentSafeProblem,
 	getConciseArrowBodyText,
@@ -19,6 +20,7 @@ import {
 	getEmptyArrayDeclarator,
 	getForOfBinding,
 	getVariableTargetText,
+	hasWritesToConstForOfBindings,
 	referencesVariable,
 } from './shared/for-of-collection-loop.js';
 
@@ -193,7 +195,11 @@ const getLoopProblem = (declaration, context) => {
 	if (
 		binding.element.name === arrayName
 		|| binding.index?.name === arrayName
+		// Direct eval can read the accumulator or write to a loop binding without a visible reference.
+		|| containsNode(loop, context, isDirectEvalCall)
 		|| referencesVariable(variable, loop.right, context)
+		// Rewriting a `const` loop binding as a mapper parameter makes writes to it legal.
+		|| hasWritesToConstForOfBindings(loop.left, context)
 	) {
 		return;
 	}

@@ -1,9 +1,58 @@
+import nodeTest from 'node:test';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
 import {getTester} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
 
 const MESSAGE_ID = 'consistent-function-scoping';
+
+nodeTest('checks a local binding once even when many references resolve to it', t => {
+	let scopeReads = 0;
+	const referenceCount = 100;
+	const code = [
+		'function outer() {',
+		'function inner() {',
+		'const value = 1;',
+		...Array.from({length: referenceCount}, () => 'consume(value);'),
+		'}',
+		'inner();',
+		'}',
+	].join('\n');
+	const instrumentReferences = {
+		create(context) {
+			return {
+				Program() {
+					const scope = context.sourceCode.scopeManager.scopes.find(scope => scope.set.has('value'));
+					for (const reference of scope.set.get('value').references) {
+						const {from} = reference;
+						Object.defineProperty(reference, 'from', {
+							get() {
+								scopeReads++;
+								return from;
+							},
+						});
+					}
+				},
+			};
+		},
+	};
+	const messages = new Linter().verify(code, {
+		plugins: {test: {rules: {instrument: instrumentReferences, [MESSAGE_ID]: rule}}},
+		rules: {'test/instrument': 'error', [`test/${MESSAGE_ID}`]: 'error'},
+	});
+
+	t.assert.deepStrictEqual(messages.map(({messageId, line}) => [messageId, line]), [[MESSAGE_ID, 2]]);
+	t.assert.ok(scopeReads < 5 * referenceCount, `Read ${scopeReads} reference scopes.`);
+});
+
+test({
+	valid: [
+		'function outer() { const secret = 1; function inner() { return eval("secret"); } return inner(); }',
+		'function outer() { const secret = 1; function inner(value = eval("secret")) { return value; } return inner(); }',
+	],
+	invalid: [],
+});
 
 const createError = (functionNameWithKind, loc) => ({
 	messageId: MESSAGE_ID,

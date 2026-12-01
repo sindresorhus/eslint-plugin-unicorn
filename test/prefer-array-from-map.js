@@ -3,6 +3,19 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'const result = []; for (const value of [1]) { result.push(++value); }',
+		'const result = []; for (const [index, value] of [1].entries()) { result.push(index++ + value); }',
+		'const result = []; for (const [index, value] of [1].entries()) { result[index] = (value = 2); }',
+		'const result = []; for (const value of [1]) { result.push(() => value++); }',
+	],
+	invalid: [
+		['const result = []; for (let value of [1]) { result.push(++value); }', 'const result = Array.from([1], value => ++value);'],
+		['const result = []; for (let [index, value] of [1].entries()) { result.push(index++ + value); }', 'const result = Array.from([1], (value, index) => index++ + value);'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'prefer-array-from-map/error'}]})),
+});
+
 test.snapshot({
 	valid: [],
 	invalid: [
@@ -351,4 +364,17 @@ test.snapshot({
 			},
 		},
 	],
+});
+
+test({
+	valid: [
+		'const result = []; for (const item of items) result.push(eval(\'result.length + item\'));',
+		'const result = []; for (const [index, item] of [1].entries()) result[index] = eval(\'item = 2\');',
+		'const result = []; for (const item of eval(\'result\')) result.push(transform(item));',
+	],
+	invalid: [{
+		code: 'const result = []; for (const item of items) result.push(eval?.(item));',
+		output: 'const result = Array.from(items, item => eval?.(item));',
+		errors: 1,
+	}],
 });

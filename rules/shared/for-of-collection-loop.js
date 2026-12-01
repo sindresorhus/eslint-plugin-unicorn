@@ -79,6 +79,18 @@ export const getForOfBinding = node => {
 };
 
 /**
+Check whether a `for…of` declaration has a write to a `const` loop binding after initialization.
+
+@param {import('estree').ForOfStatement['left']} node
+@param {import('eslint').Rule.RuleContext} context
+@returns {boolean}
+*/
+export const hasWritesToConstForOfBindings = (node, context) =>
+	node.kind === 'const'
+	&& context.sourceCode.getDeclaredVariables(node).some(variable =>
+		variable.references.some(reference => !reference.init && reference.isWrite()));
+
+/**
 Check if any identifier of the variable is inside the node.
 
 @param {import('eslint').Scope.Variable} variable

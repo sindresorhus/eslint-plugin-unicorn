@@ -125,4 +125,6 @@ Autofixes are omitted when comments could be displaced, a declaration has a Type
 
 Exported and ambient type aliases, and aliases with variance annotations (`in` or `out`), are ignored.
 
+Top-level type aliases are checked only in modules, identified by type information or import/export syntax. Vue and Svelte scripts have their own scope.
+
 Autofixes are omitted when moving an alias could change types or emitted code, introduce syntax errors, or disturb comments or multiline literals.

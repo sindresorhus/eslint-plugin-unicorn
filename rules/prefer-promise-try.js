@@ -1,16 +1,19 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {
 	isCallExpression,
+	isDirectEvalCall,
 	isIdentifierNamed,
 	isMethodCall,
 	isNewExpression,
 } from './ast/index.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
+	containsNode,
 	getConciseArrowBodyText,
 	getFunctionOnlyExpression,
 	getParenthesizedRange,
-	getTypeArgumentsText,
 	hasCommentInRange,
+	hasTypeArguments,
 	isGlobalIdentifier,
 	isTypeScriptExpressionWrapper,
 	unwrapChainAndTypeScriptExpression,
@@ -68,7 +71,9 @@ const isPartOfNewExpressionCallee = node => {
 function getFix(newExpression, resolvedExpression, context) {
 	const [executor] = newExpression.arguments;
 	if (
-		hasExecutorTypeSyntax(executor)
+		// The static method has different type parameters and returns `Promise<Awaited<T>>`.
+		hasTypeArguments(newExpression)
+		|| hasExecutorTypeSyntax(executor)
 		|| isPartOfNewExpressionCallee(newExpression)
 	) {
 		return;
@@ -79,10 +84,13 @@ function getFix(newExpression, resolvedExpression, context) {
 		return;
 	}
 
-	return fixer => fixer.replaceTextRange(
-		replaceRange,
-		`Promise.try${getTypeArgumentsText(newExpression, context)}(${getPromiseTryArgumentText(resolvedExpression, context)})`,
-	);
+	return function * (fixer) {
+		yield fixSpaceAroundKeyword(fixer, newExpression, context);
+		yield fixer.replaceTextRange(
+			replaceRange,
+			`Promise.try(${getPromiseTryArgumentText(resolvedExpression, context)})`,
+		);
+	};
 }
 
 const isReferenceInsideNode = (reference, node, sourceCode) => {
@@ -113,7 +121,8 @@ function getResolvedCallExpression(newExpression, context) {
 		return;
 	}
 
-	if (referencesExecutorParameter(resolvedValue, executor, context)) {
+	// Direct eval can read the executor parameter without a static reference.
+	if (referencesExecutorParameter(resolvedValue, executor, context) || containsNode(resolvedValue, context, isDirectEvalCall)) {
 		return;
 	}
 

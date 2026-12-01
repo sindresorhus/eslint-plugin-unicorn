@@ -15,6 +15,32 @@ const typeAware = code => ({
 	},
 });
 
+test({
+	valid: [],
+	invalid: [
+		...[
+			'const value = Promise.resolve(1);\neval("value").then(value => consume(value));',
+			'promise.then(value => eval("value += 1"));',
+			'promise.then(value => { const mutate = () => eval("value += 1"); mutate(); });',
+		].map(code => ({code, errors: [{messageId: MESSAGE_ID, suggestions: []}]})),
+		{
+			code: 'promise.then(value => (eval as typeof eval)("value += 1"));',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: MESSAGE_ID, suggestions: []}],
+		},
+		{
+			code: 'promise.then(value => (0, eval)("typeof value"));',
+			errors: [{
+				messageId: MESSAGE_ID,
+				suggestions: [{
+					messageId: SUGGESTION_ID,
+					output: 'void (async () => {\n\tconst value = await promise;\n\treturn (0, eval)("typeof value");\n})();',
+				}],
+			}],
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'await promise;',

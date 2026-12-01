@@ -3,6 +3,14 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'const stop = true; while (true) { if (eval("stop")) break; const stop = false; work(); }',
+		'while (true) { if (check(eval("local"))) break; let local; work(); }',
+	],
+	invalid: [],
+});
+
 test.snapshot({
 	valid: [
 		outdent`

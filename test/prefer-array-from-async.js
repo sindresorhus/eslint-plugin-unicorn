@@ -1,9 +1,12 @@
 /* eslint-disable no-template-curly-in-string */
+import {test as nodeTest} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
 
 test.snapshot({
 	valid: [
@@ -494,12 +497,12 @@ test.snapshot({
 	],
 });
 
-// An exported declaration is not a statement of its own, the loop is still its next sibling
+// An exported declaration is followed by the loop, but its value can be observed while it runs.
 test.snapshot({
-	valid: [],
-	invalid: [
+	valid: [
 		'export const result = []; for await (const element of iterable) { result.push(await element); }',
 	],
+	invalid: [],
 });
 
 // A declaration in a `for` head is held by the `for` statement rather than listed beside one, so the `for…of` that follows belongs to that statement. Pairing the two made the fix replace the whole `for` head, producing `for (const r = Array.from(…);` which does not parse.
@@ -584,4 +587,78 @@ test({
 			errors: 1,
 		},
 	],
+});
+
+test({
+	valid: [
+		'export const result = []; for await (const item of items) result.push(item);',
+		'const result = []; for await (const item of items) result.push(item); export {result as values};',
+		'export {result as default}; const result = []; for await (const item of items) result.push(await transform(item));',
+	],
+	invalid: [
+		{
+			code: 'const result = []; for await (const item of items) result.push(item); export default result;',
+			output: 'const result = await Array.fromAsync(items); export default result;',
+			errors: 1,
+		},
+		...['export type {result};', 'export {type result};'].map(exportStatement => ({
+			code: `const result = []; for await (const item of items) result.push(item); ${exportStatement}`,
+			output: `const result = await Array.fromAsync(items); ${exportStatement}`,
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		})),
+	],
+});
+
+test({
+	valid: [
+		'const result = []; for await (const item of items) result.push(await eval(\'result.length + item\'));',
+		'const result = []; for await (const item of eval(\'result\')) result.push(item);',
+	],
+	invalid: [{
+		code: 'const result = []; for await (const item of items) result.push(await eval?.(item));',
+		output: 'const result = await Array.fromAsync(items, item => eval?.(item));',
+		errors: 1,
+	}],
+});
+
+nodeTest('async collection closes its iterator when the mapper rejects', async t => {
+	const code = '(async () => { const result = []; for await (const item of items) result.push(await transform(item)); return result; })();';
+	const config = {
+		plugins: {unicorn: {rules: {'prefer-array-from-async': rule}}},
+		rules: {'unicorn/prefer-array-from-async': 'error'},
+	};
+	const {fixed, messages, output} = new Linter().verifyAndFix(code, config);
+	t.assert.strictEqual(fixed, true);
+	t.assert.deepStrictEqual(messages, []);
+
+	await Promise.all([code, output].map(async source => {
+		const calls = [];
+		const error = new Error('Rejected item');
+		const items = {
+			async * [Symbol.asyncIterator]() {
+				try {
+					for (const value of [1, 2, 3]) {
+						calls.push(`yield ${value}`);
+						yield value;
+					}
+				} finally {
+					calls.push('close');
+				}
+			},
+		};
+		const result = runInNewContext(source, {
+			items,
+			async transform(value) {
+				calls.push(`map ${value}`);
+				if (value === 2) {
+					throw error;
+				}
+
+				return value;
+			},
+		});
+		await t.assert.rejects(result, error);
+		t.assert.deepStrictEqual(calls, ['yield 1', 'map 1', 'yield 2', 'map 2', 'close']);
+	}));
 });

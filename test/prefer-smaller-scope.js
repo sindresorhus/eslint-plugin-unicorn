@@ -1,10 +1,98 @@
 import test from 'node:test';
 import {Linter} from 'eslint';
+import {parse} from 'espree';
 import outdent from 'outdent';
 import unicorn from '../index.js';
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test: testRule} = getTester(import.meta);
+
+test('scans a shared declaration scope for direct eval only once', t => {
+	let calleeReads = 0;
+	const parser = {
+		parse(code, options) {
+			const ast = parse(code, options);
+			const call = ast.body[0].body.body[0].expression;
+			const {callee} = call;
+			Object.defineProperty(call, 'callee', {
+				get() {
+					calleeReads++;
+					return callee;
+				},
+			});
+			return ast;
+		},
+	};
+	const declarationCount = 40;
+	const declarations = Array.from({length: declarationCount}, (_, index) => `const value${index} = ${index};\nif (ready) { consume(value${index}); }`);
+	const messages = new Linter().verify(['function unrelated() { sentinel(); }', ...declarations].join('\n'), {
+		languageOptions: {parser},
+		plugins: {unicorn},
+		rules: {'unicorn/prefer-smaller-scope': 'error'},
+	});
+	t.assert.strictEqual(messages.length, declarationCount);
+	t.assert.ok(calleeReads < declarationCount, `Read the unrelated callee ${calleeReads} times.`);
+});
+
+const typeAwareParserOptions = {
+	extraFileExtensions: ['.vue'],
+	projectService: {allowDefaultProject: ['*.ts', '*.vue']},
+};
+
+const typeAware = {
+	filename: 'file.ts',
+	languageOptions: {
+		parser: typescriptEslintParser,
+		parserOptions: typeAwareParserOptions,
+	},
+};
+
+testRule({
+	valid: [
+		{
+			code: 'type Shared = number; function read() { return 1 as Shared; }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'type Shared = number; function read() { return 1 as Shared; }',
+			filename: 'file.ts',
+			languageOptions: {parser: parsers.vue, parserOptions: {parser: typescriptEslintParser}},
+		},
+		{
+			code: 'import Alias = Global.Namespace; type Shared = Alias.Type; function read() { return 1 as Shared; }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'type Shared = number; function read() { return 1 as Shared; }',
+			languageOptions: {parser: parsers.typescript, sourceType: 'script'},
+		},
+		{
+			...typeAware,
+			code: 'type Shared = number; function read() { return 1 as Shared; }',
+		},
+	],
+	invalid: [
+		{
+			...typeAware,
+			code: 'export {};\ntype Local = number;\nfunction read() { return 1 as Local; }',
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+			output: 'export {};\nfunction read() { type Local = number; return 1 as Local; }',
+		},
+		{
+			code: 'function read() {\n\ttype Local = number;\n\tif (condition) { consume(1 as Local); }\n}',
+			languageOptions: {parser: parsers.typescript, sourceType: 'script'},
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+			output: 'function read() {\n\tif (condition) { type Local = number; consume(1 as Local); }\n}',
+		},
+		{
+			code: 'import Alias = require("module");\ntype Local = Alias.Type;\nfunction read() { return 1 as Local; }',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+			output: 'import Alias = require("module");\nfunction read() { type Local = Alias.Type; return 1 as Local; }',
+		},
+	],
+});
 
 testRule.typescript({
 	valid: [
@@ -17,10 +105,25 @@ testRule.typescript({
 		'type Producer<out Type> = () => Type; function make() { return {} as Producer<string>; }',
 	],
 	invalid: [
+		{
+			code: 'type Local = number;\n"use client";\nexport function read() { return 1 as Local; }',
+			output: '"use client";\nexport function read() { type Local = number; return 1 as Local; }',
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+		},
+		{
+			code: 'export function read(input = 1) {\n\ttype Local = number;\n\t"use strict";\n\tif (ready) { consume(input as Local); }\n}',
+			output: 'export function read(input = 1) {\n\t;\n\t"use strict";\n\tif (ready) { type Local = number; consume(input as Local); }\n}',
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+		},
+		{
+			code: 'let value;\ntype Alias = string;\n"use client";\nexport const version = 1;\nif (ready) { value = "x"; consume(value); }',
+			output: ';\ntype Alias = string;\n"use client";\nexport const version = 1;\nif (ready) { const value = "x"; consume(value); }',
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'value'}}],
+		},
 		...[{}, {checkTypeAliases: true}].map(options => ({
-			code: 'type Value = number;\nfunction foo() { return 1 as Value; }',
+			code: 'export {};\ntype Value = number;\nfunction foo() { return 1 as Value; }',
 			options: [options],
-			output: 'function foo() { type Value = number; return 1 as Value; }',
+			output: 'export {};\nfunction foo() { type Value = number; return 1 as Value; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		})),
 		{
@@ -41,18 +144,19 @@ testRule.typescript({
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'value'}}],
 		},
 		{
-			code: 'type Value = number;\nfunction render() { return <Component<Value> />; }',
-			output: 'function render() { type Value = number; return <Component<Value> />; }',
+			code: 'export {};\ntype Value = number;\nfunction render() { return <Component<Value> />; }',
+			output: 'export {};\nfunction render() { type Value = number; return <Component<Value> />; }',
 			filename: 'file.tsx',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		...['async function foo()', 'function* foo()'].map(signature => ({
-			code: `type Value<Type> = Type;\n${signature} { return 1 as Value<number>; }`,
-			output: `${signature} { type Value<Type> = Type; return 1 as Value<number>; }`,
+			code: `export {};\ntype Value<Type> = Type;\n${signature} { return 1 as Value<number>; }`,
+			output: `export {};\n${signature} { type Value<Type> = Type; return 1 as Value<number>; }`,
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		})),
 		{
 			code: outdent`
+				export {};
 				type Range = {start: number; end: number};
 				function overlaps(a: [number, number], b: [number, number]) {
 					const first: Range = {start: a[0], end: a[1]};
@@ -61,6 +165,7 @@ testRule.typescript({
 				}
 			`,
 			output: outdent`
+				export {};
 				function overlaps(a: [number, number], b: [number, number]) {
 					type Range = {start: number; end: number};
 					const first: Range = {start: a[0], end: a[1]};
@@ -72,6 +177,7 @@ testRule.typescript({
 		},
 		{
 			code: outdent`
+				export {};
 				type Entry = {key: string; value: unknown};
 				function parseEntries(json: string | undefined) {
 					if (json) {
@@ -82,6 +188,7 @@ testRule.typescript({
 				}
 			`,
 			output: outdent`
+				export {};
 				function parseEntries(json: string | undefined) {
 					if (json) {
 						type Entry = {key: string; value: unknown};
@@ -94,8 +201,8 @@ testRule.typescript({
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Entry'}}],
 		},
 		{
-			code: 'type Value = {\r\n  value: number;\r\n};\r\nfunction foo() {\r\n  return {} as Value;\r\n}',
-			output: 'function foo() {\r\n  type Value = {\r\n    value: number;\r\n  };\r\n  return {} as Value;\r\n}',
+			code: 'export {};\r\ntype Value = {\r\n  value: number;\r\n};\r\nfunction foo() {\r\n  return {} as Value;\r\n}',
+			output: 'export {};\r\nfunction foo() {\r\n  type Value = {\r\n    value: number;\r\n  };\r\n  return {} as Value;\r\n}',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
@@ -107,29 +214,29 @@ testRule.typescript({
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Self'}}],
 		},
 		{
-			code: 'type Item = number; type Box<Type = Item> = {value: Type}; function foo<Item>() { return {} as Box; }',
+			code: 'export {}; type Item = number; type Box<Type = Item> = {value: Type}; function foo<Item>() { return {} as Box; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Box'}}],
 		},
 		{
-			code: 'type await = number; async function foo() { return 1 as await; }',
+			code: 'export {}; type await = number; async function foo() { return 1 as await; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'await'}}],
 		},
 		{
-			code: 'type Value<await> = await; async function foo() { return 1 as Value<number>; }',
+			code: 'export {}; type Value<await> = await; async function foo() { return 1 as Value<number>; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
-			code: 'type Value<yield> = yield; function* foo() { return 1 as Value<number>; }',
+			code: 'function outer() { type Value<yield> = yield; function* foo() { return 1 as Value<number>; } }',
 			languageOptions: {sourceType: 'script'},
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
-			code: 'type Value<implements> = implements; class Foo { method() { return 1 as Value<number>; } }',
+			code: 'function outer() { type Value<implements> = implements; class Foo { method() { return 1 as Value<number>; } } }',
 			languageOptions: {sourceType: 'script'},
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
-			code: 'type implements = number; type Value = implements; class Foo { method() { return 1 as Value; } }',
+			code: 'function outer() { type implements = number; type Value = implements; class Foo { method() { return 1 as Value; } } }',
 			languageOptions: {sourceType: 'script'},
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
@@ -138,24 +245,24 @@ testRule.typescript({
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Tree'}}],
 		},
 		{
-			code: 'let key: "a" | "b" = "a"; type Shape = {[key]: number}; function make() { const name: "a" = {} as keyof Shape; return name; }',
+			code: 'export {}; let key: "a" | "b" = "a"; type Shape = {[key]: number}; function make() { const name: "a" = {} as keyof Shape; return name; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Shape'}}],
 		},
 		{
-			code: 'function decorate(...arguments_: any[]) {} type Alias = Date; const Alias = Date; function make() { class Value { @decorate value!: Alias; } return Value; }',
+			code: 'export {}; function decorate(...arguments_: any[]) {} type Alias = Date; const Alias = Date; function make() { class Value { @decorate value!: Alias; } return Value; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Alias'}}],
 		},
 		{
-			code: 'function decorate(...arguments_: any[]) {}\ntype Alias = Date;\nfunction make() { class Value { @decorate value!: Alias; } return Value; }',
-			output: 'function decorate(...arguments_: any[]) {}\nfunction make() { type Alias = Date; class Value { @decorate value!: Alias; } return Value; }',
+			code: 'export {};\nfunction decorate(...arguments_: any[]) {}\ntype Alias = Date;\nfunction make() { class Value { @decorate value!: Alias; } return Value; }',
+			output: 'export {};\nfunction decorate(...arguments_: any[]) {}\nfunction make() { type Alias = Date; class Value { @decorate value!: Alias; } return Value; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Alias'}}],
 		},
 		{
-			code: 'const Value = "runtime"; type Value = number; function foo() { return 1 as Value; }',
+			code: 'export {}; const Value = "runtime"; type Value = number; function foo() { return 1 as Value; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
-			code: 'type Value = number; const Value = "runtime"; consume(Value); function foo() { return 1 as Value; }',
+			code: 'export {}; type Value = number; const Value = "runtime"; consume(Value); function foo() { return 1 as Value; }',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
@@ -163,8 +270,8 @@ testRule.typescript({
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 		{
-			code: 'consume()\ntype Value = number;\n[1].map(value => { return value as Value; });',
-			output: 'consume()\n;\n[1].map(value => { type Value = number; return value as Value; });',
+			code: 'export {};\nconsume()\ntype Value = number;\n[1].map(value => { return value as Value; });',
+			output: 'export {};\nconsume()\n;\n[1].map(value => { type Value = number; return value as Value; });',
 			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Value'}}],
 		},
 	],
@@ -180,6 +287,15 @@ testRule.vue({
 		},
 	],
 	invalid: [
+		{
+			code: '<script setup lang="ts">type Local = number; function read() { return 1 as Local; }</script>',
+			filename: 'file.vue',
+			languageOptions: {
+				parserOptions: typeAwareParserOptions,
+			},
+			output: '<script setup lang="ts"> function read() { type Local = number; return 1 as Local; }</script>',
+			errors: [{messageId: 'prefer-smaller-scope', data: {name: 'Local'}}],
+		},
 		{
 			code: '<script setup lang="ts">/** Shared value. */ type Box<Type> = {value: Type}; function foo() { return {} as Box<number>; }</script>',
 			options: [{checkTypeAliases: true}],
@@ -313,7 +429,7 @@ testRule.snapshot({
 		'type Callback = <Type>(value: Type) => Type; function foo<Type>() { return {} as Callback; }',
 		'interface Base {value: number} type Recursive<Type extends Base> = {value: Type; next?: Recursive<Type>}; function foo() { return {} as Recursive<Base>; }',
 		'type Value = number; function foo(callback = () => { return 1 as Value; }) { return callback(); }',
-	],
+	].map(code => `${code}\nexport {};`),
 });
 
 test('independent type aliases with overlapping fixes reach a stable smallest scope', t => {
@@ -323,12 +439,12 @@ test('independent type aliases with overlapping fixes reach a stable smallest sc
 		plugins: {unicorn},
 		rules: {'unicorn/prefer-smaller-scope': 'error'},
 	};
-	const code = 'type First = number;\ntype Second = string;\nfunction foo() { return [1 as First, "a" as Second]; }';
+	const code = 'export {};\ntype First = number;\ntype Second = string;\nfunction foo() { return [1 as First, "a" as Second]; }';
 	t.assert.strictEqual(linter.verify(code, config).length, 2);
 	const result = linter.verifyAndFix(code, config);
 	t.assert.strictEqual(result.fixed, true);
 	t.assert.deepStrictEqual(result.messages, []);
-	t.assert.strictEqual(result.output, 'function foo() { type Second = string; type First = number; return [1 as First, "a" as Second]; }');
+	t.assert.strictEqual(result.output, 'export {};\nfunction foo() { type Second = string; type First = number; return [1 as First, "a" as Second]; }');
 	const secondResult = linter.verifyAndFix(result.output, config);
 	t.assert.strictEqual(secondResult.fixed, false);
 	t.assert.deepStrictEqual(secondResult.messages, []);
@@ -343,6 +459,7 @@ test('dependent type aliases reach a stable smallest scope', t => {
 		rules: {'unicorn/prefer-smaller-scope': 'error'},
 	};
 	const code = outdent`
+		export {};
 		type Item = {id: string};
 		type Pair = [Item, Item];
 		function foo() {
@@ -355,6 +472,7 @@ test('dependent type aliases reach a stable smallest scope', t => {
 	t.assert.strictEqual(result.fixed, true);
 	t.assert.deepStrictEqual(result.messages, []);
 	t.assert.strictEqual(result.output, outdent`
+		export {};
 		function foo() {
 			if (condition) {
 				type Item = {id: string};

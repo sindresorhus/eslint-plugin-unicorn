@@ -69,9 +69,6 @@ Message:
 > 1 | new Promise<string>(resolve => resolve(fn()));
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`Promise.try()\` over promise-wrapping boilerplate.
 
-Output:
-  1 | Promise.try<string>(() => fn());
-
 `;
 
 exports[`prefer-promise-try > invalid(14): new Promise((resolve: Resolve) => resolve(fn())); 1`] = `

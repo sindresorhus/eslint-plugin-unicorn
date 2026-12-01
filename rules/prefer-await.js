@@ -1,5 +1,5 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
-import {isDirective} from './ast/index.js';
+import {isDirectEvalCall, isDirective} from './ast/index.js';
 import {
 	getIndentString,
 	getIndentUnit,
@@ -198,6 +198,14 @@ function getSuggestion(callExpression, context) {
 	}
 
 	const [parameter] = callback.params;
+	// Direct eval can see callback bindings in the receiver or write to the original parameter.
+	if (
+		containsNode(callee.object, context, isDirectEvalCall)
+		|| (parameter && containsNode(callback.body, context, isDirectEvalCall))
+	) {
+		return;
+	}
+
 	// A member object is either parenthesized or binds at least as tightly as `await`, so it never needs extra parentheses.
 	const awaitArgumentText = getParenthesizedText(callee.object, context);
 	let initialStatement;

@@ -1,6 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {isIdentifierNamed, isMethodCall} from './ast/index.js';
+import {isDirectEvalCall, isIdentifierNamed, isMethodCall} from './ast/index.js';
 import {
+	containsNode,
 	containsSuspensionPoint,
 	getCommentSafeProblem,
 	getConciseArrowBodyText,
@@ -21,6 +22,7 @@ import {
 	getEmptyArrayDeclarator,
 	getForOfDeclarationPattern,
 	getVariableTargetText,
+	hasWritesToConstForOfBindings,
 	referencesVariable,
 } from './shared/for-of-collection-loop.js';
 
@@ -30,20 +32,6 @@ const messages = {
 	[MESSAGE_ID]: 'Prefer `Array.fromAsync()` over array accumulation loops.',
 	[MESSAGE_ID_SUGGESTION]: 'Replace the loop with `Array.fromAsync()`.',
 };
-
-const isReferenceInsideNode = (reference, node, context) => {
-	const [referenceStart, referenceEnd] = context.sourceCode.getRange(reference.identifier);
-	const [nodeStart, nodeEnd] = context.sourceCode.getRange(node);
-
-	return referenceStart >= nodeStart && referenceEnd <= nodeEnd;
-};
-
-const hasWriteReferenceInsideNode = (variable, node, context) =>
-	variable.references.some(reference =>
-		!reference.init
-		&& reference.isWrite()
-		&& isReferenceInsideNode(reference, node, context),
-	);
 
 const getArrayFromAsyncText = ({
 	iterable,
@@ -77,11 +65,7 @@ const getMapperBody = ({
 		return;
 	}
 
-	const [bindingVariable] = context.sourceCode.getDeclaredVariables(loop.left);
-	if (
-		loop.left.kind === 'const'
-		&& hasWriteReferenceInsideNode(bindingVariable, pushArgument.argument, context)
-	) {
+	if (hasWritesToConstForOfBindings(loop.left, context)) {
 		return;
 	}
 
@@ -204,6 +188,17 @@ const isKnownPrimitiveIterable = (node, context) => {
 	});
 };
 
+// Another module can observe the published array while the loop is suspended.
+const isAccumulatorObservable = (declaration, variable, loop, context) =>
+	declaration.parent.type === 'ExportNamedDeclaration'
+	|| variable.references.some(({identifier}) =>
+		identifier.parent.type === 'ExportSpecifier'
+		&& identifier.parent.exportKind !== 'type'
+		&& identifier.parent.parent.exportKind !== 'type')
+	|| referencesVariable(variable, loop.right, context)
+	// A function that can run during the loop and references the array would run before `Array.fromAsync()` assigns it.
+	|| isReferencedByNestedFunction(variable, loop, context);
+
 const getLoopProblem = (declaration, context) => {
 	const declarator = getEmptyArrayDeclarator(declaration);
 	if (!declarator || !isGlobalNameAvailable('Array', declaration, context)) {
@@ -230,9 +225,9 @@ const getLoopProblem = (declaration, context) => {
 	const variable = sourceCode.getDeclaredVariables(declarator)[0];
 	if (
 		binding.name === arrayName
-		|| referencesVariable(variable, loop.right, context)
-		// A function that can run during the loop and references the array would run before `Array.fromAsync()` assigns it.
-		|| isReferencedByNestedFunction(variable, loop, context)
+		|| isAccumulatorObservable(declaration, variable, loop, context)
+		// Direct eval can read the accumulator or write to a loop binding without a visible reference.
+		|| containsNode(loop, context, isDirectEvalCall)
 		|| !isMethodCall(expression, {
 			method: 'push',
 			argumentsLength: 1,
