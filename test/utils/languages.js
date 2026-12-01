@@ -1,75 +1,34 @@
-import css from '@eslint/css';
-import json from '@eslint/json';
-import markdown from '@eslint/markdown';
-import htmlEslintPlugin from '@html-eslint/eslint-plugin';
-import soml from 'eslint-soml';
-import toml from 'eslint-plugin-toml';
-import yml from 'eslint-plugin-yml';
+import {createRequire} from 'node:module';
 
-const cssLanguage = {
-	name: 'css',
-	language: 'css/css',
-	plugins: {css},
-};
+const loadModule = createRequire(import.meta.url);
 
-const htmlLanguage = {
-	name: 'html',
-	language: 'html/html',
-	plugins: {html: htmlEslintPlugin},
-};
+function createLanguage(name, language, packageName) {
+	const [pluginName] = language.split('/', 1);
+	let plugins;
+	return {
+		name,
+		language,
+		get plugins() {
+			if (!plugins) {
+				const pluginModule = loadModule(packageName);
+				plugins = {[pluginName]: pluginModule.default ?? pluginModule};
+			}
 
-const jsonLanguage = {
-	name: 'json',
-	language: 'json/json',
-	plugins: {json},
-};
-
-const jsoncLanguage = {
-	name: 'jsonc',
-	language: 'json/jsonc',
-	plugins: {json},
-};
-
-const json5Language = {
-	name: 'json5',
-	language: 'json/json5',
-	plugins: {json},
-};
-
-const markdownLanguage = {
-	name: 'markdown',
-	language: 'markdown/commonmark',
-	plugins: {markdown},
-};
-
-const somlLanguage = {
-	name: 'soml',
-	language: 'soml/soml',
-	plugins: {soml},
-};
-
-const tomlLanguage = {
-	name: 'toml',
-	language: 'toml/toml',
-	plugins: {toml},
-};
-
-const yamlLanguage = {
-	name: 'yaml',
-	language: 'yml/yaml',
-	plugins: {yml},
-};
+			return plugins;
+		},
+	};
+}
 
 const languages = Object.fromEntries([
-	cssLanguage,
-	htmlLanguage,
-	jsonLanguage,
-	jsoncLanguage,
-	json5Language,
-	markdownLanguage,
-	somlLanguage,
-	tomlLanguage,
-	yamlLanguage,
+	createLanguage('css', 'css/css', '@eslint/css'),
+	createLanguage('html', 'html/html', '@html-eslint/eslint-plugin'),
+	createLanguage('json', 'json/json', '@eslint/json'),
+	createLanguage('jsonc', 'json/jsonc', '@eslint/json'),
+	createLanguage('json5', 'json/json5', '@eslint/json'),
+	createLanguage('markdown', 'markdown/commonmark', '@eslint/markdown'),
+	createLanguage('soml', 'soml/soml', 'eslint-soml'),
+	createLanguage('toml', 'toml/toml', 'eslint-plugin-toml'),
+	createLanguage('yaml', 'yml/yaml', 'eslint-plugin-yml'),
 ].map(language => [language.name, language]));
 
 export default languages;

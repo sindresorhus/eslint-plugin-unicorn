@@ -107,13 +107,21 @@ test.snapshot({
 function getTypeScriptProgram(code, overrides = {}) {
 	const filename = typeScriptFilename;
 	const options = {
-		strict: true, noEmit: true, target: ts.ScriptTarget.ESNext, types: [], ...overrides,
+		strict: true, noEmit: true, target: ts.ScriptTarget.ESNext, types: [], skipLibCheck: true,
+		lib: overrides.noLib ? undefined : ['lib.esnext.d.ts'],
+		...overrides,
 	};
 	const host = ts.createCompilerHost(options);
 	const getSourceFile = host.getSourceFile.bind(host);
 	host.getSourceFile = (file, languageVersion, onError) => file === filename ? ts.createSourceFile(file, code, languageVersion, true) : getSourceFile(file, languageVersion, onError);
 	return ts.createProgram([filename], options, host);
 }
+
+nodeTest('creates type-aware fixtures without standard libraries', t => {
+	const program = getTypeScriptProgram('const value = 1;', {noLib: true});
+	t.assert.deepStrictEqual(program.getOptionsDiagnostics(), []);
+	t.assert.deepStrictEqual(program.getSourceFiles().map(file => file.fileName), [typeScriptFilename]);
+});
 
 const typeAware = code => ({
 	code,

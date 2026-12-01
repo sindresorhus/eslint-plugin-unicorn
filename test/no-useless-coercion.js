@@ -1584,6 +1584,8 @@ nodeTest('comparison autofixes preserve emitted TypeScript predicates', t => {
 		declaration: true,
 		emitDeclarationOnly: true,
 		noEmitOnError: true,
+		lib: ['lib.es5.d.ts'],
+		skipLibCheck: true,
 		types: [],
 	};
 	const host = typescript.createCompilerHost(options);
@@ -1620,6 +1622,7 @@ nodeTest('nullable JSDoc boolean parameters still need coercion with strict null
 	const filename = path.resolve('file.js').replaceAll('\\', '/');
 	const options = {
 		allowJs: true, checkJs: true, strictNullChecks: false, noEmit: true, types: [],
+		lib: ['lib.es5.d.ts'],
 	};
 	const host = typescript.createCompilerHost(options);
 	const getSourceFile = host.getSourceFile.bind(host);

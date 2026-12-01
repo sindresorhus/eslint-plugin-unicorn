@@ -6,12 +6,8 @@ Workaround for https://github.com/typescript-eslint/typescript-eslint/issues/117
 import {createRequire} from 'node:module';
 import {Variable} from 'eslint-scope';
 
-// TODO: Load the parsers with `import defer` when Node.js supports it. Every test file loads all of them, but only a few test files use the Vue.js, HTML, and Svelte parsers. The exported parsers are also built with `getParser()` when this module loads, which reads the parser module, so building them must also move to first use.
+// Every rule test imports these wrappers, but each parser package is only needed when a test uses it.
 const loadModule = createRequire(import.meta.url);
-const typescriptEslintParserOriginal = loadModule('@typescript-eslint/parser');
-const vueEslintParserOriginal = loadModule('vue-eslint-parser');
-const htmlEslintParserOriginal = loadModule('@html-eslint/parser');
-const svelteEslintParserOriginal = loadModule('svelte-eslint-parser');
 
 function addGlobals(scopeManager, names) {
 	const globalScope = scopeManager.scopes[0];
@@ -88,25 +84,43 @@ function fixParse(parse) {
 	};
 }
 
-function getParser(name, parserModule) {
+function loadParser(packageName) {
+	const parserModule = loadModule(packageName);
 	const parser = parserModule.default ?? parserModule;
 
 	// Some parser packages expose parseForESLint directly on the module, others only on parse.
 	const parserForESLint = parser.parseForESLint ?? parser.parse;
 	if (typeof parserForESLint !== 'function') {
-		throw new TypeError(`Expected ${name} parser to expose parseForESLint.`);
+		throw new TypeError(`Expected ${packageName} to expose parseForESLint.`);
 	}
 
 	return {
-		...parser,
+		meta: parser.meta,
 		parseForESLint: fixParse(parserForESLint),
 	};
 }
 
-export const typescriptEslintParser = getParser('TypeScript', typescriptEslintParserOriginal);
+function createLazyParser(packageName) {
+	let parser;
+	const getParser = () => {
+		parser ??= loadParser(packageName);
+		return parser;
+	};
 
-export const vueEslintParser = getParser('Vue', vueEslintParserOriginal);
+	return {
+		get meta() {
+			return getParser().meta;
+		},
+		parseForESLint(...arguments_) {
+			return getParser().parseForESLint(...arguments_);
+		},
+	};
+}
 
-export const htmlEslintParser = getParser('HTML', htmlEslintParserOriginal);
+export const typescriptEslintParser = createLazyParser('@typescript-eslint/parser');
 
-export const svelteEslintParser = getParser('Svelte', svelteEslintParserOriginal);
+export const vueEslintParser = createLazyParser('vue-eslint-parser');
+
+export const htmlEslintParser = createLazyParser('@html-eslint/parser');
+
+export const svelteEslintParser = createLazyParser('svelte-eslint-parser');

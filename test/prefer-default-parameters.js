@@ -52,8 +52,8 @@ const nullableFallbackCases = [
 	'const fn: (name: unknown, repo: unknown) => unknown = (name, repo) => repo ?? name;',
 	'const fn = ({name, repo}: {name: string | null; repo?: string | null}) => repo ?? name;',
 	'const fn = ([name, repo]: [unknown, unknown]) => repo || name;',
-	'declare const options: {fallback: string | null; repo?: string | null}; const {fallback, repo} = options; console.log(repo ?? fallback);',
-	'declare const options: [unknown, unknown]; const [fallback, repo] = options; console.log(repo || fallback);',
+	'declare function consume(value: unknown): void; declare const options: {fallback: string | null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
+	'declare function consume(value: unknown): void; declare const options: [unknown, unknown]; const [fallback, repo] = options; consume(repo || fallback);',
 	'function fn(name: unknown, repo: unknown) { repo ??= name; return repo; }',
 	'function fn(name: unknown, repo: unknown) { repo ||= name; return repo; }',
 	'function fn(name: string | null, repo?: string | null) { repo = repo ?? name; return repo; }',
@@ -74,7 +74,7 @@ const anyTypeCases = [
 	'function fn(repo: any) { return repo ?? 3; }',
 	'const fn: (repo: any) => any = repo => repo ?? 3;',
 	'function fn({name, repo}: {name: any; repo?: string}) { return repo ?? name; }',
-	'declare const options: any; const {repo} = options; console.log(repo ?? 3);',
+	'declare function consume(value: unknown): void; declare const options: any; const {repo} = options; consume(repo ?? 3);',
 ];
 
 test({
@@ -493,6 +493,7 @@ for (const parser of ['vue', 'svelte']) {
 const getTypeScriptDiagnostics = (code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
 	const options = {
 		strict: true, noEmit: true, types: [], skipLibCheck: true, target: typescript.ScriptTarget.ESNext,
+		lib: ['lib.esnext.d.ts'],
 		...compilerOptions,
 	};
 	const host = typescript.createCompilerHost(options);
@@ -550,14 +551,14 @@ nodeTest('suggestions preserve TypeScript validity and the annotated call signat
 	const codes = [
 		'function fn(repo?: number) { return repo ?? -1; }',
 		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
-		'declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; console.log(repo ?? fallback);',
+		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
 		'const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;',
 		'function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }',
 		...['string', 'unknown', 'any'].map(constraint => `function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
 		'function fn<Value>([name, repo]: [Value, Value?]): Value { return repo ?? name; }',
 		'const options: {fallback: string; repo?: string} = {fallback: "name"}; const {fallback, repo} = options; const output: string = repo ?? fallback;',
-		'class Foo { set value({name, repo}: {name: string; repo?: string}) { console.log(repo ?? name); } }',
+		'declare function consume(value: unknown): void; class Foo { set value({name, repo}: {name: string; repo?: string}) { consume(repo ?? name); } }',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 		'const fn: (name: boolean, repo?: string | boolean) => string | boolean = (name, repo) => { const result = repo ?? name; return result; }; fn(true, "text");',
 	];

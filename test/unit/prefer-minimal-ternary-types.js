@@ -10,6 +10,7 @@ import {typescriptEslintParser} from '../../scripts/parsers.js';
 const filename = path.resolve('file.ts');
 const compilerOptions = {
 	strict: true, noEmit: true, allowJs: true, checkJs: true, target: ts.ScriptTarget.ESNext,
+	lib: ['lib.esnext.d.ts'],
 };
 
 function getProgram(code, sourceFilename = filename) {
@@ -23,8 +24,9 @@ function getProgram(code, sourceFilename = filename) {
 }
 
 function getDiagnostics(program) {
-	return ts.getPreEmitDiagnostics(program)
-		.filter(diagnostic => diagnostic.file?.fileName === program.getRootFileNames()[0])
+	const [filename] = program.getRootFileNames();
+	return ts.getPreEmitDiagnostics(program, program.getSourceFile(filename))
+		.filter(diagnostic => diagnostic.file?.fileName === filename)
 		.map(diagnostic => diagnostic.code);
 }
 

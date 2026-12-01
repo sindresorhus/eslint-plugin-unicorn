@@ -1294,6 +1294,7 @@ test('preserves compiling TypeScript copies and their inferred types', t => {
 		types: [],
 		skipLibCheck: true,
 		target: typescriptCompiler.ScriptTarget.ESNext,
+		lib: ['lib.esnext.d.ts'],
 	};
 	const getProgram = source => {
 		const host = typescriptCompiler.createCompilerHost(options);

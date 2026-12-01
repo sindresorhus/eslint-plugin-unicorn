@@ -202,6 +202,8 @@ function createTypeScriptProgram(code, filename) {
 	filename = filename.replaceAll('\\', '/');
 	const options = {
 		strict: true, exactOptionalPropertyTypes: true, allowJs: true, checkJs: true, noEmit: true, types: [], target: typescript.ScriptTarget.ESNext,
+		lib: ['lib.esnext.d.ts'],
+		skipLibCheck: true,
 	};
 	const host = typescript.createCompilerHost(options);
 	const {getSourceFile} = host;

@@ -14,6 +14,7 @@ function createProgram(code, filename = path.resolve('prefer-ternary-typescript.
 		allowJs: true,
 		checkJs: true,
 		target: typescript.ScriptTarget.ESNext,
+		lib: ['lib.esnext.d.ts'],
 		module: typescript.ModuleKind.NodeNext,
 	};
 	const host = typescript.createCompilerHost(options);

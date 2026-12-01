@@ -1,13 +1,17 @@
 import path from 'node:path';
 import url from 'node:url';
+import {createRequire} from 'node:module';
 import test, {describe, it, snapshot} from 'node:test';
 import assert from 'node:assert/strict';
 import {Linter, RuleTester} from 'eslint';
-import plugin from '../../index.js';
+import toEslintRule from '../../rules/rule/to-eslint-rule.js';
 import SnapshotRuleTester from './snapshot-rule-tester.js';
 import parsers from './parsers.js';
 import languages from './languages.js';
 import {DEFAULT_LANGUAGE_OPTIONS, normalizeLanguageOptions, mergeLanguageOptions} from './language-options.js';
+
+// Most test workers exercise one rule. Load it directly from source without creating the full plugin or building the distribution.
+const loadModule = createRequire(import.meta.url);
 
 // Store the pre-formatted snapshot strings verbatim instead of the default serializer. The snapshot file is a list of template literals, which read a raw `\r` back as `\n`, so it is written as `␍` instead.
 snapshot.setDefaultSnapshotSerializers([value => value.replaceAll('\r', '␍')]);
@@ -106,7 +110,7 @@ function only(...arguments_) {
 class Tester {
 	constructor(ruleId) {
 		this.ruleId = ruleId;
-		this.rule = plugin.rules[ruleId];
+		this.rule = toEslintRule(ruleId, loadModule(`../../rules/${ruleId}.js`).default);
 	}
 
 	runEmptyFileTest() {

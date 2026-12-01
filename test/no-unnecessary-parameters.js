@@ -274,6 +274,7 @@ function typeAwarePredicate(code, extension = 'ts') {
 				parseForESLint(source, parserOptions) {
 					const options = {
 						allowJs: true, checkJs: true, strict: true, noEmit: true, target: ts.ScriptTarget.ESNext, types: [], skipLibCheck: true,
+						lib: ['lib.esnext.d.ts'],
 					};
 					const host = ts.createCompilerHost(options);
 					const originalReadFile = host.readFile.bind(host);

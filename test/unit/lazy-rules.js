@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
 import module from 'node:module';
 import test from 'node:test';
 import sourcePlugin from '../../index.js';
@@ -7,6 +8,13 @@ import toEslintRule from '../../rules/rule/to-eslint-rule.js';
 
 await import('../../scripts/build-distribution.js');
 const {default: plugin} = await import('../../dist/index.js');
+
+test('the rule index exports every rule file', t => {
+	const ruleNames = fs.readdirSync(new URL('../../rules/', import.meta.url), {withFileTypes: true})
+		.filter(file => file.isFile() && file.name.endsWith('.js') && file.name !== 'index.js')
+		.map(file => file.name.slice(0, -3));
+	t.assert.deepStrictEqual(new Set(Object.keys(rawRules)), new Set(ruleNames));
+});
 
 // eslint-disable-next-line node-test/no-skip-test -- Module loading hooks were added after the minimum supported Node.js version.
 test('importing the plugin and validating presets leaves unused rule implementations unloaded', {skip: !module.registerHooks && 'Module loading hooks require Node.js 22.15 or later'}, t => {
