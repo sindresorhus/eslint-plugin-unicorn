@@ -1,6 +1,6 @@
 import {isMethodCall} from './ast/index.js';
 import {removeMethodCall} from './fix/index.js';
-import {getParenthesizedRange, wouldRemoveComments} from './utils/index.js';
+import {getParenthesizedRange, isKnownNonIndexedCollection, wouldRemoveComments} from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-array-last-methods';
 const SUGGESTION_ID = 'replace';
@@ -42,7 +42,7 @@ const create = context => {
 			argumentsLength: 0,
 			optionalCall: false,
 			optionalMember: false,
-		})) {
+		}) || isKnownNonIndexedCollection(reversingCallExpression.callee.object, context)) {
 			return;
 		}
 
@@ -60,7 +60,12 @@ const create = context => {
 			data,
 		};
 
-		if (!wouldRemoveComments(context, reversingCallExpression, [getParenthesizedRange(reversingCallExpression.callee.object, context)])) {
+		// Indexes in the original array are different from indexes in the reversed array. Leave the conversion to the caller.
+		if (
+			method !== 'findIndex'
+			&& method !== 'indexOf'
+			&& !wouldRemoveComments(context, reversingCallExpression, [getParenthesizedRange(reversingCallExpression.callee.object, context)])
+		) {
 			problem.suggest = [
 				{
 					messageId: SUGGESTION_ID,

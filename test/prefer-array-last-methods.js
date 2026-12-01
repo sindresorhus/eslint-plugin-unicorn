@@ -6,6 +6,28 @@ import {getTester, parsers} from './utils/test.js';
 const {test, rule} = getTester(import.meta);
 
 test({
+	valid: [
+		'const view = { reverse() { return [3, 2, 1]; } }; view.reverse().find(predicate);',
+		'const view = { toReversed() { return [3, 2, 1]; } }; view.toReversed().reduce(reducer);',
+	],
+	invalid: [],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'const index = [1, 2, 3].toReversed().indexOf(3);',
+		errors: [{messageId: 'prefer-array-last-methods', suggestions: 0}],
+	}, {
+		code: 'const index = [1, 2, 3].reverse().findIndex(value => value === 1);',
+		errors: [{messageId: 'prefer-array-last-methods', suggestions: 0}],
+	}, {
+		code: 'const index = [1, 2, 3].toReversed().indexOf(3, 1);',
+		errors: [{messageId: 'prefer-array-last-methods', suggestions: 0}],
+	}],
+});
+
+test({
 	valid: [],
 	invalid: [
 		['array.toReversed().find(/* keep */ value => value)', 'array.findLast(/* keep */ value => value)'],

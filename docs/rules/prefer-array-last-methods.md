@@ -15,7 +15,7 @@ Last-oriented methods express the traversal direction directly and avoid reversi
 
 This rule reports `.reverse()` and `.toReversed()` followed by `.find()`, `.findIndex()`, `.indexOf()`, or `.reduce()`.
 
-This rule only provides editor suggestions. The replacement can change observable behavior for mutation, sparse arrays, callback index or array arguments, and index-returning methods.
+The `.find()` and `.reduce()` suggestions can affect mutation, sparse arrays, or callback indexes and array arguments. `.findIndex()` and `.indexOf()` are report-only because the replacement returns an index in the original array.
 
 ## Examples
 

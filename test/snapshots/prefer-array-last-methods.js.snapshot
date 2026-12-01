@@ -27,9 +27,6 @@ Message:
 > 1 | array.toReversed().findIndex(logic, thisArgument);
     |                    ^^^^^^^^^ Prefer \`Array#findLastIndex()\` over \`Array#toReversed().findIndex()\`.
 
-Suggestion 1/1: Replace \`.toReversed().findIndex()\` with \`.findLastIndex()\`.:
-  1 | array.findLastIndex(logic, thisArgument);
-
 `;
 
 exports[`prefer-array-last-methods > invalid(11): array.reverse().reduce(logic, initialValue); 1`] = `
@@ -143,9 +140,6 @@ Message:
 > 1 | array.reverse().findIndex(logic);
     |                 ^^^^^^^^^ Prefer \`Array#findLastIndex()\` over \`Array#reverse().findIndex()\`.
 
-Suggestion 1/1: Replace \`.reverse().findIndex()\` with \`.findLastIndex()\`.:
-  1 | array.findLastIndex(logic);
-
 `;
 
 exports[`prefer-array-last-methods > invalid(3): array.reverse().indexOf(logic); 1`] = `
@@ -159,9 +153,6 @@ exports[`prefer-array-last-methods > invalid(3): array.reverse().indexOf(logic);
 Message:
 > 1 | array.reverse().indexOf(logic);
     |                 ^^^^^^^ Prefer \`Array#lastIndexOf()\` over \`Array#reverse().indexOf()\`.
-
-Suggestion 1/1: Replace \`.reverse().indexOf()\` with \`.lastIndexOf()\`.:
-  1 | array.lastIndexOf(logic);
 
 `;
 
@@ -211,9 +202,6 @@ Message:
 > 1 | array.toReversed().findIndex(logic);
     |                    ^^^^^^^^^ Prefer \`Array#findLastIndex()\` over \`Array#toReversed().findIndex()\`.
 
-Suggestion 1/1: Replace \`.toReversed().findIndex()\` with \`.findLastIndex()\`.:
-  1 | array.findLastIndex(logic);
-
 `;
 
 exports[`prefer-array-last-methods > invalid(7): array.toReversed().indexOf(logic); 1`] = `
@@ -227,9 +215,6 @@ exports[`prefer-array-last-methods > invalid(7): array.toReversed().indexOf(logi
 Message:
 > 1 | array.toReversed().indexOf(logic);
     |                    ^^^^^^^ Prefer \`Array#lastIndexOf()\` over \`Array#toReversed().indexOf()\`.
-
-Suggestion 1/1: Replace \`.toReversed().indexOf()\` with \`.lastIndexOf()\`.:
-  1 | array.lastIndexOf(logic);
 
 `;
 
