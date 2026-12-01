@@ -40,6 +40,48 @@ Message:
 
 `;
 
+exports[`no-caught-error-message-rewrite > invalid(12): try { work(); } catch (error) { error.message = \"context\"; if (!error.code) { error.code = \"ERR_WORK\"; } throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = "context"; if (!error.code) { error.code = "ERR_WORK"; } throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(12): try { work(); } catch (error) { error.message = \"context\"; if (!error.code) { error.code = \"ERR_WORK\"; } throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = "context"; if (!error.code) { error.code = "ERR_WORK"; } throw error; }
+    |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(13): try { work(); } catch (error) { error.message = \"context\"; log(error); throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = "context"; log(error); throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(13): try { work(); } catch (error) { error.message = \"context\"; log(error); throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = "context"; log(error); throw error; }
+    |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(14): try { work(); } catch (error) { error.message = \"first\"; log(error); error.message += \" context\"; log(error); throw error; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = "first"; log(error); error.message += " context"; log(error); throw error; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(14): try { work(); } catch (error) { error.message = \"first\"; log(error); error.message += \" context\"; log(error); throw error; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = "first"; log(error); error.message += " context"; log(error); throw error; throw error; }
+    |                                                                      ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
 exports[`no-caught-error-message-rewrite > invalid(2): try { work(); } catch (failure) { (failure)[\"message\"] += \" context\"; /* Keep this context. */ throw (failure); } 1`] = `
 
   1 | try { work(); } catch (failure) { (failure)["message"] += " context"; /* Keep this context. */ throw (failure); }

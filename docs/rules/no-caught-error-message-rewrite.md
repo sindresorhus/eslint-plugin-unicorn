@@ -9,7 +9,9 @@
 
 Overwriting a caught error’s `message` can hide the original failure. To add context, throw a new error and pass the caught error as its `cause`. The original error keeps its message, stack trace, and other properties.
 
-This rule checks a direct assignment to `message` immediately followed by a `throw` of the same catch parameter. It recognizes bracket keys that can be resolved without looking up variables, such as `error['message']`. Both statements must be in the same block or switch case within the catch handler’s execution scope. The catch parameter must be a single identifier with no reassignment.
+This rule reports the nearest direct assignment to `message` before a `throw` of the same catch parameter in the same block or switch case. When looking back from the `throw`, it stops at a direct `return`, `throw`, `break`, or `continue`. The check follows statement order, so an intervening operation can change the message at runtime.
+
+The rule recognizes bracket keys that can be resolved without looking up variables, such as `error['message']`. The catch parameter must be a single identifier with no reassignment, and the `throw` must be within the catch handler’s execution scope.
 
 Wrapping creates a new error object. Callers that check the thrown error’s identity, type, or a property such as `code` may need to inspect `cause`.
 

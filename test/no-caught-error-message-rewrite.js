@@ -7,7 +7,6 @@ test.snapshot({
 		'try { work(); } catch (error) { throw error; }',
 		'try { work(); } catch (error) { throw new Error("context", {cause: error}); }',
 		'try { work(); } catch (error) { error.message = "context"; log(error); }',
-		'try { work(); } catch (error) { error.message = "context"; if (!error.code) { error.code = "ERR_WORK"; } throw error; }',
 		'try { work(); } catch (error) { error.code = "ERR_WORK"; throw error; }',
 		'try { work(); } catch (error) { error[key] = "context"; throw error; }',
 		'const field = "code"; const key = field; try { work(); } catch (error) { const field = "message"; error[key] = "context"; throw error; }',
@@ -26,6 +25,11 @@ test.snapshot({
 		'try { work(); } catch (error) { class Wrapper { static { error.message = "context"; throw error; } } }',
 		'promise.catch(error => { error.message = "context"; throw error; });',
 		'try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; case 1: throw error; } }',
+		'try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }',
+		'function run() { try { work(); } catch (error) { error.message = "context"; return; throw error; } }',
+		'try { work(); } catch (error) { error.message = "context"; throw replacement; throw error; }',
+		'try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; break; throw error; } }',
+		'try { work(); } catch (error) { for (const item of items) { error.message = item; continue; throw error; } }',
 		{
 			code: 'try { work(); } catch (error) { ((error!) as Error) = replacement; (error as Error).message = "context"; throw error; }',
 			languageOptions: {parser: parsers.typescript},
@@ -56,5 +60,8 @@ test.snapshot({
 			code: 'try { work(); } catch (error) { if (error instanceof Error) { error["message" as const] = "context"; throw error; } }',
 			languageOptions: {parser: parsers.typescript},
 		},
+		'try { work(); } catch (error) { error.message = "context"; if (!error.code) { error.code = "ERR_WORK"; } throw error; }',
+		'try { work(); } catch (error) { error.message = "context"; log(error); throw error; }',
+		'try { work(); } catch (error) { error.message = "first"; log(error); error.message += " context"; log(error); throw error; throw error; }',
 	],
 });

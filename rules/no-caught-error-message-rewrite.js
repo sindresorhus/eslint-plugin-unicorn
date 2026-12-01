@@ -1,6 +1,5 @@
 import {
 	getIdentifierReference,
-	getPreviousNode,
 	getStaticPropertyName,
 	isLeftHandSide,
 	unwrapTypeScriptExpression,
@@ -11,6 +10,51 @@ const messages = {
 	[MESSAGE_ID]: 'Avoid rewriting the message of a caught error before rethrowing it.',
 };
 
+const controlTransferStatementTypes = new Set([
+	'BreakStatement',
+	'ContinueStatement',
+	'ReturnStatement',
+	'ThrowStatement',
+]);
+
+function getPreviousMessageAssignmentTarget(node, receiverName, context) {
+	const {parent} = node;
+	const statements = parent.type === 'SwitchCase' ? parent.consequent : parent.body;
+	if (!Array.isArray(statements)) {
+		return;
+	}
+
+	for (let index = statements.indexOf(node) - 1; index >= 0; index--) {
+		const statement = statements[index];
+		if (controlTransferStatementTypes.has(statement.type)) {
+			break;
+		}
+
+		if (statement.type !== 'ExpressionStatement') {
+			continue;
+		}
+
+		const assignment = unwrapTypeScriptExpression(statement.expression);
+		if (assignment.type !== 'AssignmentExpression') {
+			continue;
+		}
+
+		const target = unwrapTypeScriptExpression(assignment.left);
+		if (target.type !== 'MemberExpression') {
+			continue;
+		}
+
+		const receiver = unwrapTypeScriptExpression(target.object);
+		if (
+			receiver.type === 'Identifier'
+			&& receiver.name === receiverName
+			&& getStaticPropertyName(target, context) === 'message'
+		) {
+			return target;
+		}
+	}
+}
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -18,30 +62,6 @@ const create = context => {
 	context.on('ThrowStatement', node => {
 		const argument = unwrapTypeScriptExpression(node.argument);
 		if (argument.type !== 'Identifier') {
-			return;
-		}
-
-		const previous = getPreviousNode(node, context);
-		if (previous?.type !== 'ExpressionStatement') {
-			return;
-		}
-
-		const assignment = unwrapTypeScriptExpression(previous.expression);
-		if (assignment.type !== 'AssignmentExpression') {
-			return;
-		}
-
-		const target = unwrapTypeScriptExpression(assignment.left);
-		if (target.type !== 'MemberExpression') {
-			return;
-		}
-
-		const receiver = unwrapTypeScriptExpression(target.object);
-		if (
-			receiver.type !== 'Identifier'
-			|| receiver.name !== argument.name
-			|| getStaticPropertyName(target, context) !== 'message'
-		) {
 			return;
 		}
 
@@ -55,6 +75,11 @@ const create = context => {
 			// The TypeScript scope manager can record wrapped assignment targets as reads.
 			|| variable.references.some(reference => reference.isWrite() || isLeftHandSide(reference.identifier))
 		) {
+			return;
+		}
+
+		const target = getPreviousMessageAssignmentTarget(node, argument.name, context);
+		if (!target) {
 			return;
 		}
 
