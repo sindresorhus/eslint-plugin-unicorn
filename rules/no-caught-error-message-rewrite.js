@@ -1,5 +1,6 @@
 import {
 	getIdentifierReference,
+	getOnlyExpression,
 	getStaticPropertyName,
 	isLeftHandSide,
 	unwrapTypeScriptExpression,
@@ -17,42 +18,60 @@ const controlTransferStatementTypes = new Set([
 	'ThrowStatement',
 ]);
 
-function getPreviousMessageAssignmentTarget(node, receiverName, context) {
-	const {parent} = node;
-	const statements = parent.type === 'SwitchCase' ? parent.consequent : parent.body;
-	if (!Array.isArray(statements)) {
+function getMessageAssignmentTarget(expression, variable, context) {
+	const assignment = unwrapTypeScriptExpression(expression);
+	if (assignment?.type !== 'AssignmentExpression') {
 		return;
 	}
 
-	for (let index = statements.indexOf(node) - 1; index >= 0; index--) {
+	const target = unwrapTypeScriptExpression(assignment.left);
+	if (target.type !== 'MemberExpression') {
+		return;
+	}
+
+	const receiver = unwrapTypeScriptExpression(target.object);
+	if (receiver.type !== 'Identifier' || getStaticPropertyName(target, context) !== 'message') {
+		return;
+	}
+
+	const scope = context.sourceCode.getScope(receiver);
+	if (getIdentifierReference(receiver, scope)?.resolved === variable) {
+		return target;
+	}
+}
+
+function getPreviousMessageAssignmentTargets(node, variable, context) {
+	const {parent} = node;
+	const statements = parent.type === 'SwitchCase' ? parent.consequent : parent.body;
+	if (!Array.isArray(statements)) {
+		return [];
+	}
+
+	const previousIndex = statements.indexOf(node) - 1;
+	for (let index = previousIndex; index >= 0; index--) {
 		const statement = statements[index];
 		if (controlTransferStatementTypes.has(statement.type)) {
-			break;
+			return [];
 		}
 
 		if (statement.type !== 'ExpressionStatement') {
 			continue;
 		}
 
-		const assignment = unwrapTypeScriptExpression(statement.expression);
-		if (assignment.type !== 'AssignmentExpression') {
-			continue;
-		}
-
-		const target = unwrapTypeScriptExpression(assignment.left);
-		if (target.type !== 'MemberExpression') {
-			continue;
-		}
-
-		const receiver = unwrapTypeScriptExpression(target.object);
-		if (
-			receiver.type === 'Identifier'
-			&& receiver.name === receiverName
-			&& getStaticPropertyName(target, context) === 'message'
-		) {
-			return target;
+		const target = getMessageAssignmentTarget(statement.expression, variable, context);
+		if (target) {
+			return [target];
 		}
 	}
+
+	const previous = statements[previousIndex];
+	if (previous?.type !== 'IfStatement') {
+		return [];
+	}
+
+	return [previous.consequent, previous.alternate]
+		.map(branch => getMessageAssignmentTarget(getOnlyExpression(branch), variable, context))
+		.filter(Boolean);
 }
 
 /**
@@ -78,15 +97,8 @@ const create = context => {
 			return;
 		}
 
-		const target = getPreviousMessageAssignmentTarget(node, argument.name, context);
-		if (!target) {
-			return;
-		}
-
-		return {
-			node: target,
-			messageId: MESSAGE_ID,
-		};
+		return getPreviousMessageAssignmentTargets(node, variable, context)
+			.map(target => ({node: target, messageId: MESSAGE_ID}));
 	});
 };
 

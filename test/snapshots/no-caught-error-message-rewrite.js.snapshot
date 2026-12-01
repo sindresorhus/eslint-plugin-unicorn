@@ -82,6 +82,84 @@ Message:
 
 `;
 
+exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (error instanceof Error) { error.message = \"context\"; } throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (error instanceof Error) { error.message = \"context\"; } throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }
+    |                                                               ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(16): try { work(); } catch (error) { if (enabled) error.message = \"first\"; else { error[\"message\"] += \" second\"; } throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { if (enabled) error.message = "first"; else { error["message"] += " second"; } throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(16): try { work(); } catch (error) { if (enabled) error.message = \"first\"; else { error[\"message\"] += \" second\"; } throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (enabled) error.message = "first"; else { error["message"] += " second"; } throw error; }
+    |                                              ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(16): try { work(); } catch (error) { if (enabled) error.message = \"first\"; else { error[\"message\"] += \" second\"; } throw error; } 3`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (enabled) error.message = "first"; else { error["message"] += " second"; } throw error; }
+    |                                                                              ^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(17): try { work(); } catch (error) { error.message = \"first\"; if (enabled) { error.message = \"second\"; } throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = "first"; if (enabled) { error.message = "second"; } throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(17): try { work(); } catch (error) { error.message = \"first\"; if (enabled) { error.message = \"second\"; } throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = "first"; if (enabled) { error.message = "second"; } throw error; }
+    |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(18): try { work(); } catch (error) { if (enabled) { error.message = \"context\"; throw error; } throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { if (enabled) { error.message = "context"; throw error; } throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(18): try { work(); } catch (error) { if (enabled) { error.message = \"context\"; throw error; } throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (enabled) { error.message = "context"; throw error; } throw error; }
+    |                                                ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(19): try { work(); } catch (error) { if (enabled) throw replacement; else error.message = \"context\"; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { if (enabled) throw replacement; else error.message = "context"; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(19): try { work(); } catch (error) { if (enabled) throw replacement; else error.message = \"context\"; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { if (enabled) throw replacement; else error.message = "context"; throw error; }
+    |                                                                      ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
 exports[`no-caught-error-message-rewrite > invalid(2): try { work(); } catch (failure) { (failure)[\"message\"] += \" context\"; /* Keep this context. */ throw (failure); } 1`] = `
 
   1 | try { work(); } catch (failure) { (failure)["message"] += " context"; /* Keep this context. */ throw (failure); }
