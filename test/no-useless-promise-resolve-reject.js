@@ -23,6 +23,68 @@ const yieldRejectError = createError('yield', 'reject');
 test({
 	valid: [],
 	invalid: [
+		{
+			code: 'const read = async () => await(Promise.resolve(value));',
+			output: 'const read = async () => await value;',
+			errors: [returnResolveError],
+		},
+		{
+			code: 'async function read(undefined) { return await((Promise.resolve())); }',
+			output: 'async function read(undefined) { return await void 0; }',
+			errors: [returnResolveError],
+		},
+		{
+			code: 'async function * read() { yield await(Promise.resolve(1)); }',
+			output: 'async function * read() { yield await 1; }',
+			errors: [yieldResolveError],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'const read = async undefined => await Promise.resolve();',
+			output: 'const read = async undefined => await void 0;',
+			errors: [returnResolveError],
+		},
+		{
+			code: 'async function reject(undefined) { return Promise.reject(); }',
+			output: 'async function reject(undefined) { throw void 0; }',
+			errors: [returnRejectError],
+		},
+		{
+			code: 'function read(undefined) { return promise.then(() => Promise.reject()); }',
+			output: 'function read(undefined) { return promise.then(() => { throw void 0; }); }',
+			errors: [returnRejectError],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'promise.then(() => (((Promise.resolve()))));',
+			output: 'promise.then(() => {});',
+			errors: [returnResolveError],
+		},
+		{
+			code: 'const read = async () => (Promise.resolve());',
+			output: 'const read = async () => {};',
+			errors: [returnResolveError],
+		},
+		{
+			code: 'const read = async () => (/* keep */ Promise.resolve());',
+			errors: [returnResolveError],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
 		...[
 			['{value: 1}.value', '({value: 1}.value)'],
 			['{} || fallback', '({} || fallback)'],

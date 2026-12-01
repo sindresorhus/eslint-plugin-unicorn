@@ -1,7 +1,9 @@
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getCallArgumentText,
 	getConciseArrowBodyText,
 	getParenthesizedRange,
+	isGlobalNameAvailable,
 	shouldAddParenthesesToAwaitExpressionArgument,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -103,11 +105,9 @@ function createProblem(callExpression, fix) {
 	};
 }
 
-function getAwaitedResolveArgumentText(node, context) {
-	if (!node) {
-		return 'undefined';
-	}
+const getUndefinedText = (node, context) => isGlobalNameAvailable('undefined', node, context) ? 'undefined' : 'void 0';
 
+function getAwaitedResolveArgumentText(node, context) {
 	const text = getCallArgumentText(node, context);
 	if (
 		node.type !== 'SequenceExpression'
@@ -136,7 +136,8 @@ function getFixTarget({
 	}
 
 	if (parent.type === 'ArrowFunctionExpression') {
-		return isReject ? getParenthesizedRange(expression, context) : callExpression;
+		// A block body cannot keep the parentheses around the original expression body.
+		return isReject || callExpression.arguments.length === 0 ? getParenthesizedRange(expression, context) : callExpression;
 	}
 
 	return parent;
@@ -186,7 +187,7 @@ function fix(callExpression, isInTryStatement, context) {
 
 		if (isReject) {
 			// `return Promise.reject()` -> `throw undefined`
-			text ||= 'undefined';
+			text ||= getUndefinedText(callExpression, context);
 			text = `throw ${text}`;
 
 			if (isYieldExpression) {
@@ -208,10 +209,13 @@ function fix(callExpression, isInTryStatement, context) {
 			}
 		} else {
 			if (isAwaited) {
-				return fixer.replaceTextRange(
-					getParenthesizedRange(callExpression, context),
-					getAwaitedResolveArgumentText(errorOrValue, context),
-				);
+				return [
+					fixer.replaceTextRange(
+						fixTarget,
+						errorOrValue ? getAwaitedResolveArgumentText(errorOrValue, context) : getUndefinedText(callExpression, context),
+					),
+					fixSpaceAroundKeyword(fixer, callExpression, context),
+				];
 			}
 
 			if (isYieldExpression) {
@@ -220,7 +224,11 @@ function fix(callExpression, isInTryStatement, context) {
 				text = `return${text ? ' ' : ''}${text};`;
 			} else {
 				// `=> Promise.resolve()` -> `=> {}`
-				text = errorOrValue ? getConciseArrowBodyText(errorOrValue, context) : '{}';
+				if (!errorOrValue) {
+					return fixer.replaceTextRange(fixTarget, '{}');
+				}
+
+				text = getConciseArrowBodyText(errorOrValue, context);
 			}
 		}
 
