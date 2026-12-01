@@ -98,6 +98,40 @@ test('range comment checks require the whole comment to be inside the range', t 
 	});
 });
 
+test('a range check near the end of a large file reads only nearby comments', t => {
+	const precedingComments = '/* Unrelated. */\n'.repeat(2048);
+	inspectComments(`${precedingComments}foo(/* Keep. */ value);`, ({sourceCode}, node) => {
+		let rangeReads = 0;
+		const context = {
+			sourceCode: {
+				ast: sourceCode.ast,
+				getAllComments: () => sourceCode.getAllComments(),
+				getRange(node) {
+					rangeReads++;
+					return sourceCode.getRange(node);
+				},
+			},
+		};
+
+		t.assert.strictEqual(wouldRemoveComments(context, node), true);
+		t.assert.strictEqual(wouldRemoveComments(context, node.arguments[0]), false);
+		t.assert.ok(rangeReads < 50, `Read ${rangeReads} ranges.`);
+	});
+});
+
+test('range checks also support languages that expose unsorted comments', t => {
+	const comment = {range: [1, 4]};
+	const context = {
+		sourceCode: {
+			comments: [{range: [8, 12]}, comment, {range: [0, 1]}],
+			getRange: node => node.range,
+		},
+	};
+	t.assert.strictEqual(hasCommentInRange(context, [1, 4]), true);
+	t.assert.strictEqual(hasCommentInRange(context, [2, 4]), false);
+	t.assert.strictEqual(wouldRemoveComments(context, [1, 4], [comment]), false);
+});
+
 test('comment helpers retain fixes for comments in preserved nodes and ranges', t => {
 	for (const comment of ['/* Explanation. */', '/* eslint-enable */']) {
 		inspectComments(`foo(() => { ${comment} return value; });`, (context, node) => {

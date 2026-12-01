@@ -8,6 +8,21 @@ const getRange = (context, nodeOrRange) =>
 const isRangeInside = ([start, end], [parentStart, parentEnd]) =>
 	start >= parentStart && end <= parentEnd;
 
+function findCommentAtOrAfter(comments, index, {sourceCode}) {
+	let start = 0;
+	let end = comments.length;
+	while (start < end) {
+		const middle = Math.floor((start + end) / 2);
+		if (sourceCode.getRange(comments[middle])[0] < index) {
+			start = middle + 1;
+		} else {
+			end = middle;
+		}
+	}
+
+	return start;
+}
+
 /**
 Check whether replacing or removing a node or range would remove comments that are not preserved by child nodes or ranges.
 
@@ -24,13 +39,27 @@ function wouldRemoveComments(context, nodeOrRange, preservedNodeOrRanges = [], {
 	const preservedRanges = preservedNodeOrRanges.map(nodeOrRange => getRange(context, nodeOrRange));
 	const tokenStore = getTokenStore(context, {range: replacedRange});
 	const comments = tokenStore === sourceCode ? getComments(context) : tokenStore.getCommentsInside({range: replacedRange});
+	// ESLint requires JavaScript parsers to sort the Program's comments by range start.
+	const isSorted = sourceCode.ast?.type === 'Program' && comments === sourceCode.ast.comments;
+	const firstComment = isSorted ? findCommentAtOrAfter(comments, replacedRange[0], context) : 0;
 
-	return comments.some(comment => {
+	for (let index = firstComment; index < comments.length; index++) {
+		const comment = comments[index];
 		const commentRange = sourceCode.getRange(comment);
-		return isRangeInside(commentRange, replacedRange)
+		if (isSorted && commentRange[0] >= replacedRange[1]) {
+			break;
+		}
+
+		if (
+			isRangeInside(commentRange, replacedRange)
 			&& preservedRanges.every(range => !isRangeInside(commentRange, range))
-			&& !(ignoreDirectives && isEslintDisableOrEnableDirective(context, comment));
-	});
+			&& !(ignoreDirectives && isEslintDisableOrEnableDirective(context, comment))
+		) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 /**
