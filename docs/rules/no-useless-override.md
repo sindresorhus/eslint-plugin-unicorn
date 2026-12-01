@@ -9,15 +9,15 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-A class method that does nothing but forward to `super.sameMethod(...)` with the same arguments is dead code. Removing it is equivalent to inheriting the parent method, so the override only adds noise and a maintenance burden. This is the method counterpart to [`no-useless-constructor`](https://eslint.org/docs/latest/rules/no-useless-constructor).
+Remove methods that return `super.sameMethod(...args)` with every argument forwarded. See also [`no-useless-constructor`](https://eslint.org/docs/latest/rules/no-useless-constructor).
 
 ## Examples
 
 ```js
 // ❌
 class Foo extends Bar {
-	doThing(a, b) {
-		return super.doThing(a, b);
+	doThing(...args) {
+		return super.doThing(...args);
 	}
 }
 
@@ -32,10 +32,10 @@ class Bar {
 	}
 }
 
-// ❌ Reported only with type information, when `render` is known to return nothing.
+// ❌ The override returns the same result as the inherited method.
 class Foo extends Bar {
 	render(...args) {
-		super.render(...args);
+		return super.render(...args);
 	}
 }
 
@@ -59,8 +59,12 @@ class Foo extends Bar {
 
 ## Limitations
 
-To stay safe, the rule only reports cases where removal cannot change behavior. It skips getters/setters, generators, decorated methods, methods with accessibility modifiers, and methods with TypeScript overload signatures.
+Use one rest parameter. Positional parameters can add `undefined` for omitted arguments or discard extra arguments.
 
-The statement form `super.method(…)` (without `return`) and `async` methods are only reported with [type information](https://typescript-eslint.io/getting-started/typed-linting) available — when the parent is known to return nothing or a promise, respectively. Removing an `async` override does not preserve promise identity or the extra microtask ticks of its wrapper.
+The rule skips accessors, generators, decorated methods, instance `constructor` methods, and static `name` and `length` methods.
 
-Computed method and `super` keys with side effects are left unchanged.
+The rule requires `return` and skips `async` methods, which create a new promise and turn a synchronous throw into a rejection.
+
+Computed keys must be known and side-effect-free. An unknown computed method in the same class can block removal.
+
+TypeScript requires [type information](https://typescript-eslint.io/getting-started/typed-linting) to confirm a public inherited method with matching rest and return types. The rule skips accessibility modifiers, generics, explicit return types, overloads, and explicit type arguments on the `super` call.

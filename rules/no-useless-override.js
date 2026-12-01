@@ -1,65 +1,109 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
 import {replaceNodeOrTokenAndSpacesBefore} from './fix/index.js';
-import {getStaticPropertyName, isPromiseType, withTypeInformation} from './utils/index.js';
+import {
+	getNextNode,
+	getPreviousNode,
+	getStaticValueForControlFlow,
+	hasPossibleSideEffect,
+	hasTypeArguments,
+	isComparableStaticValue,
+	isTypeScriptFile,
+	withTypeInformation,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'no-useless-override';
 const messages = {
 	[MESSAGE_ID]: 'Useless override; this method only forwards to `{{superCall}}(…)`.',
 };
 
-const isVoidOrUndefinedType = type =>
-	type.isUnion()
-		? type.types.every(type => isVoidOrUndefinedType(type))
-		: type.intrinsicName === 'void' || type.intrinsicName === 'undefined';
+const nonPublicModifiers = new Set(['private', 'protected']);
 
-// Whether the `super.method(…)` call is statically known to return a promise.
-const isPromiseReturningCall = (node, context) =>
-	withTypeInformation(node, context, ({type, checker}) => isPromiseType(type, checker) === true) ?? false;
-
-// Whether the `super.method(…)` call is statically known to return nothing (`void`/`undefined`).
-const isVoidReturningCall = (node, context) =>
-	withTypeInformation(node, context, ({type}) => isVoidOrUndefinedType(type)) ?? false;
-
-// Whether the `super.method(…)` arguments forward `method`'s parameters unchanged.
-const argumentsForwardParameters = (callArguments, parameters) =>
-	callArguments.length === parameters.length
-	&& parameters.every((parameter, index) => {
-		const argument = callArguments[index];
-
-		if (parameter.type === 'Identifier') {
-			return argument.type === 'Identifier' && argument.name === parameter.name;
+// Even without annotations, a TypeScript forwarding method can expose a different signature or make a protected method public.
+function hasEquivalentPublicSignature(methodDefinition, callee, context) {
+	const {parserServices} = context.sourceCode;
+	return withTypeInformation(callee, context, ({type, checker}) => {
+		const [inheritedSignature, additionalSignature] = type.getCallSignatures();
+		const inheritedDeclaration = inheritedSignature?.getDeclaration();
+		const inheritedMember = parserServices.getSymbolAtLocation(callee.property);
+		if (
+			!inheritedDeclaration
+			|| additionalSignature
+			|| inheritedSignature.typeParameters?.length > 0
+			|| inheritedSignature.thisParameter
+			|| checker.getTypePredicateOfSignature(inheritedSignature)
+			|| !inheritedMember?.declarations?.includes(inheritedDeclaration)
+			|| inheritedDeclaration.modifiers?.some(modifier => nonPublicModifiers.has(modifier.getText()))
+			|| inheritedDeclaration.jsDoc?.some(comment => comment.tags?.some(tag => nonPublicModifiers.has(tag.tagName.text)))
+			|| !inheritedDeclaration.parameters[0]?.dotDotDotToken
+		) {
+			return false;
 		}
 
-		// A trailing rest parameter forwarded as a spread, for example `foo(...arguments_) { super.foo(...arguments_); }`.
-		if (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier') {
-			return argument.type === 'SpreadElement'
-				&& argument.argument.type === 'Identifier'
-				&& argument.argument.name === parameter.argument.name;
-		}
+		const declaration = parserServices.esTreeNodeToTSNodeMap.get(methodDefinition);
+		const signature = checker.getSignatureFromDeclaration(declaration);
+		const [inheritedParameter, additionalParameter] = inheritedSignature.getParameters();
+		const [parameter] = signature.getParameters();
+		return !additionalParameter
+			&& checker.getTypeOfSymbol(parameter) === checker.getTypeOfSymbol(inheritedParameter)
+			&& checker.getReturnTypeOfSignature(signature) === checker.getReturnTypeOfSignature(inheritedSignature);
+	}) === true;
+}
 
-		// Default values, destructuring, and TypeScript parameter properties are not plain forwarding.
-		return false;
-	});
+// Check whether `super.method(…)` forwards every argument unchanged.
+// A sole rest parameter forwarded as a spread, such as `foo(...args) { super.foo(...args); }`, preserves omitted and extra arguments.
+// Default values, destructuring, and TypeScript parameter properties are not plain forwarding.
+function forwardsAllArguments(callArguments, parameters) {
+	const [argument] = callArguments;
+	const [parameter] = parameters;
+	return parameters.length === 1
+		&& parameter.type === 'RestElement'
+		&& parameter.argument.type === 'Identifier'
+		&& callArguments.length === 1
+		&& argument.type === 'SpreadElement'
+		&& argument.argument.type === 'Identifier'
+		&& argument.argument.name === parameter.argument.name;
+}
+
+function getMethodKey(node, context) {
+	if (!node.computed) {
+		return getPropertyName(node) ?? undefined;
+	}
+
+	const key = node.type === 'MemberExpression' ? node.property : node.key;
+	if (hasPossibleSideEffect(key, context)) {
+		return;
+	}
+
+	const result = getStaticValueForControlFlow(key, context);
+	if (result && isComparableStaticValue(result.value)) {
+		return typeof result.value === 'symbol' ? result.value : String(result.value);
+	}
+}
 
 // Returns the `super.<name>(…)` call when the method body is a single passthrough that forwards its parameters unchanged.
 function getForwardedSuperCall(methodDefinition, context) {
 	const {value} = methodDefinition;
+	// Async functions and generators wrap the result. Type annotations and type parameters can change the signature.
+	if (
+		value.type !== 'FunctionExpression'
+		|| !value.body
+		|| value.async
+		|| value.generator
+		|| value.typeParameters
+		|| value.returnType
+	) {
+		return;
+	}
 
-	// The body must be exactly one statement: `super.method(…)` or `return super.method(…)`.
+	// The body must be exactly one `return super.method(…)` statement to preserve the return value.
 	if (value.body.body.length !== 1) {
 		return;
 	}
 
 	const [statement] = value.body.body;
 
-	let callExpression;
-	if (statement.type === 'ReturnStatement') {
-		callExpression = statement.argument;
-	} else if (statement.type === 'ExpressionStatement') {
-		callExpression = statement.expression;
-	}
-
-	if (callExpression?.type !== 'CallExpression' || callExpression.optional) {
+	const callExpression = statement.type === 'ReturnStatement' ? statement.argument : undefined;
+	if (callExpression?.type !== 'CallExpression' || callExpression.optional || hasTypeArguments(callExpression)) {
 		return;
 	}
 
@@ -72,37 +116,65 @@ function getForwardedSuperCall(methodDefinition, context) {
 		return;
 	}
 
-	const scope = context.sourceCode.getScope(callExpression);
-	const name = getStaticPropertyName(methodDefinition, context, scope);
+	const name = getMethodKey(methodDefinition, context);
 	// Dynamic computed names like `[key]` and keys with side effects must remain evaluated.
-	if (typeof name !== 'string' || getStaticPropertyName(callee, context, scope) !== name) {
+	if (name === undefined || getMethodKey(callee, context) !== name) {
 		return;
 	}
 
-	if (!argumentsForwardParameters(callExpression.arguments, value.params)) {
+	if (!forwardsAllArguments(callExpression.arguments, value.params)) {
 		return;
 	}
 
-	return {callExpression, name, isReturned: statement.type === 'ReturnStatement'};
+	return {callee, name};
 }
 
-// Whether the method has TypeScript overload signatures (body-less declarations of the same name).
-// Removing the implementation would orphan them, so such methods are left alone.
-const hasOverloadSignatures = (methodDefinition, name, scope) =>
-	methodDefinition.parent.body.some(member =>
-		member !== methodDefinition
-		&& member.type === 'MethodDefinition'
-		&& member.kind === 'method'
-		&& member.static === methodDefinition.static
-		&& member.value.body === null
-		&& getPropertyName(member, scope) === name,
-	);
+// Removing a method can expose another definition of the same property or orphan TypeScript overload signatures.
+const hasOtherMethodDefinition = (methodDefinition, name, context) =>
+	methodDefinition.parent.body.some(member => {
+		if (
+			member === methodDefinition
+			|| member.type !== 'MethodDefinition'
+			|| member.kind === 'constructor'
+			|| member.static !== methodDefinition.static
+		) {
+			return false;
+		}
+
+		const key = getMethodKey(member, context);
+		return key === name || (member.computed && key === undefined);
+	});
+
+function * removeMethod(methodDefinition, context, fixer) {
+	const {sourceCode} = context;
+	const previousMember = getPreviousNode(methodDefinition, context);
+	const hasInitializer = ['PropertyDefinition', 'AccessorProperty'].includes(previousMember?.type) && Boolean(previousMember.value);
+	if ((hasInitializer || previousMember?.typeAnnotation) && getNextNode(methodDefinition, context)) {
+		const lastToken = sourceCode.getLastToken(previousMember);
+		if (lastToken.value !== ';') {
+			// A later member can start with `[` or `*`, including when the same pass removes other methods.
+			yield fixer.insertTextAfter(lastToken, ';');
+		}
+	}
+
+	yield replaceNodeOrTokenAndSpacesBefore(methodDefinition, '', fixer, context);
+}
+
+const hasTypeScriptSvelteScript = sourceCode => sourceCode.parserServices?.isSvelte === true
+	&& sourceCode.ast.body.some(node => node.type === 'SvelteScriptElement' && node.startTag.attributes.some(attribute =>
+		attribute.type === 'SvelteAttribute'
+		&& attribute.key.name === 'lang'
+		&& ['ts', 'typescript'].includes(attribute.value[0]?.value),
+	));
 
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
 	const {sourceCode} = context;
+	const scriptKind = sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(sourceCode.ast)?.getSourceFile().scriptKind;
+	// TypeScript's public `ScriptKind.TS` and `ScriptKind.TSX` values.
+	const isTypeScript = isTypeScriptFile(context.physicalFilename) || scriptKind === 3 || scriptKind === 4 || hasTypeScriptSvelteScript(sourceCode);
 
 	context.on('MethodDefinition', methodDefinition => {
 		// Skip constructors (handled by `no-useless-constructor`), getters, and setters.
@@ -121,17 +193,6 @@ const create = context => {
 			return;
 		}
 
-		const {value} = methodDefinition;
-
-		// Skip generators (delegation semantics differ) and no-body members (TypeScript overload/`declare`).
-		if (
-			value.type !== 'FunctionExpression'
-			|| !value.body
-			|| value.generator
-		) {
-			return;
-		}
-
 		// `super` is only meaningful when the class has a superclass.
 		const classNode = methodDefinition.parent.parent;
 		if (!classNode.superClass) {
@@ -143,21 +204,15 @@ const create = context => {
 			return;
 		}
 
-		const {callExpression, name, isReturned} = forwardedSuperCall;
+		const {callee, name} = forwardedSuperCall;
 
-		if (hasOverloadSignatures(methodDefinition, name, sourceCode.getScope(methodDefinition))) {
-			return;
-		}
-
-		if (isReturned) {
-			// `return super.method(…)` returns exactly what the parent returns, unless an `async` wrapper turns a non-promise return into a promise.
-			if (value.async && !isPromiseReturningCall(callExpression, context)) {
-				return;
-			}
-		} else if (
-			// `super.method(…)` as a statement returns `undefined`, so it only matches the parent when the parent returns nothing — and never when `async` wraps that in a promise.
-			value.async
-			|| !isVoidReturningCall(callExpression, context)
+		// An instance method named `constructor` can hide the class constructor on the prototype.
+		// A class has its own `name` and `length` properties when it does not define static methods with these names.
+		if (
+			(name === 'constructor' && !methodDefinition.static)
+			|| (methodDefinition.static && (name === 'name' || name === 'length'))
+			|| hasOtherMethodDefinition(methodDefinition, name, context)
+			|| (isTypeScript && !hasEquivalentPublicSignature(methodDefinition, callee, context))
 		) {
 			return;
 		}
@@ -165,14 +220,14 @@ const create = context => {
 		return {
 			node: methodDefinition.key,
 			messageId: MESSAGE_ID,
-			data: {superCall: sourceCode.getText(callExpression.callee)},
+			data: {superCall: sourceCode.getText(callee)},
 			* fix(fixer, {abort}) {
 				// Don't drop comments inside the removed method.
 				if (sourceCode.getCommentsInside(methodDefinition).length > 0) {
 					return abort();
 				}
 
-				yield replaceNodeOrTokenAndSpacesBefore(methodDefinition, '', fixer, context);
+				yield removeMethod(methodDefinition, context, fixer);
 			},
 		};
 	});
