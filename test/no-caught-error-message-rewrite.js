@@ -19,12 +19,21 @@ test.snapshot({
 		'try { work(); } catch { error.message = "context"; throw error; }',
 		'try { work(); } catch (error) { { const error = new Error("other"); error.message = "context"; throw error; } }',
 		'try { work(); } catch (error) { error = new Error("other"); error.message = "context"; throw error; }',
+		'try { work(); } catch (error) { var error = replacement; error.message = "context"; throw error; }',
 		'try { work(); } catch (error) { error.message = (error = replacement).message; throw error; }',
 		'try { work(); } catch (error) { for (error of replacements) {} error.message = "context"; throw error; }',
 		'try { work(); } catch (error) { runLater(() => { error.message = "context"; throw error; }); }',
 		'try { work(); } catch (error) { class Wrapper { static { error.message = "context"; throw error; } } }',
 		'promise.catch(error => { error.message = "context"; throw error; });',
 		'try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; case 1: throw error; } }',
+		{
+			code: 'try { work(); } catch (error) { ((error!) as Error) = replacement; (error as Error).message = "context"; throw error; }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'try { work(); } catch (error) { (error satisfies unknown) = replacement; (error as Error).message = "context"; throw error; }',
+			languageOptions: {parser: parsers.typescript},
+		},
 	],
 	invalid: [
 		'try { work(); } catch (error) { error.message = "context"; throw error; }',

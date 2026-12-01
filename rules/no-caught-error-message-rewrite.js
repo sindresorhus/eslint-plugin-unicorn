@@ -2,6 +2,7 @@ import {
 	getIdentifierReference,
 	getPreviousNode,
 	getStaticPropertyName,
+	isLeftHandSide,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
@@ -51,7 +52,8 @@ const create = context => {
 			definition?.type !== 'CatchClause'
 			|| definition.node.param.type !== 'Identifier'
 			|| variable.scope.variableScope !== scope.variableScope
-			|| variable.references.some(reference => reference.isWrite())
+			// The TypeScript scope manager can record wrapped assignment targets as reads.
+			|| variable.references.some(reference => reference.isWrite() || isLeftHandSide(reference.identifier))
 		) {
 			return;
 		}
