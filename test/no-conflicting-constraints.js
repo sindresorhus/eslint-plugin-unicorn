@@ -20,6 +20,8 @@ ruleTest.snapshot({
 		'@media (width > 1000px), (width < 500px) {}',
 		'@media (width > 1000px) or (width < 500px) {}',
 		'@media not screen and (width > 1000px) and (width < 500px) {}',
+		'@media NOT screen and (width > 1000px) and (width < 500px) {}',
+		'@import "layout.css" NoT screen and (min-width: 1000px) and (max-width: 500px);',
 		'@media not (1000px < width < 500px) {}',
 		'@media (width > 1000px) and (width < 500em) {}',
 		'@media (width > 0) and (width <= 0px) {}',
