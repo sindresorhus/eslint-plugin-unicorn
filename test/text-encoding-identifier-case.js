@@ -7,6 +7,60 @@ import {
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		...[
+			'const catalog = {readFile(_file, key) { return key; }}; catalog.readFile(file, "UTF-8");',
+			'const fs = {readFileSync(_file, key) { return key; }}; fs.readFileSync(file, "UTF-8");',
+			'import * as fs from "custom-storage"; fs.promises.readFile(file, "UTF-8");',
+			'const fs = require("custom-storage"); fs.readFile(file, "UTF-8");',
+			'function load(fs) { return fs.readFile(file, "UTF-8"); }',
+		].map(code => ({
+			code,
+			errors: [{
+				messageId: 'text-encoding-identifier/error',
+				suggestions: [{messageId: 'text-encoding-identifier/suggestion', output: code.replace('"UTF-8"', '"utf8"')}],
+			}],
+		})),
+		...[
+			'import * as filesystem from "node:fs"; filesystem.readFileSync(file, "UTF-8");',
+			'import filesystem from "node:fs"; filesystem.promises.readFile(file, "UTF-8");',
+			'import {promises as filesystem} from "fs"; filesystem.readFile(file, "UTF-8");',
+			'const filesystem = require("node:fs/promises"); filesystem.readFile(file, "UTF-8");',
+			'const fs = require("fs"); fs.readFileSync(file, "UTF-8");',
+			'require("node:fs/promises").readFile(file, "UTF-8");',
+		].map(code => ({
+			code,
+			output: code.replace('"UTF-8"', '"utf8"'),
+			errors: [{messageId: 'text-encoding-identifier/error', suggestions: []}],
+		})),
+	],
+});
+
+test.typescript({
+	valid: [
+		'require.resolve("utf-8" as string);',
+		'import.meta.resolve("UTF-8"!);',
+		'import("ASCII" satisfies string);',
+		'(require as NodeRequire)("UTF-8" as string);',
+	],
+	invalid: [
+		{
+			code: 'import fs = require("node:fs"); fs.readFileSync(file, "UTF-8");',
+			output: 'import fs = require("node:fs"); fs.readFileSync(file, "utf8");',
+			errors: [{messageId: 'text-encoding-identifier/error', suggestions: []}],
+		},
+		{
+			code: 'import fs = require("custom-storage"); fs.readFileSync(file, "UTF-8");',
+			errors: [{
+				messageId: 'text-encoding-identifier/error',
+				suggestions: [{messageId: 'text-encoding-identifier/suggestion', output: 'import fs = require("custom-storage"); fs.readFileSync(file, "utf8");'}],
+			}],
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'`utf8`',
@@ -25,6 +79,11 @@ test.snapshot({
 		'const readme = require("utf-8");',
 		'const readme = await import("utf-8");',
 		'const readme = import("utf-8");',
+		'const packagePath = require.resolve("utf-8");',
+		'const packagePath = require.resolve("ASCII", {paths: [process.cwd()]});',
+		'const packagePaths = require.resolve.paths("utf-8");',
+		'const readme = module.require("utf-8");',
+		'const packageUrl = import.meta.resolve(`UTF-8`);',
 		...[
 			'import readme = require("utf-8");',
 			'declare module "utf-8" {}',
@@ -221,6 +280,24 @@ test.snapshot({
 test({
 	valid: [
 		'require(`UTF-8`);',
+		'require?.("UTF-8");',
+		'require?.resolve("UTF-8");',
+		'import.meta["resolve"]("utf-8");',
+		'require["resolve"]?.[`paths`]("ASCII");',
+		'module?.["require"]?.("UTF-8");',
+		'(require?.resolve)("UTF-8");',
 	],
-	invalid: [],
+	invalid: [
+		'buffer.resolve("UTF-8");',
+		'buffer?.["resolve"]("UTF-8");',
+		'require["resolve.paths"]("UTF-8");',
+		'require[method]("UTF-8");',
+		'require.resolve("module", {label: "UTF-8"});',
+	].map(code => ({
+		code,
+		errors: [{
+			messageId: 'text-encoding-identifier/error',
+			suggestions: [{messageId: 'text-encoding-identifier/suggestion', output: code.replace(/UTF-8/v, 'utf8')}],
+		}],
+	})),
 });

@@ -322,7 +322,7 @@ Message:
 > 1 | whatever.readFile(file, "UTF8",)
     |                         ^^^^^^ Prefer \`utf-8\` over \`UTF8\`.
 
-Output:
+Suggestion 1/1: Replace \`UTF8\` with \`utf-8\`.:
   1 | whatever.readFile(file, "utf-8",)
 
 `;
@@ -732,7 +732,7 @@ Message:
 > 1 | whatever.readFile(file, "UTF-8",)
     |                         ^^^^^^^ Prefer \`utf8\` over \`UTF-8\`.
 
-Output:
+Suggestion 1/1: Replace \`UTF-8\` with \`utf8\`.:
   1 | whatever.readFile(file, "utf8",)
 
 `;

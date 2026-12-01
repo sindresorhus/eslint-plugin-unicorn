@@ -1,6 +1,24 @@
+import {findVariable} from '@eslint-community/eslint-utils';
 import {replaceStringRaw} from './fix/index.js';
-import {isCallExpression, isMethodCall, isNewExpression} from './ast/index.js';
-import {isHtmlRcdataNode} from './utils/index.js';
+import {
+	getStaticStringValue,
+	isCallExpression,
+	isIdentifierNamed,
+	isMemberExpression,
+	isMethodCall,
+	isNewExpression,
+} from './ast/index.js';
+import {
+	getConstVariableInitializer,
+	getOutermostTypeScriptExpression,
+	getStaticPropertyName,
+	isGlobalIdentifier,
+	isHtmlRcdataNode,
+	isNodeMatchesNameOrPath,
+	isRuntimeImportSpecifier,
+	unwrapChainAndTypeScriptExpression,
+	unwrapTypeScriptExpression,
+} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'text-encoding-identifier/error';
 const MESSAGE_ID_SUGGESTION = 'text-encoding-identifier/suggestion';
@@ -25,40 +43,112 @@ const getReplacement = (encoding, withDash) => {
 	}
 };
 
+const isModuleSpecifierCall = (call, context) => {
+	const callee = unwrapChainAndTypeScriptExpression(call.callee);
+	if (callee.type !== 'MemberExpression') {
+		return isIdentifierNamed(callee, 'require') && call.arguments.length === 1;
+	}
+
+	const object = unwrapChainAndTypeScriptExpression(callee.object);
+	switch (getStaticPropertyName(callee, context)) {
+		case 'require': {
+			return isIdentifierNamed(object, 'module');
+		}
+
+		case 'resolve': {
+			return isIdentifierNamed(object, 'require') || isNodeMatchesNameOrPath(object, 'import.meta');
+		}
+
+		case 'paths': {
+			return object.type === 'MemberExpression'
+				&& isIdentifierNamed(unwrapChainAndTypeScriptExpression(object.object), 'require')
+				&& getStaticPropertyName(object, context) === 'resolve';
+		}
+
+		default: {
+			return false;
+		}
+	}
+};
+
 // A module specifier is a package name, never a character encoding.
-const isModuleSpecifier = node => {
-	const {parent} = node;
+const isModuleSpecifier = (node, context) => {
+	const specifier = getOutermostTypeScriptExpression(node);
+	const {parent} = specifier;
 	if (
 		['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(parent.type)
-		&& parent.source === node
+		&& parent.source === specifier
 	) {
 		return true;
 	}
 
 	if (
-		(parent.type === 'TSExternalModuleReference' && parent.expression === node)
-		|| (parent.type === 'TSImportType' && parent.source === node)
-		|| (parent.type === 'TSModuleDeclaration' && parent.id === node)
+		(parent.type === 'TSExternalModuleReference' && parent.expression === specifier)
+		|| (parent.type === 'TSImportType' && parent.source === specifier)
+		|| (parent.type === 'TSModuleDeclaration' && parent.id === specifier)
 	) {
 		return true;
 	}
 
-	// `require('…')` / `import('…')`
+	// Module loading and resolution calls.
 	return (
-		isCallExpression(parent, {name: 'require', argumentsLength: 1, optional: false})
-		|| (parent.type === 'ImportExpression' && parent.source === node)
+		(parent.type === 'ImportExpression' && parent.source === specifier)
+		|| (parent.type === 'CallExpression' && parent.arguments[0] === specifier && isModuleSpecifierCall(parent, context))
 	);
 };
 
+const fsSources = new Set(['fs', 'node:fs', 'fs/promises', 'node:fs/promises']);
+
+const getFsModuleReceiver = node => {
+	node = unwrapTypeScriptExpression(node);
+	return isMemberExpression(node, {property: 'promises', optional: false}) ? unwrapTypeScriptExpression(node.object) : node;
+};
+
+const isFsRequire = (node, context) =>
+	isCallExpression(node, {name: 'require', argumentsLength: 1, optional: false})
+	&& isGlobalIdentifier(node.callee, context)
+	&& fsSources.has(getStaticStringValue(node.arguments[0]));
+
+function isFsImport({type, node, parent}) {
+	if (type !== 'ImportBinding' || !isRuntimeImportSpecifier(node)) {
+		return false;
+	}
+
+	if (node.type === 'TSImportEqualsDeclaration') {
+		const {moduleReference} = node;
+		return moduleReference.type === 'TSExternalModuleReference' && fsSources.has(moduleReference.expression.value);
+	}
+
+	return parent.type === 'ImportDeclaration'
+		&& fsSources.has(parent.source.value)
+		&& (node.type !== 'ImportSpecifier' || isIdentifierNamed(node.imported, 'promises'));
+}
+
+const isFsModule = (node, context) => {
+	const receiver = getFsModuleReceiver(node);
+	if (receiver.type !== 'Identifier') {
+		return isFsRequire(receiver, context);
+	}
+
+	const variable = findVariable(context.sourceCode.getScope(receiver), receiver);
+	if (!variable?.defs.length) {
+		return receiver.name === 'fs';
+	}
+
+	return variable.defs.some(definition => isFsImport(definition))
+		|| isFsRequire(getFsModuleReceiver(getConstVariableInitializer(receiver, context)), context);
+};
+
 // `fs.{readFile,readFileSync}()`
-const isFsReadFileEncoding = node =>
+const isFsReadFileEncoding = (node, context) =>
 	isMethodCall(node.parent, {
 		methods: ['readFile', 'readFileSync'],
 		optionalCall: false,
 		optionalMember: false,
 	})
 	&& node.parent.arguments[1] === node
-	&& node.parent.arguments[0].type !== 'SpreadElement';
+	&& node.parent.arguments[0].type !== 'SpreadElement'
+	&& isFsModule(node.parent.callee.object, context);
 
 const isJsxElementAttributes = (node, {element, attributes}) =>
 	node.parent.type === 'JSXAttribute'
@@ -102,7 +192,7 @@ const create = context => {
 
 	context.on(['Literal', 'TemplateLiteral'], node => {
 		const value = getStringLiteralValue(node);
-		if (!value || isModuleSpecifier(node)) {
+		if (!value || isModuleSpecifier(node, context)) {
 			return;
 		}
 
@@ -127,7 +217,7 @@ const create = context => {
 			},
 		};
 
-		if (isFsReadFileEncoding(node)) {
+		if (isFsReadFileEncoding(node, context)) {
 			problem.fix = fix;
 			return problem;
 		}
@@ -135,7 +225,7 @@ const create = context => {
 		problem.suggest = [
 			{
 				messageId: MESSAGE_ID_SUGGESTION,
-				fix: fixer => replaceStringRaw(node, replacement, context, fixer),
+				fix,
 			},
 		];
 

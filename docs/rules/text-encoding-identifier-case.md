@@ -14,7 +14,7 @@ Consistent encoding spellings avoid visually different forms of the same encodin
 - Enforce `'utf8'` for [UTF-8](https://en.wikipedia.org/wiki/UTF-8) encoding.
 - Enforce `'ascii'` for [ASCII](https://en.wikipedia.org/wiki/ASCII) encoding.
 
-This rule only auto-fix encoding in `fs.readFile()` and `fs.readFileSync()`.
+Autofix applies to `readFile()` and `readFileSync()` on recognized Node.js filesystem modules. Other receivers get suggestions.
 
 Module specifiers, like `import utf8 from 'utf-8'` or `require('utf-8')`, are package names, so they are ignored.
 
