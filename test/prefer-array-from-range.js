@@ -6,6 +6,15 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [
+		'/** @param {string} length */ function range(length) { return [...Array(length).keys()]; }',
+		{code: 'function range(length: string) { return Array.from(new Array(length).keys()); }', languageOptions: {parser: parsers.typescript}},
+		{code: 'function range(length: bigint) { return [...new Array(length).keys()]; }', languageOptions: {parser: parsers.typescript}},
+	],
+	invalid: [],
+});
+
 // Unknown lengths are still autofixed. The result only differs for invalid lengths, where `Array(length)` throws or creates a one-element array.
 test.snapshot({
 	valid: [],
@@ -227,4 +236,21 @@ nodeTest('range fixes preserve the actual array constructor', t => {
 		t.assert.strictEqual(corrected.length, original.length);
 		t.assert.strictEqual(corrected.length, 2);
 	}
+});
+
+test({
+	valid: [],
+	invalid: [
+		['function range() { return[...Array(3).keys()]; }', 'function range() { return Array.from({length: 3}, (_, index) => index); }'],
+		['for (const index of[...Array(3).keys()]) {}', 'for (const index of Array.from({length: 3}, (_, index) => index)) {}'],
+		['function * range() { yield[...Array(3).keys()]; }', 'function * range() { yield Array.from({length: 3}, (_, index) => index); }'],
+	].map(([code, output]) => ({code, output, errors: 1})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		'const range = Array.from<number | string>(Array(3).keys()); range.push(\'end\');',
+		'const range = Array.from<unknown>(new Array(3).keys());',
+	].map(code => ({code, languageOptions: {parser: parsers.typescript}, errors: 1})),
 });

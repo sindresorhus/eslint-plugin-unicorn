@@ -8,6 +8,18 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test.typescript({
+	valid: [
+		'const values: (string | number)[] = [1, "two"]; const found = values.filter<string>(value => typeof value === "string").length > 0;',
+		'const found = values.filter<number /* keep */>(predicate, receiver).length !== 0;',
+	],
+	invalid: [{
+		code: 'const found = values.filter((value): value is string => typeof value === "string").length > 0;',
+		output: 'const found = values.some((value): value is string => typeof value === "string");',
+		errors: [{messageId: 'filter'}],
+	}],
+});
+
 const linter = new Linter();
 
 const linterConfig = {

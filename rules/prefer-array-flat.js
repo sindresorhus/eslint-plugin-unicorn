@@ -1,5 +1,6 @@
 import {
 	getConstVariableInitializer,
+	hasTypeArguments,
 	isArrayPrototypeProperty,
 	isKnownNonArray,
 	isNodeMatches,
@@ -192,6 +193,10 @@ const isObviouslyNonArrayFlatMapReceiver = (node, context) =>
 	(isPascalCaseIdentifier(node) && !isConstArrayVariable(node, context))
 	|| isConstNonArrayVariable(node, context);
 
+const hasExplicitCallbackTypes = ([callback]) =>
+	callback?.type === 'ArrowFunctionExpression'
+	&& Boolean(callback.typeParameters || callback.returnType || callback.params.some(parameter => parameter.typeAnnotation || parameter.optional));
+
 function fix(node, array, context, optional) {
 	return function * (fixer) {
 		const {sourceCode} = context;
@@ -255,8 +260,11 @@ function create(context) {
 			const {sourceCode} = context;
 
 			// Don't fix if it has comments.
+			// Explicit call or callback types can make the original result wider than `.flat()` infers.
 			if (
-				sourceCode.getCommentsInside(node).length
+				!hasTypeArguments(node)
+				&& !hasExplicitCallbackTypes(node.arguments)
+				&& sourceCode.getCommentsInside(node).length
 				=== sourceCode.getCommentsInside(array).length
 			) {
 				problem.fix = fix(node, array, context, optional);

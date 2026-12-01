@@ -4,6 +4,16 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		['const rows = [[1], [2]]; const values = rows.flatMap<number | string>(row => row); values.push("x");', 'Array#flatMap()'],
+		['const rows = [[1], [2]]; const values = rows.reduce<Array<number | string>>((all, row) => all.concat(row), []); values.push("x");', 'Array#reduce()'],
+		['const rows = [[1], [2]]; const values = rows.flatMap((row): (number | string)[] => row); values.push("x");', 'Array#flatMap()'],
+		['const rows = [[1], [2]]; const values = rows.reduce((all: (number | string)[], row) => all.concat(row), []); values.push("x");', 'Array#reduce()'],
+	].map(([code, description]) => ({code, errors: [{messageId: 'prefer-array-flat', data: {description}}]})),
+});
+
 for (const languageOptions of [
 	{},
 	{parser: parsers.typescript},

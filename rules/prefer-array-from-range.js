@@ -1,6 +1,8 @@
 import {isMethodCall} from './ast/index.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getParenthesizedText,
+	hasTypeArguments,
 	isInUnparenthesizedNewExpressionCallee,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -71,8 +73,12 @@ const getProblem = (node, context) => {
 	return {
 		node,
 		messageId: MESSAGE_ID,
-		...(!wouldRemoveComments(context, node, [length]) && {
-			fix: fixer => fixer.replaceText(node, replacement),
+		// Explicit Array.from type arguments can make the result wider than the mapper infers.
+		...(!hasTypeArguments(node) && !wouldRemoveComments(context, node, [length]) && {
+			* fix(fixer) {
+				yield fixer.replaceText(node, replacement);
+				yield fixSpaceAroundKeyword(fixer, node, context);
+			},
 		}),
 	};
 };

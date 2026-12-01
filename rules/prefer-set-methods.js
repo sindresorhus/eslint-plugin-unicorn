@@ -10,6 +10,7 @@ import {
 	getParenthesizedText,
 	getCommentSafeProblem,
 	getOutermostTypeScriptExpression,
+	hasTypeArguments,
 	isBuiltinSet,
 	isFirstTokenOfExpressionStatement,
 	isGlobalIdentifier,
@@ -128,7 +129,8 @@ const getUnionProblem = (node, context) => {
 	return getCommentSafeProblem(context, {
 		node,
 		messageId: MESSAGE_ID_UNION,
-		fix: fixer => fixer.replaceText(node, addSemicolonIfNeeded(node, getUnionReplacement(argument, context), context)),
+		// The constructor's type argument can be wider than the inferred union of the operands.
+		fix: hasTypeArguments(node) ? undefined : fixer => fixer.replaceText(node, addSemicolonIfNeeded(node, getUnionReplacement(argument, context), context)),
 	});
 };
 

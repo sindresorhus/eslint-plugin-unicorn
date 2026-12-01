@@ -9,6 +9,14 @@ const {test, rule} = getTester(import.meta);
 test({
 	valid: [],
 	invalid: [
+		'const values = new Array<string | number>("value"); values.push(42);',
+		'new Array<string | number>(...values);',
+	].map(code => ({code, languageOptions: {parser: parsers.typescript}, errors: [{messageId: 'error', suggestions: 0}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
 		...[
 			['new Array("hello" /* keep */ + "world");', '["hello" /* keep */ + "world"];'],
 			['new Array([/* keep */ "value"]);', '[[/* keep */ "value"]];'],

@@ -1,4 +1,5 @@
 import {
+	hasTypeArguments,
 	isParenthesized,
 	needsSemicolon,
 	getStaticValueForControlFlow,
@@ -28,6 +29,10 @@ function getProblem(context, node) {
 		node,
 		messageId: MESSAGE_ID_ERROR,
 	};
+	// An array literal infers its element type and can lose the constructor's explicit type.
+	if (hasTypeArguments(node)) {
+		return problem;
+	}
 
 	const {sourceCode} = context;
 	const [argumentNode] = node.arguments;

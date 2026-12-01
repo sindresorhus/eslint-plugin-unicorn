@@ -278,7 +278,8 @@ const create = context => {
 		const filterCall = binaryExpression.left.object;
 		const filterCallObject = filterCall.callee.object;
 		if (
-			(
+			hasTypeArguments(filterCall)
+			|| (
 				filterCallObject.type === 'Identifier'
 				&& filterCallObject.name.startsWith('$')
 			)

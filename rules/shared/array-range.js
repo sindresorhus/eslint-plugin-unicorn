@@ -3,7 +3,12 @@ import {
 	isMethodCall,
 	isNewExpression,
 } from '../ast/index.js';
-import {getStaticValueIfNoSideEffects, hasPotentiallyMutableMemberAccess, unwrapTypeScriptExpression} from '../utils/index.js';
+import {
+	getStaticValueIfNoSideEffects,
+	hasPotentiallyMutableMemberAccess,
+	isKnownNonNumber,
+	unwrapTypeScriptExpression,
+} from '../utils/index.js';
 
 const MAXIMUM_ARRAY_LENGTH = (2 ** 32) - 1;
 
@@ -19,7 +24,7 @@ const hasInvalidStaticArrayLength = (node, context) => {
 
 	return Boolean(result
 		? !isValidArrayLength(result.value)
-		: hasPotentiallyMutableMemberAccess(node, context));
+		: isKnownNonNumber(node, context) || hasPotentiallyMutableMemberAccess(node, context));
 };
 
 const isArrayConstructorWithOneArgument = (node, context) => (

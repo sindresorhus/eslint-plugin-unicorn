@@ -8,6 +8,14 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		'const first = new Set([1]); const second = new Set([2]); const values = new Set<number | string>([...first, ...second]); values.add("x");',
+		'function combine(first: Set<number>, second: ReadonlySet<number>) { return new Set<number | string>([...first, ...second]); }',
+	].map(code => ({code, errors: [{messageId: 'prefer-set-methods/union'}]})),
+});
+
 const typescript = code => ({
 	code,
 	languageOptions: {
