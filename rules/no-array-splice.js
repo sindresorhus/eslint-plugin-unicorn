@@ -1,6 +1,11 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {isCallOrNewExpression, isMethodCall} from './ast/index.js';
 import {
+	getOutermostChainAndTypeScriptExpression,
+	getStaticValueForControlFlow,
+	hasPossibleSideEffect,
+	isLeftHandSide,
+	isReferenceContext,
 	isValueNotUsable,
 	shouldSkipKnownNonArrayReceiver,
 	unwrapTypeScriptExpression,
@@ -10,6 +15,7 @@ import {getUnnecessarySpliceReplacement} from './shared/splice-replacements.js';
 
 const MESSAGE_ID_ERROR = 'error';
 const MESSAGE_ID_SUGGESTION = 'suggestion';
+const localMutationMethods = new Set(['copyWithin', 'fill', 'pop', 'push', 'reverse', 'shift', 'sort', 'splice', 'unshift']);
 
 const messages = {
 	[MESSAGE_ID_ERROR]: 'Use `Array#toSpliced()` instead of `Array#splice()`.',
@@ -73,11 +79,28 @@ function isFreshLocalArrayInit(variable) {
 		});
 }
 
-// Whether any reference to the variable lets the array object escape the current
-// scope, so an outside holder could observe the difference between an in-place
-// `splice()` and a `toSpliced()` reassignment. Reads that keep the object local
-// (member access, spread, `for…of`) are safe.
-function isEscapingArrayReference(variable, receiver) {
+function isLocalArrayMemberUse(member, context) {
+	const key = member.computed ? getStaticValueForControlFlow(member.property, context)?.value : member.property.name;
+	const property = typeof key === 'number' || typeof key === 'bigint' ? String(key) : key;
+	const expression = getOutermostChainAndTypeScriptExpression(member);
+	const {parent} = expression;
+	if (parent.type === 'CallExpression' && parent.callee === expression) {
+		// A callback or argument can splice the array while the outer call still holds its receiver.
+		return localMutationMethods.has(property)
+			&& (property !== 'sort' || parent.arguments.length === 0)
+			&& parent.arguments.every(argument => !hasPossibleSideEffect(argument, context))
+			&& isValueNotUsable(getOutermostChainAndTypeScriptExpression(parent));
+	}
+
+	// The copy preserves element keys and length, so only allow reads of those properties.
+	return typeof property === 'string'
+		&& (property === 'length' || /^(?:0|[1-9]\d*)$/v.test(property))
+		&& !isLeftHandSide(expression)
+		&& !isReferenceContext(expression);
+}
+
+// Reassign the array only when all other references keep it local and use it as an array.
+function hasUnsafeArrayReference(variable, receiver, context) {
 	for (const reference of variable.references) {
 		if (reference.init || reference.identifier === receiver) {
 			continue;
@@ -91,11 +114,11 @@ function isEscapingArrayReference(variable, receiver) {
 		const {identifier} = reference;
 		const {parent} = identifier;
 
-		if (
-			(parent.type === 'MemberExpression' && parent.object === identifier)
-			|| (parent.type === 'SpreadElement' && parent.argument === identifier)
-			|| (parent.type === 'ForOfStatement' && parent.right === identifier)
-		) {
+		if (parent.type === 'MemberExpression' && parent.object === identifier && isLocalArrayMemberUse(parent, context)) {
+			continue;
+		}
+
+		if (parent.type === 'SpreadElement' && parent.argument === identifier) {
 			continue;
 		}
 
@@ -189,7 +212,7 @@ const create = context => {
 			!variable
 			|| !isFreshLocalArrayInit(variable)
 			|| shouldSkipReceiver(object, variable, context)
-			|| isEscapingArrayReference(variable, receiver)
+			|| hasUnsafeArrayReference(variable, receiver, context)
 		) {
 			return;
 		}

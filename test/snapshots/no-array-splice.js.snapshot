@@ -83,20 +83,20 @@ Suggestion 1/1: Assign the \`.toSpliced()\` result back to the array.:
 
 `;
 
-exports[`no-array-splice > invalid(14): let array = []; array.forEach(foo); array.splice(1, 1); 1`] = `
+exports[`no-array-splice > invalid(14): let array = [1, 2, 3]; array[\"pop\"](); array.splice(1, 1); use(array.length, array[\"0\"]); 1`] = `
 
-  1 | let array = []; array.forEach(foo); array.splice(1, 1);
+  1 | let array = [1, 2, 3]; array["pop"](); array.splice(1, 1); use(array.length, array["0"]);
 
 `;
 
-exports[`no-array-splice > invalid(14): let array = []; array.forEach(foo); array.splice(1, 1); 2`] = `
+exports[`no-array-splice > invalid(14): let array = [1, 2, 3]; array[\"pop\"](); array.splice(1, 1); use(array.length, array[\"0\"]); 2`] = `
 
 Message:
-> 1 | let array = []; array.forEach(foo); array.splice(1, 1);
-    |                                           ^^^^^^ Use \`Array#toSpliced()\` instead of \`Array#splice()\`.
+> 1 | let array = [1, 2, 3]; array["pop"](); array.splice(1, 1); use(array.length, array["0"]);
+    |                                              ^^^^^^ Use \`Array#toSpliced()\` instead of \`Array#splice()\`.
 
 Suggestion 1/1: Assign the \`.toSpliced()\` result back to the array.:
-  1 | let array = []; array.forEach(foo); array = array.toSpliced(1, 1);
+  1 | let array = [1, 2, 3]; array["pop"](); array = array.toSpliced(1, 1); use(array.length, array["0"]);
 
 `;
 
@@ -134,20 +134,20 @@ Suggestion 1/1: Assign the \`.toSpliced()\` result back to the array.:
 
 `;
 
-exports[`no-array-splice > invalid(17): let array = []; for (const element of array) {} array.splice(1, 1); 1`] = `
+exports[`no-array-splice > invalid(17): let array = []; for (const element of [...array]) {} array.splice(1, 1); 1`] = `
 
-  1 | let array = []; for (const element of array) {} array.splice(1, 1);
+  1 | let array = []; for (const element of [...array]) {} array.splice(1, 1);
 
 `;
 
-exports[`no-array-splice > invalid(17): let array = []; for (const element of array) {} array.splice(1, 1); 2`] = `
+exports[`no-array-splice > invalid(17): let array = []; for (const element of [...array]) {} array.splice(1, 1); 2`] = `
 
 Message:
-> 1 | let array = []; for (const element of array) {} array.splice(1, 1);
-    |                                                       ^^^^^^ Use \`Array#toSpliced()\` instead of \`Array#splice()\`.
+> 1 | let array = []; for (const element of [...array]) {} array.splice(1, 1);
+    |                                                            ^^^^^^ Use \`Array#toSpliced()\` instead of \`Array#splice()\`.
 
 Suggestion 1/1: Assign the \`.toSpliced()\` result back to the array.:
-  1 | let array = []; for (const element of array) {} array = array.toSpliced(1, 1);
+  1 | let array = []; for (const element of [...array]) {} array = array.toSpliced(1, 1);
 
 `;
 

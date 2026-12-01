@@ -17,6 +17,8 @@ This rule only reports unused `splice()` calls when the receiver is a `let` or `
 
 It also skips arrays that _escape_ the scope (passed as an argument, aliased to another binding, returned, or stored in an array or object literal), since an outside reference could observe the in-place mutation.
 
+The rule allows spreads, reads of known element keys and `length`, and unused mutator calls with side-effect-free arguments. It skips property writes, iteration, `forEach()`, and `sort()` with a comparator.
+
 This rule ignores `splice()` patterns that have simpler mutating alternatives covered by [`no-unnecessary-splice`](./no-unnecessary-splice.md), such as `array.splice(0, 1)` and `array.splice(array.length, 0, item)`.
 
 When TypeScript type annotations or type information show that the receiver is not an array, or that assigning a plain array back could be type-invalid, this rule does not report it. This includes tuples, type aliases, generic type parameters, and readonly array types. Complex inferred TypeScript types require type information to be skipped reliably.
@@ -53,17 +55,15 @@ const removed = array.splice(1, 1);
 On a sparse array, `splice()` preserves holes. `toSpliced()` fills holes with `undefined`. The rule still offers the suggestion:
 
 ```js
-let array = [1, 2, 3];
-array.length = 5;
+let array = [1, 2, 3, , ,];
 array.splice(1, 1);
-array.filter(() => true).length; // 2
+array.length; // 4, including two empty slots
 ```
 
 ```js
-let array = [1, 2, 3];
-array.length = 5;
+let array = [1, 2, 3, , ,];
 array = array.toSpliced(1, 1);
-array.filter(() => true).length; // 4
+array.length; // 4, including two slots set to undefined
 ```
 
 ```js

@@ -1,3 +1,4 @@
+import outdent from 'outdent';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
@@ -10,6 +11,44 @@ const typeAware = code => ({
 		parser: typescriptEslintParser,
 		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
 	},
+});
+
+test({
+	valid: [
+		'let array = [1, 2, 3]; array.push((array.splice(1, 1), 4)); use(array.length);',
+		'let array = [1, 2, 3]; function remove() { array.splice(1, 1); return 4; } array.push(remove()); use(array.length);',
+		'let array = [3, 1, 2]; array.sort((left, right) => { array.splice(1, 1); return left - right; }); use(array[0]);',
+		outdent`
+			let array = [1, 2, 3], escaped;
+			const method = 'forEach';
+			const alias = method;
+			{
+				const method = 'push';
+				array[alias]((value, index, receiver) => {escaped = receiver;});
+			}
+			array.splice(1, 1);
+			use(escaped);
+		`,
+		'let array = [1, 2, 3], alias; array.forEach((value, index, receiver) => {alias = receiver;}); array.splice(1, 1); use(alias);',
+		'let array = [1, 2, 3]; array.label = "active"; array.splice(1, 1); use(array.label);',
+		'let array = [1, 2, 3]; array.forEach(foo); array.splice(1, 1);',
+		'let array = [1, 2, 3]; array[key] = "active"; array.splice(1, 1); use(array[key]);',
+		'let array = [1, 2, 3]; array[0](); array.splice(1, 1);',
+		'let array = [1, 2, 3]; const iterator = array.values(); array.splice(1, 1); iterator.toArray();',
+		'let array = [1, 2, 3]; const iterator = array.keys(); array.splice(1, 1); iterator.toArray();',
+		'let array = [1, 2, 3]; const iterator = array["entries"](); array.splice(1, 1); iterator.toArray();',
+		'let array = [1, 2, 3]; const iterator = array[Symbol.iterator](); array.splice(1, 1); iterator.toArray();',
+		'const method = Symbol.iterator; let array = [1, 2, 3]; const iterator = array[method](); array.splice(1, 1); iterator.toArray();',
+		'let array = [3, 1, 2]; const alias = array.sort(); array.splice(1, 1); use(alias);',
+		'let array = [1, 2, 3]; const alias = array["reverse"]?.(); array.splice(1, 1); use(alias);',
+		'let array = [1, 2, 3]; consume(array.fill(0)); array.splice(1, 1);',
+		'let array = [1, 2, 3]; for (const value of array) { consume(value); array.splice(1, 1); }',
+		'let array = [1, 2, 3]; function remove() { array.splice(1, 1); } for (const value of array) { consume(value); remove(); }',
+	],
+	invalid: [{
+		code: 'let array = [3, 1, 2]; array.sort(); array.splice(1, 1);',
+		errors: [{messageId: 'error', suggestions: [{messageId: 'suggestion', output: 'let array = [3, 1, 2]; array.sort(); array = array.toSpliced(1, 1);'}]}],
+	}],
 });
 
 test.snapshot({
@@ -64,8 +103,9 @@ test.snapshot({
 		'function foo() { let array = []; array.splice(1, 1); return array; }',
 		'let array = []; const wrapper = [array]; array.splice(1, 1);',
 		'let array = []; const wrapper = {array}; array.splice(1, 1);',
-		// `for…in` reads the array as a value, unlike the `for…of` case below
+		// Iteration can retain the original array, so direct `for…in` and `for…of` loops are skipped.
 		'let array = []; for (const key in array) {} array.splice(1, 1);',
+		'let array = []; for (const element of array) {} array.splice(1, 1);',
 		{
 			code: 'var array = []; array.splice(1, 1);',
 			languageOptions: {
@@ -184,11 +224,11 @@ test.snapshot({
 		'let array = original.toSpliced(0, 1); array.splice(1, 1);',
 		// A fresh array from a method call through a member chain
 		'let array = object.items.filter(Boolean); array.splice(1, 1);',
-		// Non-escaping reads keep the array local
-		'let array = []; array.forEach(foo); array.splice(1, 1);',
+		// Non-escaping reads and mutations keep the array local
+		'let array = [1, 2, 3]; array["pop"](); array.splice(1, 1); use(array.length, array["0"]);',
 		'let array = []; foo(...array); array.splice(1, 1);',
 		'let array = []; const first = array[0]; array.splice(1, 1);',
-		'let array = []; for (const element of array) {} array.splice(1, 1);',
+		'let array = []; for (const element of [...array]) {} array.splice(1, 1);',
 		// Each call on the same fresh, non-escaping array is reported
 		'let array = []; array.splice(1, 1); array.splice(2, 1);',
 		'let array = []; array.splice(1, 1, /* comment */ item, ...items);',
