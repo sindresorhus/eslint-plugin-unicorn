@@ -1,0 +1,125 @@
+exports[`no-caught-error-message-rewrite > invalid(1): try { work(); } catch (error) { error.message = \"context\"; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = "context"; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(1): try { work(); } catch (error) { error.message = \"context\"; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = "context"; throw error; }
+    |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(2): try { work(); } catch (failure) { (failure)[\"message\"] += \" context\"; /* Keep this context. */ throw (failure); } 1`] = `
+
+  1 | try { work(); } catch (failure) { (failure)["message"] += " context"; /* Keep this context. */ throw (failure); }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(2): try { work(); } catch (failure) { (failure)[\"message\"] += \" context\"; /* Keep this context. */ throw (failure); } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (failure) { (failure)["message"] += " context"; /* Keep this context. */ throw (failure); }
+    |                                   ^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(3): try { work(); } catch (error) { error[\`message\`] ||= \"context\"; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error[\`message\`] ||= "context"; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(3): try { work(); } catch (error) { error[\`message\`] ||= \"context\"; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error[\`message\`] ||= "context"; throw error; }
+    |                                 ^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(4): try { work(); } catch (failure) { if (failure instanceof Error) { failure.message = \"context\"; throw failure; } } 1`] = `
+
+  1 | try { work(); } catch (failure) { if (failure instanceof Error) { failure.message = "context"; throw failure; } }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(4): try { work(); } catch (failure) { if (failure instanceof Error) { failure.message = \"context\"; throw failure; } } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (failure) { if (failure instanceof Error) { failure.message = "context"; throw failure; } }
+    |                                                                   ^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(5): try { work(); } catch (error) { switch (kind) { case 0: error.message = \"context\"; throw error; } } 1`] = `
+
+  1 | try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; throw error; } }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(5): try { work(); } catch (error) { switch (kind) { case 0: error.message = \"context\"; throw error; } } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; throw error; } }
+    |                                                         ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(6): try { work(); } catch (error) { (error as Error).message = \"context\"; throw error!; } 1`] = `
+
+  1 | try { work(); } catch (error) { (error as Error).message = "context"; throw error!; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(6): try { work(); } catch (error) { (error as Error).message = \"context\"; throw error!; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { (error as Error).message = "context"; throw error!; }
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(7): try { work(); } catch (failure) { type failure = Error; (failure as failure).message = \"context\"; throw failure; } 1`] = `
+
+  1 | try { work(); } catch (failure) { type failure = Error; (failure as failure).message = "context"; throw failure; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(7): try { work(); } catch (failure) { type failure = Error; (failure as failure).message = \"context\"; throw failure; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (failure) { type failure = Error; (failure as failure).message = "context"; throw failure; }
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; }
+    |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(9): try { work(); } catch (error) { error[\"mes\" + \"sage\"] = \"context\"; throw error; } 1`] = `
+
+  1 | try { work(); } catch (error) { error["mes" + "sage"] = "context"; throw error; }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(9): try { work(); } catch (error) { error[\"mes\" + \"sage\"] = \"context\"; throw error; } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { error["mes" + "sage"] = "context"; throw error; }
+    |                                 ^^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
