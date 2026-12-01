@@ -7,6 +7,33 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test: ruleTest} = getTester(import.meta);
 
+ruleTest({
+	valid: ['console.timeStamp();'],
+	invalid: [{
+		code: 'console.timeStamp(label, start, end, track, group, color, extra);',
+		errors: [{message: 'Expected at most 6 arguments, but got 7 arguments.'}],
+	}],
+});
+
+ruleTest({
+	valid: [
+		'const parse = (...args) => args; function read(value = parse("input", "options")) { const parse = input => input; return value; }',
+		'const parse = (...args) => args; switch (parse("input", "options")) { case 0: const parse = input => input; break; }',
+	],
+	invalid: [{
+		code: 'const parse = input => input; function read(value = parse("input", "options")) { const parse = (...args) => args; return value; }',
+		errors: [{message: 'Expected at most 1 argument, but got 2 arguments.'}],
+	}],
+});
+
+ruleTest.typescript({
+	valid: ['const parse: (first: string, second: string) => string = input => input; function read(value = parse("input", "options")) { const parse = (input: string) => input; return value; }'],
+	invalid: [{
+		code: 'const parse: (input: string) => string = input => input; function read(value = parse!("input", "options")) { const parse = (...args: string[]) => args; return value; }',
+		errors: [{message: 'Expected at most 1 argument, but got 2 arguments.'}],
+	}],
+});
+
 ruleTest.snapshot({
 	valid: [
 		'new Proxy({}, {get: (...args) => Reflect.get(...args)});',
@@ -336,6 +363,8 @@ ruleTest.snapshot({
 		'console.time(label);',
 		'console.timeEnd();',
 		'console.timeStamp(label);',
+		'console.timeStamp(label, start);',
+		'console.timeStamp(label, start, end, track, group, color);',
 		'setTimeout(callback);',
 		'setTimeout(callback, delay, value);',
 		'setInterval(callback, delay);',

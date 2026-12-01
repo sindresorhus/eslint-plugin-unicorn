@@ -9,10 +9,30 @@ function isUnassignedParameter(variable) {
 		&& variable.references.every(reference => !reference.isWrite());
 }
 
+const referencesByScope = new WeakMap();
+
+function getReferenceIndex(scope) {
+	let references = referencesByScope.get(scope);
+	if (!references) {
+		references = new Map();
+		// A file can contain many calls in one scope. Index that scope once after ESLint resolves its references.
+		for (const reference of scope.references) {
+			const {identifier} = reference;
+			if (!references.has(identifier)) {
+				references.set(identifier, reference);
+			}
+		}
+
+		referencesByScope.set(scope, references);
+	}
+
+	return references;
+}
+
 // Some references, such as switch discriminants, are recorded in a parent scope.
 const getIdentifierReference = (identifier, scope) => {
 	while (scope) {
-		const reference = scope.references.find(reference => reference.identifier === identifier);
+		const reference = getReferenceIndex(scope).get(identifier);
 		if (reference) {
 			return reference;
 		}

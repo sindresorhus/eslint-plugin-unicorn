@@ -1,7 +1,7 @@
-import {findVariable} from '@eslint-community/eslint-utils';
 import {isFunction} from './ast/index.js';
 import {
-	getFunctionFromIdentifier,
+	getFunctionFromDefinition,
+	getIdentifierReference,
 	isGlobalIdentifier,
 	isTypeScriptExpressionWrapper,
 	memoizeByOptions,
@@ -358,7 +358,8 @@ const defaultArgumentCounts = {
 	'console.table': {max: 2},
 	'console.time': {max: 1},
 	'console.timeEnd': {max: 1},
-	'console.timeStamp': {max: 1},
+	// Chrome DevTools accepts additional arguments for custom performance traces.
+	'console.timeStamp': {max: 6},
 	'customElements.define': {min: 2, max: 3},
 	'customElements.get': 1,
 	'customElements.getName': 1,
@@ -957,14 +958,15 @@ const getFunctionParameters = (callExpression, context) => {
 	let functionNode;
 
 	if (callee.type === 'Identifier') {
-		const variable = findVariable(context.sourceCode.getScope(callee), callee);
+		// A parameter initializer does not see bindings from the function body.
+		const variable = getIdentifierReference(callee, context.sourceCode.getScope(callee))?.resolved;
 		// Overload signatures can accept more arguments than the implementation declares.
-		if (variable?.defs.length !== 1) {
+		if (variable?.defs.length !== 1 || variable.references.some(reference => reference.isWrite() && !reference.init)) {
 			return;
 		}
 
 		[definition] = variable.defs;
-		functionNode = getFunctionFromIdentifier(callee, context);
+		functionNode = getFunctionFromDefinition(definition);
 	} else if (isFunction(callee)) {
 		functionNode = callee;
 	}
