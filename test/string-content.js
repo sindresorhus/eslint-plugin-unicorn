@@ -391,6 +391,30 @@ ruleTest({
 			errors: createError('quote', '\'"'),
 		},
 		{
+			code: '<span title="no &amp;copy; &quot;" />',
+			output: '<span title="yes &amp;copy; &quot;" />',
+			options: [{patterns: noToYesPattern}],
+			errors: createError('no', 'yes'),
+		},
+		{
+			code: '<span title=\'placeholder\' />',
+			output: '<span title=\'&amp;#39;\' />',
+			options: [{patterns: {placeholder: '&#39;'}}],
+			errors: createError('placeholder', '&#39;'),
+		},
+		{
+			code: '<span title="placeholder" />',
+			output: null,
+			options: [{patterns: {placeholder: {suggest: '&lt;', fix: false}}}],
+			errors: createSuggestionError('placeholder', '&lt;', '<span title="&amp;lt;" />'),
+		},
+		{
+			code: '<span title={\'placeholder\'} />',
+			output: '<span title={\'&lt;\'} />',
+			options: [{patterns: {placeholder: '&lt;'}}],
+			errors: createError('placeholder', '&lt;'),
+		},
+		{
 			code: outdent`
 				const description = 'no';
 				const title = 'no';

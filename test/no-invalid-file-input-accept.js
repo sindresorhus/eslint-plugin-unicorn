@@ -69,6 +69,46 @@ const htmlPlugin = tests => test({
 	},
 });
 
+jsx({
+	valid: [
+		'<input type="file" accept="image/jpg" {...props} />',
+		'<input type="file" {...props} accept="image/jpg" />',
+		'<input type="file" type="text" accept="image/jpg" />',
+		'<input type="file" accept="image/jpg" accept="image/jpeg" />',
+		'<input {...first} type="file" accept="image/jpg" {...last} type="file" />',
+	],
+	invalid: [
+		{
+			code: '<input {...props} type="file" accept="image/jpg" />',
+			output: '<input {...props} type="file" accept="image/jpeg" />',
+			errors: [{messageId: 'no-invalid-file-input-accept/normalize'}],
+		},
+		{
+			code: '<input type="text" accept="image/jpeg" type="file" accept="image/jpg" />',
+			output: '<input type="text" accept="image/jpeg" type="file" accept="image/jpeg" />',
+			errors: [{messageId: 'no-invalid-file-input-accept/normalize'}],
+		},
+	],
+});
+
+jsx({
+	valid: [],
+	invalid: [
+		{
+			code: '<input type="file" accept=".PNG&quot;" />',
+			output: '<input type="file" accept=".png&quot;" />',
+		},
+		{
+			code: '<input type="file" accept=\'.PNG&#39;\' />',
+			output: '<input type="file" accept=\'.png&#39;\' />',
+		},
+		{
+			code: '<input type="file" accept=".PNG&amp;copy;" />',
+			output: '<input type="file" accept=".png&amp;copy;" />',
+		},
+	].map(testCase => ({...testCase, errors: [{messageId: 'no-invalid-file-input-accept/normalize'}]})),
+});
+
 jsx.snapshot({
 	valid: [
 		'<input type="file" accept="image/png" />',

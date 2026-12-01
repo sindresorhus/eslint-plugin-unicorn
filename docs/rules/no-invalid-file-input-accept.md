@@ -13,6 +13,8 @@ This rule enforces static `accept` values made up of comma-separated filename ex
 
 This rule checks JSX file inputs and HTML file inputs parsed by [`yeonjuan/html-eslint`](https://github.com/yeonjuan/html-eslint).
 
+In JSX, both `type` and `accept` must appear after the last spread attribute.
+
 ## Examples
 
 ```jsx

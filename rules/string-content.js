@@ -1,5 +1,5 @@
 import {string as cssString} from '@eslint/css-tree';
-import {replaceTemplateElement} from './fix/index.js';
+import {replaceJsxAttributeValue, replaceTemplateElement} from './fix/index.js';
 import {
 	escapeString,
 	escapeTemplateElementRaw,
@@ -206,18 +206,11 @@ const create = context => {
 			}
 
 			if (type === 'Literal') {
-				const [quote] = raw;
-				let replacementText;
 				if (node.parent.type === 'JSXAttribute') {
-					// JSX attribute strings don't support backslash escapes, so encode the delimiter
-					// quote as an HTML entity (which JSX decodes) instead of escaping it.
-					const entity = quote === '"' ? '&quot;' : '&#39;';
-					replacementText = quote + fixed.replaceAll(quote, () => entity) + quote;
-				} else {
-					replacementText = escapeString(fixed, quote);
+					return replaceJsxAttributeValue(node, fixed, context, fixer);
 				}
 
-				return fixer.replaceText(node, replacementText);
+				return fixer.replaceText(node, escapeString(fixed, raw[0]));
 			}
 
 			return replaceTemplateElement(node, escapeTemplateElementRaw(fixed), context, fixer);

@@ -1,6 +1,6 @@
 import {MIMEType} from 'node:util';
 import {isStringLiteral} from './ast/index.js';
-import {replaceStringRaw} from './fix/index.js';
+import {replaceJsxAttributeValue} from './fix/index.js';
 import {getStaticValueIfNoSideEffects, isHtmlRcdataNode} from './utils/index.js';
 
 const MESSAGE_ID_INVALID = 'no-invalid-file-input-accept/invalid';
@@ -147,7 +147,13 @@ const getJsxName = node => {
 	return node.name;
 };
 
-const getJsxAttribute = (node, name) => node.attributes.find(attribute => attribute.type === 'JSXAttribute' && getJsxName(attribute.name) === name);
+const getJsxAttribute = (node, name) => {
+	// Later attributes take precedence, and a spread can override either value.
+	const attribute = node.attributes.findLast(attribute => attribute.type === 'JSXSpreadAttribute' || getJsxName(attribute.name) === name);
+	if (attribute?.type === 'JSXAttribute') {
+		return attribute;
+	}
+};
 
 const getStaticExpressionValue = (context, node) => {
 	const staticValue = getStaticValueIfNoSideEffects(node, context)?.value;
@@ -443,7 +449,7 @@ const create = context => {
 		const valueInfo = getJsxAttributeValue(context, acceptAttribute);
 		return getValueProblem({
 			valueInfo,
-			fix: replacement => fixer => replaceStringRaw(valueInfo.node, replacement, context, fixer),
+			fix: replacement => fixer => replaceJsxAttributeValue(valueInfo.node, replacement, context, fixer),
 		});
 	});
 
