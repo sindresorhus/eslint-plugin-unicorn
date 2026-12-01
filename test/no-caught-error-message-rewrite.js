@@ -38,7 +38,7 @@ test.snapshot({
 			code: 'try { work(); } catch (failure) { type failure = Error; (failure as failure).message = "context"; throw failure; }',
 			languageOptions: {parser: parsers.typescript},
 		},
-		'try { work(); } catch (error) { error.message = `Loading failed: ${error.message}`; throw error; }',
+		'try { work(); } catch (error) { error.message = "Loading failed: " + error.message; throw error; }',
 		'try { work(); } catch (error) { error["mes" + "sage"] = "context"; throw error; }',
 	],
 });

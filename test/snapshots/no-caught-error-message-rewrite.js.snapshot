@@ -96,16 +96,16 @@ Message:
 
 `;
 
-exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; } 1`] = `
+exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \"Loading failed: \" + error.message; throw error; } 1`] = `
 
-  1 | try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; }
+  1 | try { work(); } catch (error) { error.message = "Loading failed: " + error.message; throw error; }
 
 `;
 
-exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; } 2`] = `
+exports[`no-caught-error-message-rewrite > invalid(8): try { work(); } catch (error) { error.message = \"Loading failed: \" + error.message; throw error; } 2`] = `
 
 Message:
-> 1 | try { work(); } catch (error) { error.message = \`Loading failed: \${error.message}\`; throw error; }
+> 1 | try { work(); } catch (error) { error.message = "Loading failed: " + error.message; throw error; }
     |                                 ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
 
 `;
