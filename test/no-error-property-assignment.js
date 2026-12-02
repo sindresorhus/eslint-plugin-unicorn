@@ -452,3 +452,11 @@ test({
 		},
 	],
 });
+
+test.typescript({
+	valid: [],
+	invalid: [
+		'const error = new Error(); (error.stack as string) = "new stack";',
+		'const error = new Error(); error.name!++;',
+	].map(code => ({code, errors: [{messageId: 'no-error-property-assignment'}]})),
+});

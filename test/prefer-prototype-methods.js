@@ -102,3 +102,16 @@ test({
 		},
 	],
 });
+
+test.typescript({
+	valid: [],
+	invalid: [{
+		code: '([].push as Function).call(items, value);',
+		output: '(Array.prototype.push as Function).call(items, value);',
+		errors: 1,
+	}, {
+		code: 'Reflect.apply(({}).hasOwnProperty!, item, [key]);',
+		output: 'Reflect.apply((Object.prototype).hasOwnProperty!, item, [key]);',
+		errors: 1,
+	}],
+});

@@ -3,7 +3,7 @@ import {
 	getStaticStringValue,
 	isNumericLiteral,
 } from './ast/index.js';
-import {isString} from './utils/index.js';
+import {isString, unwrapTypeScriptExpression} from './utils/index.js';
 
 /**
 @import {TSESTree as ESTree} from '@typescript-eslint/types';
@@ -18,6 +18,7 @@ const messages = {
 const equalityOperators = new Set(['==', '===', '!=', '!==']);
 
 const isStaticStringIndex = node => {
+	node = unwrapTypeScriptExpression(node);
 	if (isNumericLiteral(node)) {
 		return true;
 	}
@@ -34,23 +35,11 @@ const isStaticStringIndex = node => {
 
 // Whether `node` evaluates to a single UTF-16 code unit (or `''`/`undefined` when out of bounds).
 const isSingleCharacterAccess = (node, context) => {
-	// `string.charAt(index)` — user-defined `charAt` methods can return any value, so the receiver must be a proven string.
+	// User-defined `charAt` methods can return any value.
+	// Arrays and typed arrays also have `at`, so both checks require a proven string receiver.
 	if (
 		isMethodCall(node, {
-			method: 'charAt',
-			maximumArguments: 1,
-			optionalCall: false,
-			optionalMember: false,
-		})
-		&& isString(node.callee.object, context)
-	) {
-		return true;
-	}
-
-	// `string.at(index)` — arrays and typed arrays also have `at`, so the receiver must be a proven string.
-	if (
-		isMethodCall(node, {
-			method: 'at',
+			methods: ['charAt', 'at'],
 			maximumArguments: 1,
 			optionalCall: false,
 			optionalMember: false,
@@ -80,7 +69,9 @@ const create = context => {
 			return;
 		}
 
-		for (const [accessSide, stringSide] of [[node.left, node.right], [node.right, node.left]]) {
+		const left = unwrapTypeScriptExpression(node.left);
+		const right = unwrapTypeScriptExpression(node.right);
+		for (const [accessSide, stringSide] of [[left, right], [right, left]]) {
 			const string = getStaticStringValue(stringSide);
 
 			if (

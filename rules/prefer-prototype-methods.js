@@ -1,5 +1,6 @@
 import {getPropertyName, ReferenceTracker} from '@eslint-community/eslint-utils';
 import {fixSpaceAroundKeyword} from './fix/index.js';
+import {unwrapTypeScriptExpression} from './utils/index.js';
 import {
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
@@ -82,6 +83,7 @@ function getProblem(callExpression, {context, globalReferences}) {
 		methodNode = callExpression.callee.object;
 	}
 
+	methodNode = unwrapTypeScriptExpression(methodNode);
 	const {
 		isGlobalReference,
 		constructorName,

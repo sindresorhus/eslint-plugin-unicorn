@@ -255,3 +255,14 @@ test.snapshot({
 		'array.map(function () { return this.x; }, sideEffect())',
 	],
 });
+
+test({
+	valid: [],
+	invalid: [
+		['[1].map(((value: number) => value) satisfies (value: number) => number, context);', '[1].map(((value: number) => value) satisfies (value: number) => number);', 'error-prototype-method'],
+		['Array.from([1], ((value: number) => value) as (value: number) => number, context);', 'Array.from([1], ((value: number) => value) as (value: number) => number);', 'error-static-method'],
+		['Array.fromAsync([1], ((value: number) => value)!, context);', 'Array.fromAsync([1], ((value: number) => value)!);', 'error-static-method'],
+	].map(([code, output, messageId]) => ({
+		code, output, languageOptions: {parser: parsers.typescript}, errors: [{messageId, suggestions: null}],
+	})),
+});

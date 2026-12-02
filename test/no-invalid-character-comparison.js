@@ -49,6 +49,21 @@ for (const languageOptions of [
 	});
 }
 
+test.typescript({
+	valid: [
+		'function run(value: string) { return value["length" as const] === ("ab" as string); }',
+		'function run(value: string[]) { return (value.at(0)!) === ("ab" as string); }',
+		'function run(value: string) { return (value.charAt(0) as string) === ("a" as const); }',
+		'function run(value: string) { return (value?.at(0) as string) === ("ab" as const); }',
+	],
+	invalid: [
+		'function run(value: string) { return (value.at(0)!) === ("ab" as string); }',
+		'function run(value: string) { return (<string>"ab") === (value.charAt(0) satisfies string); }',
+		'function run(value: string) { return value["0" as const] === ("ab" satisfies string); }',
+		'function run(value: string) { return (value[0 as number] as string) === (`ab` as const); }',
+	].map(code => ({code, errors: [{messageId: 'no-invalid-character-comparison', data: {string: 'ab', result: 'false'}}]})),
+});
+
 test.snapshot({
 	valid: [
 		// Single-character comparand

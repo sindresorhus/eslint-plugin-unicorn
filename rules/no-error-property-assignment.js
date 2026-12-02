@@ -263,9 +263,9 @@ function * getObjectAssignProblems(callExpression, context, knownErrorVariables)
 
 const getDirectAssignmentProblem = (assignmentExpression, context, knownErrorVariables) => {
 	// `error.name++` writes the property as well
-	const target = assignmentExpression.type === 'UpdateExpression'
+	const target = unwrapExpression(assignmentExpression.type === 'UpdateExpression'
 		? assignmentExpression.argument
-		: assignmentExpression.left;
+		: assignmentExpression.left);
 
 	if (!isMemberExpression(target, {optional: false})) {
 		return;

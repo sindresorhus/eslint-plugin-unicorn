@@ -9,6 +9,7 @@ import {
 	shouldSkipKnownNonArrayReceiver,
 	isNodeMatches,
 	isNodeValueNotFunction,
+	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {getStaticStringValue, isMethodCall} from './ast/index.js';
@@ -129,7 +130,7 @@ function getProblem({
 	};
 
 	const removeThisArgumentFix = removeThisArgument(thisArgumentNode, context);
-	const isArrowCallback = callbackNode.type === 'ArrowFunctionExpression';
+	const isArrowCallback = unwrapTypeScriptExpression(callbackNode).type === 'ArrowFunctionExpression';
 	if (isArrowCallback) {
 		if (isSimpleThisArgument(thisArgumentNode)) {
 			problem.fix = removeThisArgumentFix;
