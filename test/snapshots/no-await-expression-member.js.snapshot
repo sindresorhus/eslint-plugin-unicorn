@@ -52,9 +52,6 @@ Message:
 > 1 | let foo, firstElement = (await getArray())[0]
     |                                            ^ Do not access a member directly from an await expression.
 
-Output:
-  1 | let foo, [firstElement] = await getArray()
-
 `;
 
 exports[`no-await-expression-member > invalid(13): var firstElement = (await getArray())[0], bar 1`] = `
@@ -68,9 +65,6 @@ exports[`no-await-expression-member > invalid(13): var firstElement = (await get
 Message:
 > 1 | var firstElement = (await getArray())[0], bar
     |                                       ^ Do not access a member directly from an await expression.
-
-Output:
-  1 | var [firstElement] = await getArray(), bar
 
 `;
 
@@ -316,9 +310,6 @@ Message:
 > 1 | const firstElement = (await getArray())[0]
     |                                         ^ Do not access a member directly from an await expression.
 
-Output:
-  1 | const [firstElement] = await getArray()
-
 `;
 
 exports[`no-await-expression-member > invalid(7): const secondElement = (await getArray())[1] 1`] = `
@@ -332,9 +323,6 @@ exports[`no-await-expression-member > invalid(7): const secondElement = (await g
 Message:
 > 1 | const secondElement = (await getArray())[1]
     |                                          ^ Do not access a member directly from an await expression.
-
-Output:
-  1 | const [, secondElement] = await getArray()
 
 `;
 

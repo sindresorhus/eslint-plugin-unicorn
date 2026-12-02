@@ -8,13 +8,44 @@ const {test, rule} = getTester(import.meta);
 test({
 	valid: [],
 	invalid: [
-		['const first = (await getArray(/* keep */))[0];', 'const [first] = await getArray(/* keep */);'],
+		'async function run() { using resource = (await getResources()).resource; }',
+		'async function run() { await using resource = (await getResources())[0]; }',
+	].map(code => ({code, errors: 1})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		...[
+			'const first = (await "😀a")[0];',
+			'const second = (await `😀a`)[1];',
+			'const second = (await "a😀")[1];',
+			'const first = (await Promise.resolve("😀"))[0];',
+			'const text = "😀a"; const first = (await text)[0];',
+		].map(code => ({code, errors: 1})),
+		{
+			code: 'const second = (await ("😀a" as const))[1];',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+		{
+			code: 'const first = (await "a😀")[0];',
+			output: 'const [first] = await "a😀";',
+			errors: 1,
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		['const first = (await Array.from(/* keep */ values))[0];', 'const [first] = await Array.from(/* keep */ values);'],
 		['const property = (/* keep */ await getObject()).property;', 'const {property} = /* keep */ await getObject();'],
 		['const second = (await Promise.resolve([1, /* keep */ 2]))[1];', 'const [, second] = await Promise.resolve([1, /* keep */ 2]);'],
 		['const property = (await {property: /* keep */ 1}).property;', 'const {property} = await {property: /* keep */ 1};'],
-		['const first = (await /* keep */ getArray())[0];', 'const [first] = await /* keep */ getArray();'],
+		['const first = (await /* keep */ [1])[0];', 'const [first] = await /* keep */ [1];'],
 		['const property = (await getObject() /* keep */).property;', 'const {property} = await getObject() /* keep */;'],
-		['const first = (// keep\r\n  await getArray())[0];', 'const [first] = // keep\r\n  await getArray();'],
+		['const first = (// keep\r\n  await [1])[0];', 'const [first] = // keep\r\n  await [1];'],
 	].map(([code, output]) => ({code, output, errors: 1})),
 });
 
@@ -22,14 +53,14 @@ test({
 	valid: [],
 	invalid: [
 		{
-			code: 'const first = (await (getArray() as /* keep */ number[]))[0];',
-			output: 'const [first] = await (getArray() as /* keep */ number[]);',
+			code: 'const first = (await ([1] as /* keep */ number[]))[0];',
+			output: 'const [first] = await ([1] as /* keep */ number[]);',
 			languageOptions: {parser: parsers.typescript},
 			errors: 1,
 		},
 		...[
 			'const property = (await getObject())./* keep */property;',
-			'const first = (await getArray())[0 /* keep */];',
+			'const first = (await [1])[0 /* keep */];',
 			'const first = (await {/* keep */ 0: 1, length: 1})[0];',
 		].map(code => ({code, errors: 1})),
 		{
@@ -43,7 +74,7 @@ test({
 nodeTest('commented await inputs retain their values and are evaluated once', async t => {
 	const linter = new Linter();
 	for (const [declaration, name, value] of [
-		['const first = (await getValue(/* keep */))[0];', 'first', [1, 2]],
+		['const first = (await Array.from(await getValue(/* keep */)))[0];', 'first', [1, 2]],
 		['const property = (/* keep */ await getValue()).property;', 'property', {property: 1}],
 	]) {
 		const code = `async function run() { ${declaration} events.push(['result', ${name}]); } run();`;
@@ -138,8 +169,8 @@ test.typescript({
 			errors: 1,
 		},
 		{
-			code: 'async function f() { const foo = (await bar)[1 as const]; }',
-			output: 'async function f() { const [, foo] = await bar; }',
+			code: 'async function f() { const foo = (await [1, 2])[1 as const]; }',
+			output: 'async function f() { const [, foo] = await [1, 2]; }',
 			errors: 1,
 		},
 	],
@@ -150,18 +181,18 @@ test({
 	invalid: [
 		// `[-0]` and `[+0]` are the same index as `[0]`
 		...[
-			['const foo = (await bar)[-0];', 'const [foo] = await bar;'],
-			['const foo = (await bar)[+0];', 'const [foo] = await bar;'],
-			['const foo = (await bar)[-0.0];', 'const [foo] = await bar;'],
+			['const foo = (await [1])[-0];', 'const [foo] = await [1];'],
+			['const foo = (await [1])[+0];', 'const [foo] = await [1];'],
+			['const foo = (await [1])[-0.0];', 'const [foo] = await [1];'],
 		].map(([code, output]) => ({code, output, errors: 1})),
 		// The fix removes the member access, a comment inside it would be dropped
 		...[
-			'const foo = (await bar) /* keep */ [0];',
+			'const foo = (await [1]) /* keep */ [0];',
 			'const foo = (await bar) /* keep */ .foo;',
-			'const foo = (await bar)[/* keep */ 0];',
-			'const foo = (await bar) /* keep */ [1];',
+			'const foo = (await [1])[/* keep */ 0];',
+			'const foo = (await [1]) /* keep */ [1];',
 		].map(code => ({code, errors: 1})),
-		// Index access works on any array-like, destructuring needs the value to be iterable, so the rewrite is withheld when the awaited expression is statically not iterable
+		// Index access works on any array-like, so the rewrite needs a known iterable that yields values in index order.
 		...[
 			'const foo = (await {0: 1, length: 1})[0];',
 			'const foo = (await {a: 1})[0];',
@@ -172,14 +203,14 @@ test({
 			'const foo = (await /re/)[0];',
 			'const foo = (await true)[0];',
 			'const foo = (await null)[0];',
+			'const foo = (await new Set([1]))[0];',
+			'const foo = (await Promise.resolve({0: 1, length: 1}))[0];',
+			'const foo = (await import("./foo.js"))[0];',
 		].map(code => ({code, errors: 1})),
-		// A string, a `Set`, and a value behind a call are iterable or unknown, so the documented rewrite still applies
+		// These known strings yield the same values through indexing and iteration.
 		...[
 			['const foo = (await \'abc\')[1];', 'const [, foo] = await \'abc\';'],
 			['const foo = (await `abc`)[1];', 'const [, foo] = await `abc`;'],
-			['const foo = (await new Set())[0];', 'const [foo] = await new Set();'],
-			['const foo = (await Promise.resolve({0: 1, length: 1}))[0];', 'const [foo] = await Promise.resolve({0: 1, length: 1});'],
-			['const foo = (await import("./foo.js"))[0];', 'const [foo] = await import("./foo.js");'],
 		].map(([code, output]) => ({code, output, errors: 1})),
 	],
 });
