@@ -413,7 +413,7 @@ nodeTest('regex flag conversions preserve matching results', t => {
 
 	for (const pattern of ['^foo', 'foo$']) {
 		for (const flags of ['', 'g', 'd', 's', 'u', 'v', 'y', 'gy', 'dsy', 'uy', 'vy']) {
-			const code = `/${pattern}/${flags}.test(value)`;
+			const code = `/${pattern}/${flags}.test(String(value))`;
 			const {fixed, output, messages} = linter.verifyAndFix(code, config);
 			const isStickySuffix = pattern.endsWith('$') && flags.includes('y');
 
@@ -427,6 +427,40 @@ nodeTest('regex flag conversions preserve matching results', t => {
 				t.assert.strictEqual(runInNewContext(output, {value}), runInNewContext(code, {value}), `${code}: ${JSON.stringify(value)}`);
 			}
 		}
+	}
+});
+
+nodeTest('optional chain arguments keep regex string coercion', t => {
+	for (const [code, missingValue] of [
+		['/^undefined/.test(value?.text)', undefined],
+		['/undefined$/.test((value?.text))', null],
+		['/^undefined/.test(value?.read().text)', undefined],
+		['/^undefined/.test(value.read?.().text)', {}],
+	]) {
+		const {fixed, messages} = linter.verifyAndFix(code, keywordConfig);
+		t.assert.strictEqual(fixed, false, code);
+		t.assert.strictEqual(messages.length, 1);
+		const {fix} = messages[0].suggestions.find(({messageId}) => messageId === FIX_TYPE_STRING_CASTING);
+		const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+		for (const value of [missingValue, {text: 'value', read: () => ({text: 'value'})}, {text: 'undefined', read: () => ({text: 'undefined'})}]) {
+			t.assert.strictEqual(runInNewContext(suggestion, {value}), runInNewContext(code, {value}), code);
+		}
+	}
+});
+
+nodeTest('known nullish values keep regex string coercion despite a TypeScript string type', t => {
+	for (const code of [
+		'const value: string = null; /^null/.test(value);',
+		'const value: string = undefined; /undefined$/.test(value);',
+		'/^null/.test(null as unknown as string);',
+	]) {
+		const {fixed, messages} = linter.verifyAndFix(code, {...keywordConfig, languageOptions: {parser: parsers.typescript.implementation}});
+		t.assert.strictEqual(fixed, false, code);
+		t.assert.strictEqual(messages.length, 1);
+		const {fix} = messages[0].suggestions.find(({messageId}) => messageId === FIX_TYPE_STRING_CASTING);
+		const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+		const execute = source => runInNewContext(transpileModule(source, {compilerOptions: {target: ScriptTarget.ESNext}}).outputText);
+		t.assert.strictEqual(execute(suggestion), execute(code));
 	}
 });
 
@@ -508,7 +542,6 @@ test({
 
 			return {
 				code: `${re}.test(bar)`,
-				output: `bar.${method}('${string}')`,
 				errors: [{
 					messageId,
 					suggestions: [
@@ -530,7 +563,6 @@ test({
 		}),
 		{
 			code: 'const object = {value: true}; Object.defineProperty(object, "value", {get() { return false; }}); /^foo/.test(object.value ? "foo" : value)',
-			output: 'const object = {value: true}; Object.defineProperty(object, "value", {get() { return false; }}); (object.value ? "foo" : value).startsWith(\'foo\')',
 			errors: [{messageId: MESSAGE_STARTS_WITH, suggestions: 3}],
 		},
 		// String in variable. Don't autofix known, non-strings which don't have a startsWith/endsWith function.
@@ -556,7 +588,6 @@ test({
 		// Parenthesized
 		{
 			code: '/^b/.test((a))',
-			output: '(a).startsWith(\'b\')',
 			errors: [{
 				messageId: MESSAGE_STARTS_WITH,
 				suggestions: [
@@ -577,7 +608,6 @@ test({
 		},
 		{
 			code: '(/^b/).test((a))',
-			output: '((a)).startsWith(\'b\')',
 			errors: [{
 				messageId: MESSAGE_STARTS_WITH,
 				suggestions: [
@@ -598,7 +628,6 @@ test({
 		},
 		{
 			code: 'const fn = async () => /^b/.test(await foo)',
-			output: 'const fn = async () => (await foo).startsWith(\'b\')',
 			errors: [{
 				messageId: MESSAGE_STARTS_WITH,
 				suggestions: [
@@ -619,7 +648,6 @@ test({
 		},
 		{
 			code: 'const fn = async () => (/^b/).test(await foo)',
-			output: 'const fn = async () => (await foo).startsWith(\'b\')',
 			errors: [{
 				messageId: MESSAGE_STARTS_WITH,
 				suggestions: [
@@ -1109,4 +1137,14 @@ test({
 		output: '/** @type {(() => string) & {label: string}} */ let read; read().startsWith("a");',
 		errors: [{messageId: 'prefer-starts-with-indexOf'}],
 	}],
+});
+
+nodeTest('regex tests on an unknown value retain coercion', t => {
+	const code = 'function accepts(value) { return /^false/.test(value); } accepts(false);';
+	const linter = new Linter();
+	const config = {plugins: {unicorn: {rules: {'prefer-string-starts-ends-with': rule}}}, rules: {'unicorn/prefer-string-starts-ends-with': 'error'}};
+	const {output, messages, fixed} = linter.verifyAndFix(code, config);
+	t.assert.strictEqual(fixed, false);
+	t.assert.strictEqual(runInNewContext(output), true);
+	t.assert.strictEqual(messages[0].suggestions[0].messageId, 'useStringCasting');
 });

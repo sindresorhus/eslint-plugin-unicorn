@@ -27,9 +27,6 @@ Message:
 > 1 | /^a/.test(new SomeString(/* comment */))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | new SomeString(/* comment */).startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new SomeString(/* comment */)).startsWith('a')
 
@@ -52,9 +49,6 @@ exports[`prefer-string-starts-ends-with > invalid(11): /^a/.test(new SomeString(
 Message:
 > 1 | /^a/.test(new SomeString("string"))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | new SomeString("string").startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new SomeString("string")).startsWith('a')
@@ -79,9 +73,6 @@ Message:
 > 1 | /^a/.test(foo.bar)
     | ^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | foo.bar.startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo.bar).startsWith('a')
 
@@ -104,9 +95,6 @@ exports[`prefer-string-starts-ends-with > invalid(13): /^a/.test(foo.bar()) 2`] 
 Message:
 > 1 | /^a/.test(foo.bar())
     | ^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | foo.bar().startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo.bar()).startsWith('a')
@@ -131,9 +119,6 @@ Message:
 > 1 | /^a/.test(foo?.bar)
     | ^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | foo?.bar.startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo?.bar).startsWith('a')
 
@@ -157,9 +142,6 @@ Message:
 > 1 | /^a/.test(foo?.bar())
     | ^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | foo?.bar().startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo?.bar()).startsWith('a')
 
@@ -182,9 +164,6 @@ exports[`prefer-string-starts-ends-with > invalid(16): /^a/.test(foo!) 2`] = `
 Message:
 > 1 | /^a/.test(foo!)
     | ^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | foo!.startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo!).startsWith('a')
@@ -225,9 +204,6 @@ exports[`prefer-string-starts-ends-with > invalid(18): /^a/.test(tagged\`string\
 Message:
 > 1 | /^a/.test(tagged\`string\`)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | tagged\`string\`.startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(tagged\`string\`).startsWith('a')
@@ -286,9 +262,6 @@ Message:
 > 1 | /^a/.test(true ? a : b)
     | ^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | (true ? a : b).startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(true ? a : b).startsWith('a')
 
@@ -311,9 +284,6 @@ exports[`prefer-string-starts-ends-with > invalid(21): /a$/.test(a ??= b) 2`] = 
 Message:
 > 1 | /a$/.test(a ??= b)
     | ^^^^^^^^^^^^^^^^^^ Prefer \`String#endsWith()\` over a regex with \`$\`.
-
-Output:
-  1 | (a ??= b).endsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).endsWith()\`.:
   1 | String(a ??= b).endsWith('a')
@@ -338,9 +308,6 @@ Message:
 > 1 | /^a/.test(a || b)
     | ^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | (a || b).startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(a || b).startsWith('a')
 
@@ -363,9 +330,6 @@ exports[`prefer-string-starts-ends-with > invalid(23): /^a/.test(a && b) 2`] = `
 Message:
 > 1 | /^a/.test(a && b)
     | ^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | (a && b).startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(a && b).startsWith('a')
@@ -526,32 +490,6 @@ Message:
 > 24 | ) /* 15 */
      | ^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-   1 | /* 1 */
-   2 | (
-   3 | 	/* 2 */
-   4 | 	(
-   5 | 		/* 3 */
-   6 | 		(
-   7 | 		/* 10 */
-   8 | 		(
-   9 | 			/* 11 */
-  10 | 			a
-  11 | 			/* 12 */
-  12 | 		)
-  13 | 		/* 13 */
-  14 | 	)
-  15 | 		/* 4 */
-  16 | 	)
-  17 | 	/* 5 */
-  18 | )
-  19 | /* 6 */
-  20 | . /* 7 */ startsWith /* 8 */ (
-  21 | 	/* 9 */
-  22 | 	'a'
-  23 | 	/* 14 */
-  24 | ) /* 15 */
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
    1 | /* 1 */
    2 | (
@@ -646,10 +584,6 @@ Message:
     | ^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
   2 | \`tpl\`
 
-Output:
-  1 | foo.startsWith('a')
-  2 | \`tpl\`
-
 Suggestion 1/2: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo).startsWith('a')
   2 | \`tpl\`
@@ -671,9 +605,6 @@ exports[`prefer-string-starts-ends-with > invalid(3): async function a() {return
 Message:
 > 1 | async function a() {return /^a/.test(await foo())}
     |                            ^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | async function a() {return (await foo()).startsWith('a')}
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | async function a() {return String(await foo()).startsWith('a')}
@@ -698,9 +629,6 @@ Message:
 > 1 | bar(/^a/.test(foo)\`tpl\`)
     |     ^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | bar(foo.startsWith('a')\`tpl\`)
-
 Suggestion 1/2: Convert to string \`String(…).startsWith()\`.:
   1 | bar(String(foo).startsWith('a')\`tpl\`)
 
@@ -720,9 +648,6 @@ exports[`prefer-string-starts-ends-with > invalid(31): \`\${/^a/.test(foo)\`tpl\
 Message:
 > 1 | \`\${/^a/.test(foo)\`tpl\`}\`
     |    ^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | \`\${foo.startsWith('a')\`tpl\`}\`
 
 Suggestion 1/2: Convert to string \`String(…).startsWith()\`.:
   1 | \`\${String(foo).startsWith('a')\`tpl\`}\`
@@ -744,10 +669,6 @@ exports[`prefer-string-starts-ends-with > invalid(32): (/^a/.test(foo))\n\`tpl\`
 Message:
 > 1 | (/^a/.test(foo))
     |  ^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-  2 | \`tpl\`
-
-Output:
-  1 | (foo.startsWith('a'))
   2 | \`tpl\`
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
@@ -776,9 +697,6 @@ Message:
 > 1 | \`\${/^a/.test((foo))}\`
     |    ^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | \`\${(foo).startsWith('a')}\`
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | \`\${String((foo)).startsWith('a')}\`
 
@@ -801,9 +719,6 @@ exports[`prefer-string-starts-ends-with > invalid(4): /^a/.test(foo + bar) 2`] =
 Message:
 > 1 | /^a/.test(foo + bar)
     | ^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | (foo + bar).startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo + bar).startsWith('a')
@@ -828,9 +743,6 @@ Message:
 > 1 | /^a/.test(foo || bar)
     | ^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | (foo || bar).startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(foo || bar).startsWith('a')
 
@@ -853,9 +765,6 @@ exports[`prefer-string-starts-ends-with > invalid(6): /^a/.test(new SomeString) 
 Message:
 > 1 | /^a/.test(new SomeString)
     | ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | (new SomeString).startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new SomeString).startsWith('a')
@@ -880,9 +789,6 @@ Message:
 > 1 | /^a/.test(new (SomeString))
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | (new (SomeString)).startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new (SomeString)).startsWith('a')
 
@@ -906,9 +812,6 @@ Message:
 > 1 | /^a/.test(new SomeString())
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
 
-Output:
-  1 | new SomeString().startsWith('a')
-
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new SomeString()).startsWith('a')
 
@@ -931,9 +834,6 @@ exports[`prefer-string-starts-ends-with > invalid(9): /^a/.test(new new SomeClas
 Message:
 > 1 | /^a/.test(new new SomeClassReturnsAStringSubClass())
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`String#startsWith()\` over a regex with \`^\`.
-
-Output:
-  1 | (new new SomeClassReturnsAStringSubClass()).startsWith('a')
 
 Suggestion 1/3: Convert to string \`String(…).startsWith()\`.:
   1 | String(new new SomeClassReturnsAStringSubClass()).startsWith('a')

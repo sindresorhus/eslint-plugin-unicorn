@@ -10,6 +10,7 @@ import {
 	isString,
 	isSameReference,
 	getStaticValueIfNoSideEffects,
+	hasOptionalChainElement,
 	needsSemicolon,
 	hasPossibleSideEffect,
 	wouldRemoveComments,
@@ -184,21 +185,9 @@ const create = context => {
 			return;
 		}
 
-		let isTargetString = target.type === 'TemplateLiteral'
-			|| (
-				target.type === 'CallExpression'
-				&& target.callee.type === 'Identifier'
-				&& target.callee.name === 'String'
-			);
-		let isNonString = false;
-		if (!isTargetString) {
-			const staticValue = getStaticValueIfNoSideEffects(target, context);
-
-			if (staticValue) {
-				isTargetString = typeof staticValue.value === 'string';
-				isNonString = !isTargetString;
-			}
-		}
+		// A type annotation or assertion can disagree with the actual value.
+		const staticValue = getStaticValueIfNoSideEffects(target, context);
+		const isTargetString = staticValue ? typeof staticValue.value === 'string' : isString(target, context);
 
 		const problem = {
 			node,
@@ -271,7 +260,8 @@ const create = context => {
 			yield fixer.replaceTextRange(getParenthesizedRange(target, context), escapeString(result.string));
 		}
 
-		if (isTargetString || !isNonString) {
+		// An optional chain can yield `undefined`, which `test()` converts to a string.
+		if (isTargetString && !hasOptionalChainElement(target)) {
 			problem.fix = fix;
 		}
 

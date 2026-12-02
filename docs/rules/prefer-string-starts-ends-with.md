@@ -17,7 +17,7 @@ This rule also detects string slice comparisons like `string.slice(0, prefix.len
 
 Comparisons with the slice call on the right are suggestions when the receiver has a side effect, because the replacement evaluates the receiver before the search value.
 
-Some reports are not autofixable when the replacement could change behavior or remove comments.
+Regex tests are autofixed for known string arguments. Changes that could affect behavior or drop comments can block an autofix.
 
 ## Examples
 
