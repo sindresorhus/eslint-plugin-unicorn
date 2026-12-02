@@ -9,6 +9,9 @@ test({
 			['Math[`PI`] * 0;', '0;'],
 			['`abc`.length * 0;', '0;'],
 			['const text = `abc`; text.length * 0;', 'const text = `abc`; 0;'],
+			['function run() { return(4) * 0; }', 'function run() { return 0; }'],
+			['function run() { throw(4) * 0; }', 'function run() { throw 0; }'],
+			['if (ready) {} else(4) * 0;', 'if (ready) {} else 0;'],
 		].map(([code, output]) => ({
 			code,
 			errors: [{

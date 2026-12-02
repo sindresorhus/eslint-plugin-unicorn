@@ -1,4 +1,5 @@
 import {isLiteral} from './ast/index.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {getStaticValueForControlFlow} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'no-constant-zero-expression/error';
@@ -66,7 +67,10 @@ const create = context => {
 					/**
 					@param {import('eslint').Rule.RuleFixer} fixer
 					*/
-					fix: fixer => fixer.replaceText(node, '0'),
+					* fix(fixer) {
+						yield fixSpaceAroundKeyword(fixer, node, context);
+						yield fixer.replaceText(node, '0');
+					},
 				},
 			];
 		}

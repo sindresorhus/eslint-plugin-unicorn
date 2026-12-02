@@ -1,5 +1,6 @@
 import reservedIdentifiers from 'reserved-identifiers';
 import {findVariable} from '@eslint-community/eslint-utils';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getOutermostTypeScriptExpression,
 	getStaticPropertyName,
@@ -125,7 +126,10 @@ const create = context => {
 			&& !isTaggedTemplateCallee(node)
 			&& context.sourceCode.getCommentsInside(node).length === 0
 		) {
-			problem.fix = fixer => fixer.replaceText(node, name);
+			problem.fix = function * (fixer) {
+				yield fixSpaceAroundKeyword(fixer, node, context);
+				yield fixer.replaceText(node, name);
+			};
 		}
 
 		return problem;

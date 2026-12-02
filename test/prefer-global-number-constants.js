@@ -3,6 +3,28 @@ import {getTester} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		{code: 'function fallback() { return(Number).NaN; }', output: 'function fallback() { return NaN; }', errors: 1},
+		{code: 'function fail() { throw(Number)["POSITIVE_INFINITY"]; }', output: 'function fail() { throw Infinity; }', errors: 1},
+	],
+});
+
+test.typescript({
+	valid: [
+		'const NaN = 0; const result = Number.NaN;',
+		'import type {value as NaN} from "./types.js"; const result = Number.NaN;',
+		'import {type value as Infinity} from "./types.js"; const result = Number.POSITIVE_INFINITY;',
+		'const NaN = 7; function run() { type NaN = number; return Number.NaN; }',
+		'const Infinity = 7; function run() { interface Infinity {} return Number.POSITIVE_INFINITY; }',
+	],
+	invalid: [
+		{code: 'type NaN = number; const result: NaN = Number.NaN;', output: 'type NaN = number; const result: NaN = NaN;', errors: 1},
+		{code: 'interface Infinity {} const result = Number.POSITIVE_INFINITY;', output: 'interface Infinity {} const result = Infinity;', errors: 1},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'const foo = NaN;',

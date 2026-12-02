@@ -3,6 +3,21 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		{code: 'function getArray() { return(globalThis).Array; }', output: 'function getArray() { return Array; }', errors: 1},
+		{code: 'function fail() { throw(globalThis)["Error"]; }', output: 'function fail() { throw Error; }', errors: 1},
+		{code: 'if (ready) {} else(globalThis).Array;', output: 'if (ready) {} else Array;', errors: 1},
+		{
+			code: 'function getArray() { return(globalThis as typeof globalThis).Array; }',
+			output: 'function getArray() { return Array; }',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'globalThis.jQuery',

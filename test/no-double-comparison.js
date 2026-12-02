@@ -4,6 +4,21 @@ const {test} = getTester(import.meta);
 
 test({
 	valid: [],
+	invalid: [
+		['function check() { return(x === y) || x < y; }', 'function check() { return x <= y; }'],
+		['function check() { throw(x < y) || (x > y); }', 'function check() { throw x !== y; }'],
+		['if (ready) {} else(x === y) || x < y;', 'if (ready) {} else x <= y;'],
+	].map(([code, output]) => ({
+		code,
+		errors: [{
+			messageId: 'no-double-comparison',
+			suggestions: [{messageId: 'no-double-comparison/suggestion', output}],
+		}],
+	})),
+});
+
+test({
+	valid: [],
 	invalid: ['as number', 'satisfies number'].flatMap(wrapper => [
 		[`x === y ${wrapper} || x < (y ${wrapper})`, `x <= (y ${wrapper})`],
 		[`x === y ${wrapper} || x > (y ${wrapper})`, `x >= (y ${wrapper})`],

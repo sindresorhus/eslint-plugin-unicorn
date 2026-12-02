@@ -1,6 +1,6 @@
-import {findVariable} from '@eslint-community/eslint-utils';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {GlobalReferenceTracker} from './utils/global-reference-tracker.js';
-import isLeftHandSide from './utils/is-left-hand-side.js';
+import {isLeftHandSide} from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-global-number-constants';
 const messages = {
@@ -13,20 +13,17 @@ const replacements = {
 	NEGATIVE_INFINITY: '-Infinity',
 };
 
-function isReplacementShadowed(node, replacement, context) {
-	const name = replacement === 'NaN' ? 'NaN' : 'Infinity';
-	const variable = findVariable(context.sourceCode.getScope(node), name);
-
-	return variable?.defs.length > 0;
-}
-
 function getPropertyProblem(reference, context) {
 	const {node, path} = reference;
 	const [, property] = path;
 	const replacement = replacements[property];
 
-	if (isReplacementShadowed(node, replacement, context)) {
-		return;
+	const name = property === 'NaN' ? 'NaN' : 'Infinity';
+	// An import alias can hide the value from TypeScript even when the import is erased.
+	for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+		if (scope.set.get(name)?.defs.some(definition => definition.type !== 'Type')) {
+			return;
+		}
 	}
 
 	const problem = {
@@ -42,7 +39,10 @@ function getPropertyProblem(reference, context) {
 		property !== 'NEGATIVE_INFINITY'
 		&& context.sourceCode.getCommentsInside(node).length === 0
 	) {
-		problem.fix = fixer => fixer.replaceText(node, replacement);
+		problem.fix = function * (fixer) {
+			yield fixSpaceAroundKeyword(fixer, node, context);
+			yield fixer.replaceText(node, replacement);
+		};
 	}
 
 	return problem;

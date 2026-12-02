@@ -114,6 +114,21 @@ test({
 	valid: [],
 	invalid: [
 		{
+			code: 'function timestamp() { return(new Date()).getTime(); }',
+			output: 'function timestamp() { return Date.now(); }',
+			errors: 1,
+		},
+		{
+			code: 'function fail() { throw((new Date())).valueOf(); }',
+			output: 'function fail() { throw Date.now(); }',
+			errors: 1,
+		},
+		{
+			code: 'if (running) {} else(new Date()).getTime();',
+			output: 'if (running) {} else Date.now();',
+			errors: 1,
+		},
+		{
 			code: 'const x = new Date /* keep */ ().getTime();',
 			errors: 1,
 		},

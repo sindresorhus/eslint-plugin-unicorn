@@ -12,6 +12,7 @@ import {
 	flipOperator,
 	isSame,
 } from './utils/comparison.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 
 const MESSAGE_ID = 'no-double-comparison';
 const MESSAGE_ID_SUGGESTION = 'no-double-comparison/suggestion';
@@ -105,7 +106,11 @@ const create = context => {
 			return problem;
 		}
 
-		const fix = fixer => fixer.replaceText(node, needsSemicolon(sourceCode.getTokenBefore(node), context, replacement) ? `;${replacement}` : replacement);
+		const fix = function * (fixer) {
+			yield fixSpaceAroundKeyword(fixer, node, context);
+			yield fixer.replaceText(node, needsSemicolon(sourceCode.getTokenBefore(node), context, replacement) ? `;${replacement}` : replacement);
+		};
+
 		problem.suggest = [{messageId: MESSAGE_ID_SUGGESTION, data: {replacement}, fix}];
 
 		return problem;
