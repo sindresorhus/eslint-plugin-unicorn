@@ -78,7 +78,8 @@ function getParseFloatProblem(callExpression, method, context) {
 }
 
 function getParseIntProblem(callExpression, method, context) {
-	if (!isDecimalRadix(callExpression.arguments[1], context)) {
+	const [firstArgument, radixArgument] = callExpression.arguments;
+	if (firstArgument?.type === 'SpreadElement' || !isDecimalRadix(radixArgument, context)) {
 		return;
 	}
 
@@ -88,10 +89,8 @@ function getParseIntProblem(callExpression, method, context) {
 		data: {method},
 	};
 
-	const [firstArgument, radixArgument] = callExpression.arguments;
 	if (
 		callExpression.arguments.length !== 2
-		|| firstArgument?.type === 'SpreadElement'
 		|| hasSideEffect(radixArgument, context.sourceCode)
 		|| isOptionalCall(callExpression)
 		|| wouldRemoveComments(context, callExpression, [getParenthesizedRange(firstArgument, context)])
