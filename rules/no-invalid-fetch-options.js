@@ -1,11 +1,11 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
+import {isCallExpression, isNewExpression, isPrototypeSetterProperty} from './ast/index.js';
 import {
-	isCallExpression,
-	isNewExpression,
-	isUndefined,
-	isNullLiteral,
-} from './ast/index.js';
-import {getStaticValueForControlFlow, unwrapTypeScriptExpression} from './utils/index.js';
+	getConstVariableInitializer,
+	getStaticValueForControlFlow,
+	isString,
+	unwrapTypeScriptExpression,
+} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'no-invalid-fetch-options';
 const messages = {
@@ -17,47 +17,125 @@ const isObjectPropertyWithName = (node, name) =>
 	node.type === 'Property'
 	&& getPropertyName(node) === name;
 
-function getFetchOptionsProblem(context, node) {
-	// `as`, `satisfies` and `!` are erased at compile time, the object literal is what runs
-	node = unwrapTypeScriptExpression(node);
+// A spread or a computed key with an unknown name can replace an earlier option.
+const mayOverrideProperty = (properties, propertyIndex) => properties.slice(propertyIndex + 1).some(property =>
+	property.type === 'SpreadElement' || (property.computed && getPropertyName(property) === null));
+
+function getOption(options, name) {
+	if (!options) {
+		return {};
+	}
+
+	const node = unwrapTypeScriptExpression(options);
 	if (node.type !== 'ObjectExpression') {
 		return;
 	}
 
 	const {properties} = node;
-
-	const bodyProperty = properties.findLast(property => isObjectPropertyWithName(property, 'body'));
-
-	if (!bodyProperty) {
+	// The last own property with this name overrides all earlier ones.
+	const index = properties.findLastIndex(property => isObjectPropertyWithName(property, name));
+	if (mayOverrideProperty(properties, index)) {
 		return;
 	}
 
-	const bodyValue = bodyProperty.value;
+	const property = properties[index];
+	if (property) {
+		return property.kind === 'init' ? {property} : undefined;
+	}
+
+	// An explicit prototype can supply an inherited option when there is no own property.
+	if (properties.some(property => isPrototypeSetterProperty(property))) {
+		return;
+	}
+
+	return {};
+}
+
+function getMethodValue(options, context) {
+	const option = getOption(options, 'method');
+	if (option) {
+		return option.property ? getStaticValueForControlFlow(option.property.value, context) : {value: undefined};
+	}
+}
+
+function getBodyProperty(options, context, mustBeKnown = false) {
+	const property = getOption(options, 'body')?.property;
+	if (!property) {
+		return;
+	}
+
+	const valueNode = unwrapTypeScriptExpression(property.value);
 	// `void …` always evaluates to `undefined`, so the body is effectively absent.
-	const isVoidExpression = bodyValue.type === 'UnaryExpression' && bodyValue.operator === 'void';
-	if (isUndefined(bodyValue) || isNullLiteral(bodyValue) || isVoidExpression) {
+	if (valueNode.type === 'UnaryExpression' && valueNode.operator === 'void') {
 		return;
 	}
 
-	// A later `method` overwrites an earlier one, so the last one is the effective method
-	const methodIndex = properties.findLastIndex(property => isObjectPropertyWithName(property, 'method'));
-	const methodProperty = properties[methodIndex];
-	// A `SpreadElement` after `method` can replace it, so the method is not known. One before it cannot, a later own property wins.
-	if (properties.some((node, index) => node.type === 'SpreadElement' && index > methodIndex)) {
+	const result = getStaticValueForControlFlow(valueNode, context);
+	if (result) {
+		return result.value === null || result.value === undefined ? undefined : property;
+	}
+
+	if (!mustBeKnown || isString(property.value, context) || valueNode.type === 'NewExpression') {
+		return property;
+	}
+}
+
+function getInputInitializer(node, context) {
+	node = unwrapTypeScriptExpression(node);
+	return unwrapTypeScriptExpression(getConstVariableInitializer(node, context) ?? node);
+}
+
+function getInputChain(input, context) {
+	const requests = new Set();
+	while (true) {
+		const initializer = getInputInitializer(input, context);
+		if (
+			!isNewExpression(initializer, {name: 'Request', minimumArguments: 1})
+			|| initializer.arguments[0].type === 'SpreadElement'
+			|| requests.has(initializer)
+		) {
+			return {requests, input, initializer};
+		}
+
+		requests.add(initializer);
+		input = initializer.arguments[0];
+	}
+}
+
+function getInputMethod({requests, input, initializer}, context) {
+	// A Request input supplies its own method when the options omit it.
+	for (const request of requests) {
+		const method = getMethodValue(request.arguments[1], context);
+		if (!method || method.value !== undefined) {
+			return method?.value;
+		}
+	}
+
+	// An unknown input can be a Request with a different method. Keep the original node for its type annotation.
+	if (isNewExpression(initializer, {name: 'URL'}) || isString(input, context) || isString(initializer, context)) {
+		return 'GET';
+	}
+}
+
+function getFetchOptionsProblem(context, call) {
+	const [input, options] = call.arguments;
+	if (input.type === 'SpreadElement') {
 		return;
 	}
 
-	if (!methodProperty) {
-		return {
-			node: bodyProperty.key,
-			messageId: MESSAGE_ID_ERROR,
-			data: {method: 'GET'},
-		};
+	// `as`, `satisfies` and `!` are erased at compile time, the object literal is what runs
+	const node = unwrapTypeScriptExpression(options);
+	if (node.type !== 'ObjectExpression') {
+		return;
 	}
 
-	const methodValue = methodProperty.value;
+	const explicitMethod = getMethodValue(node, context);
+	if (!explicitMethod) {
+		return;
+	}
 
-	let method = getStaticValueForControlFlow(methodValue, context)?.value;
+	const inputChain = getInputChain(input, context);
+	let method = explicitMethod.value === undefined ? getInputMethod(inputChain, context) : explicitMethod.value;
 
 	if (typeof method !== 'string') {
 		return;
@@ -68,8 +146,14 @@ function getFetchOptionsProblem(context, node) {
 		return;
 	}
 
+	const body = getBodyProperty(node, context);
+	// An absent or null body option does not clear a Request's body.
+	if (!body && inputChain.requests.values().every(request => !getBodyProperty(request.arguments[1], context, true))) {
+		return;
+	}
+
 	return {
-		node: bodyProperty.key,
+		node: body?.key ?? getOption(node, 'method')?.property?.key ?? node,
 		messageId: MESSAGE_ID_ERROR,
 		data: {method},
 	};
@@ -88,7 +172,7 @@ const create = context => {
 			return;
 		}
 
-		return getFetchOptionsProblem(context, callExpression.arguments[1]);
+		return getFetchOptionsProblem(context, callExpression);
 	});
 
 	context.on('NewExpression', newExpression => {
@@ -99,7 +183,7 @@ const create = context => {
 			return;
 		}
 
-		return getFetchOptionsProblem(context, newExpression.arguments[1]);
+		return getFetchOptionsProblem(context, newExpression);
 	});
 };
 

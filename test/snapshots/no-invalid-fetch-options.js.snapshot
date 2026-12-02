@@ -1,13 +1,13 @@
-exports[`no-invalid-fetch-options > invalid(1): fetch(url, {body}) 1`] = `
+exports[`no-invalid-fetch-options > invalid(1): fetch(\"/\", {body}) 1`] = `
 
-  1 | fetch(url, {body})
+  1 | fetch("/", {body})
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(1): fetch(url, {body}) 2`] = `
+exports[`no-invalid-fetch-options > invalid(1): fetch(\"/\", {body}) 2`] = `
 
 Message:
-> 1 | fetch(url, {body})
+> 1 | fetch("/", {body})
     |             ^^^^ "body" is not allowed when method is "GET".
 
 `;
@@ -68,47 +68,47 @@ Message:
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(14): fetch(url, {body}, extraArgument) 1`] = `
+exports[`no-invalid-fetch-options > invalid(14): fetch(\"/\", {body}, extraArgument) 1`] = `
 
-  1 | fetch(url, {body}, extraArgument)
+  1 | fetch("/", {body}, extraArgument)
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(14): fetch(url, {body}, extraArgument) 2`] = `
+exports[`no-invalid-fetch-options > invalid(14): fetch(\"/\", {body}, extraArgument) 2`] = `
 
 Message:
-> 1 | fetch(url, {body}, extraArgument)
+> 1 | fetch("/", {body}, extraArgument)
     |             ^^^^ "body" is not allowed when method is "GET".
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(15): new Request(url, {body}, extraArgument) 1`] = `
+exports[`no-invalid-fetch-options > invalid(15): new Request(\"/\", {body}, extraArgument) 1`] = `
 
-  1 | new Request(url, {body}, extraArgument)
+  1 | new Request("/", {body}, extraArgument)
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(15): new Request(url, {body}, extraArgument) 2`] = `
+exports[`no-invalid-fetch-options > invalid(15): new Request(\"/\", {body}, extraArgument) 2`] = `
 
 Message:
-> 1 | new Request(url, {body}, extraArgument)
+> 1 | new Request("/", {body}, extraArgument)
     |                   ^^^^ "body" is not allowed when method is "GET".
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(16): fetch(url, {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 1`] = `
+exports[`no-invalid-fetch-options > invalid(16): fetch('/', {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 1`] = `
 
-  1 | fetch(url, {
+  1 | fetch('/', {
   2 | 	body: undefined,
   3 | 	body: 'foo=bar',
   4 | });
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(16): fetch(url, {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 2`] = `
+exports[`no-invalid-fetch-options > invalid(16): fetch('/', {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 2`] = `
 
 Message:
-  1 | fetch(url, {
+  1 | fetch('/', {
   2 | 	body: undefined,
 > 3 | 	body: 'foo=bar',
     | 	^^^^ "body" is not allowed when method is "GET".
@@ -116,19 +116,19 @@ Message:
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(17): new Request(url, {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 1`] = `
+exports[`no-invalid-fetch-options > invalid(17): new Request('/', {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 1`] = `
 
-  1 | new Request(url, {
+  1 | new Request('/', {
   2 | 	body: undefined,
   3 | 	body: 'foo=bar',
   4 | });
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(17): new Request(url, {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 2`] = `
+exports[`no-invalid-fetch-options > invalid(17): new Request('/', {\n\tbody: undefined,\n\tbody: 'foo=bar',\n}); 2`] = `
 
 Message:
-  1 | new Request(url, {
+  1 | new Request('/', {
   2 | 	body: undefined,
 > 3 | 	body: 'foo=bar',
     | 	^^^^ "body" is not allowed when method is "GET".
@@ -180,16 +180,16 @@ Message:
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(2): new Request(url, {body}) 1`] = `
+exports[`no-invalid-fetch-options > invalid(2): new Request(\"/\", {body}) 1`] = `
 
-  1 | new Request(url, {body})
+  1 | new Request("/", {body})
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(2): new Request(url, {body}) 2`] = `
+exports[`no-invalid-fetch-options > invalid(2): new Request(\"/\", {body}) 2`] = `
 
 Message:
-> 1 | new Request(url, {body})
+> 1 | new Request("/", {body})
     |                   ^^^^ "body" is not allowed when method is "GET".
 
 `;
@@ -208,16 +208,16 @@ Message:
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(21): fetch(url, {['body']: 'x'}) 1`] = `
+exports[`no-invalid-fetch-options > invalid(21): fetch(\"/\", {['body']: 'x'}) 1`] = `
 
-  1 | fetch(url, {['body']: 'x'})
+  1 | fetch("/", {['body']: 'x'})
 
 `;
 
-exports[`no-invalid-fetch-options > invalid(21): fetch(url, {['body']: 'x'}) 2`] = `
+exports[`no-invalid-fetch-options > invalid(21): fetch(\"/\", {['body']: 'x'}) 2`] = `
 
 Message:
-> 1 | fetch(url, {['body']: 'x'})
+> 1 | fetch("/", {['body']: 'x'})
     |              ^^^^^^ "body" is not allowed when method is "GET".
 
 `;
