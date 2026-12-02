@@ -4,6 +4,7 @@ import {
 	getFunctionReturnExpression,
 	getParenthesizedText,
 	hasUnsafeArrowConversionReference,
+	wouldRemoveComments,
 } from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-short-arrow-method';
@@ -78,62 +79,52 @@ const getConvertibleReturnExpression = (property, sourceCode) => {
 	return getFunctionReturnExpression(property.value);
 };
 
+function getPropertyProblem(property, context) {
+	const returnExpression = getConvertibleReturnExpression(property, context.sourceCode);
+	if (!returnExpression) {
+		return;
+	}
+
+	return {
+		node: property,
+		messageId: MESSAGE_ID,
+		fix: getFix(property, returnExpression, context),
+	};
+}
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const {sourceCode} = context;
 	const mode = context.options[0];
-	const objectCanBeReportedCache = new WeakMap();
+	if (mode === MODE_ALWAYS) {
+		context.on('Property', property => {
+			const problem = getPropertyProblem(property, context);
+			return problem && getCommentSafeProblem(context, problem);
+		});
+		return;
+	}
 
-	const canReportProperty = property => {
-		const returnExpression = getConvertibleReturnExpression(property, sourceCode);
-		return Boolean(returnExpression
-			&& getFix(property, returnExpression, context));
-	};
+	context.on('ObjectExpression', function * ({properties}) {
+		const problems = [];
+		for (const property of properties) {
+			if (!isShorthandInitMethod(property)) {
+				continue;
+			}
 
-	const canReportAllShorthandInitMethods = objectExpression => {
-		const cachedResult = objectCanBeReportedCache.get(objectExpression);
+			const problem = getPropertyProblem(property, context);
+			if (!problem?.fix) {
+				return;
+			}
 
-		if (cachedResult !== undefined) {
-			return cachedResult;
+			problems.push(problem);
 		}
 
-		const result = objectExpression.properties.every(property =>
-			!isShorthandInitMethod(property) || canReportProperty(property),
-		);
-
-		objectCanBeReportedCache.set(objectExpression, result);
-
-		return result;
-	};
-
-	context.on('Property', property => {
-		const returnExpression = getConvertibleReturnExpression(property, sourceCode);
-		if (!returnExpression) {
-			return;
+		// In consistent mode, a comment in one method prevents autofixes for the whole object.
+		const canFixAll = problems.every(({node}) => !wouldRemoveComments(context, node));
+		for (const problem of problems) {
+			yield canFixAll ? problem : {...problem, fix: undefined};
 		}
-
-		if (
-			mode === MODE_CONSISTENT_AS_NEEDED
-			&& !canReportAllShorthandInitMethods(property.parent)
-		) {
-			return;
-		}
-
-		let problem = {
-			node: property,
-			messageId: MESSAGE_ID,
-			fix: getFix(property, returnExpression, context),
-		};
-		const affectedProperties = mode === MODE_CONSISTENT_AS_NEEDED
-			? property.parent.properties.filter(property => isShorthandInitMethod(property))
-			: [property];
-		for (const affectedProperty of affectedProperties) {
-			problem = getCommentSafeProblem(context, problem, affectedProperty);
-		}
-
-		return problem;
 	});
 };
 

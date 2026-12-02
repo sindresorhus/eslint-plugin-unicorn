@@ -1,10 +1,42 @@
 import nodeTest from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
+import {parse} from 'espree';
 import plugin from '../index.js';
 import {parsers, getTester} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+nodeTest('checks the methods of an object once in consistent mode', t => {
+	let propertyReads = 0;
+	const parser = {
+		parse(code, options) {
+			const ast = parse(code, options);
+			const {init: object} = ast.body[0].declarations[0];
+			object.properties = new Proxy(object.properties, {
+				get(properties, key, receiver) {
+					if (typeof key === 'string' && /^\d+$/v.test(key)) {
+						propertyReads++;
+					}
+
+					return Reflect.get(properties, key, receiver);
+				},
+			});
+			return ast;
+		},
+	};
+	const methodCount = 100;
+	const methods = Array.from({length: methodCount}, (_, index) => `method${index}() {return ${index};}`);
+	const messages = new Linter().verify(`const object = {${methods.join(',')}};`, {
+		languageOptions: {parser},
+		plugins: {fixture: {rules: {'prefer-short-arrow-method': rule}}},
+		rules: {'fixture/prefer-short-arrow-method': ['error', 'consistent-as-needed']},
+	});
+
+	t.assert.strictEqual(messages.length, methodCount);
+	t.assert.ok(messages.every(message => message.fix));
+	t.assert.ok(propertyReads < methodCount * 20, `read ${propertyReads} entries for ${methodCount} methods`);
+});
 
 test({
 	valid: [],
