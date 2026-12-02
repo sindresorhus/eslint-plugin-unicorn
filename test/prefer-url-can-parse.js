@@ -77,6 +77,25 @@ const typescript = code => ({
 
 test({
 	valid: [
+		function_('const input = Symbol("url"); try { new URL(input); return true; } catch { return false; }'),
+		function_('const base = Symbol.iterator; try { new URL(value, base); return false; } catch { return true; }'),
+		'const input = Symbol.for("url"); let valid; try { new URL([input]); valid = true; } catch { valid = false; }',
+		typescript(function_('const input = Symbol.iterator as unknown as string; try { new URL(input!); return true; } catch { return false; }')),
+		function_('const input = {toString() { throw new Error("Invalid URL"); }}; try { new URL(input); return true; } catch { return false; }'),
+		function_('const base = class { static toString() { throw new Error("Invalid base"); } }; try { new URL(value, base); return false; } catch { return true; }'),
+		function_('for (const input of ["https://example.com"]) { try { new URL(input); return true; } catch { return false; } }'),
+		function_('for (const input of [Symbol("url")]) { try { new URL(input); return true; } catch { return false; } }'),
+		typescript('declare const input: string; function test() { try { new URL(input); return true; } catch { return false; } }'),
+	],
+	invalid: ['"https://example.com"', interpolatedTemplateLiteral].map(initializer => ({
+		code: function_(`const input = ${initializer}; try { new URL(input); return true; } catch { return false; }`),
+		output: function_(`const input = ${initializer}; return URL.canParse(input);`),
+		errors: [{messageId: 'prefer-url-can-parse'}],
+	})),
+});
+
+test({
+	valid: [
 		function_('try { new URL((read(), value)); return true; } catch { return false; }'),
 		function_('try { new URL(value, (readBase(), base)); return true; } catch { return false; }'),
 		function_('try { new URL((value++, value)); return true; } catch { return false; }'),
@@ -178,6 +197,7 @@ test.snapshot({
 		'try { new URL(value); valid = true; } catch ([error]) { valid = false; }',
 		'try { new URL(value); valid = true; } catch ({[sideEffect()]: error}) { valid = false; }',
 		'try { new URL(value); valid = true; } catch (valid) { valid = false; }',
+		'const value = {toString() { return valid; }}; let valid; try { new URL(value); valid = true; } catch { valid = false; }',
 	],
 	invalid: [
 		function_('try { new URL(value); return true; } catch { return false; }'),
@@ -200,7 +220,6 @@ test.snapshot({
 		'let valid; /* comment */ try { new URL(value); valid = true; } catch { valid = false; }',
 		'let valid; try { new URL(valid); valid = true; } catch { valid = false; }',
 		'let valid; try { new URL(value); valid = true; } catch { valid = false; } valid = maybe;',
-		'const value = {toString() { return valid; }}; let valid; try { new URL(value); valid = true; } catch { valid = false; }',
 		'try { new URL(value); valid = true; } catch (error) { valid = false; }',
 		moduleFunction('try { new URL(value); return true; } catch { return false; }'),
 		moduleAliasFunction('try { new NodeURL(value); return true; } catch { return false; }'),

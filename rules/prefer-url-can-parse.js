@@ -1,13 +1,13 @@
 import {findVariable, hasSideEffect} from '@eslint-community/eslint-utils';
 import {
 	isNewExpression,
-	isCallExpression,
 	isBooleanLiteral,
 } from './ast/index.js';
 import {
 	containsNode,
 	getCallArgumentText,
 	getCommentSafeProblem,
+	getConstVariableInitializer,
 	isGlobalIdentifier,
 	isSameIdentifier,
 	isTypeOnlyDefinition,
@@ -76,40 +76,43 @@ const isUrlConstructor = (node, context) => {
 	return variable?.defs.some(definition => isUrlImport(definition)) ?? false;
 };
 
-const isGlobalSymbolCall = (node, context) => {
+const isGlobalSymbolExpression = (node, context) => {
 	node = unwrapChainAndTypeScriptExpression(node);
 
-	return isCallExpression(node, {
-		name: 'Symbol',
-	})
-	&& isGlobalOrErasedIdentifier(node.callee, context, 'Symbol');
-};
-
-const isGlobalSymbolMemberExpression = (node, context) => {
-	node = unwrapChainAndTypeScriptExpression(node);
-
-	if (node.type !== 'MemberExpression') {
-		return false;
+	if (node.type === 'CallExpression') {
+		node = unwrapChainAndTypeScriptExpression(node.callee);
+		if (isGlobalOrErasedIdentifier(node, context, 'Symbol')) {
+			return true;
+		}
 	}
 
-	const object = unwrapChainAndTypeScriptExpression(node.object);
-	return isGlobalOrErasedIdentifier(object, context, 'Symbol');
+	return node.type === 'MemberExpression'
+		&& isGlobalOrErasedIdentifier(unwrapChainAndTypeScriptExpression(node.object), context, 'Symbol');
 };
 
-const isObviouslyUnsafeUrlArgument = (node, context) =>
-	isGlobalSymbolCall(node, context)
-	|| isGlobalSymbolMemberExpression(node, context);
+// `canParse()` still throws if string coercion fails before URL parsing.
+const hasPotentiallyThrowingCoercion = (node, context) => {
+	node = unwrapChainAndTypeScriptExpression(node);
+	return node.type === 'ObjectExpression'
+		|| node.type === 'ClassExpression'
+		|| isGlobalSymbolExpression(node, context);
+};
 
-const isUnsafeUrlArgumentNode = (node, context) =>
-	isObviouslyUnsafeUrlArgument(node, context)
-	|| node.type === 'ObjectExpression'
-	|| node.type === 'ClassExpression'
-	|| node.type === 'TaggedTemplateExpression'
-	|| (node.type === 'TemplateLiteral' && node.expressions.length > 0);
+const isUnsafeUrlArgumentNode = (node, argument, context) => {
+	// An argument or array element is coerced. A property receiver need not be.
+	const initializer = node === argument || node.parent.type === 'ArrayExpression'
+		? getConstVariableInitializer(unwrapChainAndTypeScriptExpression(node), context)
+		: undefined;
+	return hasPotentiallyThrowingCoercion(node, context)
+		// A loop binding or ambient declaration without an initializer does not establish that coercion is safe.
+		|| (initializer !== undefined && (!initializer || hasPotentiallyThrowingCoercion(initializer, context)))
+		|| node.type === 'TaggedTemplateExpression'
+		|| (node.type === 'TemplateLiteral' && node.expressions.length > 0);
+};
 
 const hasUnsafeUrlArgument = (newUrlExpression, context) =>
 	newUrlExpression.arguments.some(argument =>
-		containsNode(argument, context, node => isUnsafeUrlArgumentNode(node, context))
+		containsNode(argument, context, node => isUnsafeUrlArgumentNode(node, argument, context))
 		|| hasSideEffect(argument, context.sourceCode, {considerImplicitTypeConversion: true}),
 	);
 
