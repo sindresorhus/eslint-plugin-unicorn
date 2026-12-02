@@ -13,9 +13,9 @@
 
 When the index is unused, iterate the array directly. When the value is unused, use `Array#keys()`.
 
-This rule intentionally only reports `for…of` loops, and only when the receiver is known to be an array. The transformation is unsafe for other built-ins, for example `Map`, whose `.entries()` and direct iteration both yield `[key, value]`.
+The rule checks `for…of` loops over known arrays and typed arrays. Other collections can yield different values.
 
-Without [TypeScript type information](https://typescript-eslint.io/getting-started/typed-linting/), only arrays recognized through syntax (an array literal, `Array()`/`new Array()`, `Array.from()`/`Array.of()`) or a simple type annotation are reported.
+Without [type information](https://typescript-eslint.io/getting-started/typed-linting/), the rule recognizes array literals, constructors, factories, and simple type annotations.
 
 ## Examples
 

@@ -24,6 +24,16 @@ test({
 			output: 'for (const {/* keep */ value} of [{value: 1}]) { use(value); }',
 			errors: [{messageId: 'unused-index'}],
 		},
+		{
+			code: 'for (const [, value] of [1].entries()) { use(value); eval("unrelated"); }',
+			output: 'for (const value of [1]) { use(value); eval("unrelated"); }',
+			errors: [{messageId: 'unused-index'}],
+		},
+		{
+			code: 'for (const [index, value] of [1].entries()) { use(value); eval?.("unrelated"); }',
+			output: 'for (const value of [1]) { use(value); eval?.("unrelated"); }',
+			errors: [{messageId: 'unused-index'}],
+		},
 	],
 });
 
@@ -45,13 +55,17 @@ for (const languageOptions of [
 			'/** @param {Map<number, string>} values */ function run(values) { for (const [, value] of values.entries()) { consume(value); } }',
 			'/** @param {?Array<number>} values */ function run(values) { for (const [, value] of values.entries()) { consume(value); } }',
 			'/** @param {Array<number> | Set<number>} values */ function run(values) { for (const [, value] of values.entries()) { consume(value); } }',
-			'/** @param {Uint8Array} values */ function run(values) { for (const [index] of values.entries()) { consume(index); } }',
 			'/** @returns {Array<number>} */ async function read() { return source; } for (const [, value] of read().entries()) { consume(value); }',
 			'/** @param {() => Array<number>} read */ function run(read) { for (const [, value] of read.entries()) { consume(value); } }',
 			'/** @returns {Array<number>} */ function read() { return source; } function run(values = read()) { for (const [index] of values.entries()) { consume(index); } }',
 		].map(code => ({code, filename: 'file.ts'})),
 		invalid: [
 			...[
+				[
+					'/** @param {Uint8Array} values */ function run(values) { for (const [index] of values.entries()) { consume(index); } }',
+					'/** @param {Uint8Array} values */ function run(values) { for (const index of values.keys()) { consume(index); } }',
+					'unused-value',
+				],
 				[
 					'/** @param {Array<number>} values */ function run(values) { for (const [, value] of values.entries()) { consume(value); } }',
 					'/** @param {Array<number>} values */ function run(values) { for (const value of values) { consume(value); } }',
@@ -163,6 +177,10 @@ test.snapshot({
 		'for (const [index, value] of [].entries()) {\n\tfoo(index, value);\n}',
 		// Index captured by a closure inside the body counts as used.
 		'for (const [index, value] of [].entries()) {\n\tsetTimeout(() => foo(index));\n\tbar(value);\n}',
+		// Direct eval can read the binding without a static reference.
+		'for (const [index, value] of [1].entries()) { consume(value); eval("index"); }',
+		'for (const [index, value] of [1].entries()) { consume(index); (() => eval("value"))(); }',
+		'for (const [index, {value = eval("index")}] of [{}].entries()) { consume(value); }',
 		// Index reassigned inside the body counts as used.
 		'for (const [index, value] of [].entries()) {\n\tindex = 0;\n\tfoo(value);\n}',
 		// Not an array destructuring.
@@ -190,8 +208,6 @@ test.snapshot({
 		// Computed/non-`entries` member.
 		'for (const [, value] of [].keys()) {\n\tfoo(value);\n}',
 		'for (const [, value] of [][foo]()) {\n\tfoo(value);\n}',
-		// Typed array receiver is intentionally not covered.
-		'for (const [, value] of new Int8Array().entries()) {\n\tfoo(value);\n}',
 		// Unknown receiver via a non-null assertion (no type information).
 		typescript('for (const [, value] of foo!.entries()) {\n\tbar(value);\n}'),
 		// `satisfies` keeps the receiver's own (unknown) type, so it is not recognized as an array.
@@ -258,4 +274,12 @@ test.snapshot({
 		'for(let[,value]of[].entries()){\n\tfoo(value);\n}',
 		'for (const [index, /* value */] of [].entries()) {\n\tfoo(index);\n}',
 	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		['for (const [, value] of new Int8Array([3, -1]).entries()) consume(value);', 'for (const value of new Int8Array([3, -1])) consume(value);', 'unused-index'],
+		['for (const [index] of BigInt64Array.of(0n, 2n).entries()) consume(index);', 'for (const index of BigInt64Array.of(0n, 2n).keys()) consume(index);', 'unused-value'],
+	].map(([code, output, messageId]) => ({code, output, errors: [{messageId}]})),
 });

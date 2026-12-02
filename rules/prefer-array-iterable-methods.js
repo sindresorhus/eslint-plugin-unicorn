@@ -1,30 +1,19 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {isMethodCall} from './ast/index.js';
+import {isDirectEvalCall, isMethodCall} from './ast/index.js';
 import {removeMethodCall} from './fix/index.js';
-import {getParenthesizedRange, isArray, wouldRemoveComments} from './utils/index.js';
+import {getForOfDeclarationPattern} from './shared/for-of-collection-loop.js';
+import {
+	containsNode,
+	getParenthesizedRange,
+	isIndexedCollection,
+	wouldRemoveComments,
+} from './utils/index.js';
 
 const MESSAGE_ID_UNUSED_INDEX = 'unused-index';
 const MESSAGE_ID_UNUSED_VALUE = 'unused-value';
 const messages = {
 	[MESSAGE_ID_UNUSED_INDEX]: 'Prefer iterating the array directly over `Array#entries()` when the index is unused.',
 	[MESSAGE_ID_UNUSED_VALUE]: 'Prefer `Array#keys()` over `Array#entries()` when the value is unused.',
-};
-
-const getArrayPattern = node => {
-	if (
-		node.type !== 'VariableDeclaration'
-		|| (node.kind !== 'const' && node.kind !== 'let')
-		|| node.declarations.length !== 1
-	) {
-		return;
-	}
-
-	const {id} = node.declarations[0];
-
-	// `[value]`/`[value,]` has one element (a trailing elision is not a slot); `[, value]` has two.
-	if (id.type === 'ArrayPattern' && (id.elements.length === 1 || id.elements.length === 2)) {
-		return id;
-	}
 };
 
 const isElementUnused = (element, context) => {
@@ -56,8 +45,12 @@ const create = context => {
 			return;
 		}
 
-		const arrayPattern = getArrayPattern(node.left);
-		if (!arrayPattern) {
+		const arrayPattern = getForOfDeclarationPattern(node.left);
+		// `[value]`/`[value,]` has one element (a trailing elision is not a slot); `[, value]` has two.
+		if (
+			arrayPattern?.type !== 'ArrayPattern'
+			|| (arrayPattern.elements.length !== 1 && arrayPattern.elements.length !== 2)
+		) {
 			return;
 		}
 
@@ -69,7 +62,7 @@ const create = context => {
 				optionalCall: false,
 				optionalMember: false,
 			})
-			|| !isArray(entriesCall.callee.object, context)
+			|| !isIndexedCollection(entriesCall.callee.object, context)
 		) {
 			return;
 		}
@@ -81,6 +74,11 @@ const create = context => {
 
 		// Only report when exactly one of the two is unused.
 		if (isIndexUnused === isValueUnused) {
+			return;
+		}
+
+		// A direct `eval()` can use an otherwise unreferenced binding.
+		if ((isIndexUnused ? indexElement : valueElement) && containsNode(node, context, isDirectEvalCall)) {
 			return;
 		}
 

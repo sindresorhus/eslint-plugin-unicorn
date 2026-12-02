@@ -850,15 +850,19 @@ for (const {name, rule, code, output = code, value, reported = true, suggestion,
 		reported: false,
 	},
 	{
-		name: 'documented typed array entries retain the array-only iteration boundary',
+		name: 'documented typed array entries preserve iteration values after autofix',
 		rule: 'prefer-array-iterable-methods',
 		code: [
 			'/** @param {Uint8Array} values */ function run(values) {',
 			'const output = []; for (const [, value] of values.entries()) { output.push(value); } return JSON.stringify(output);',
 			'} run(new Uint8Array([255, 0]));',
 		].join('\n'),
+		output: [
+			'/** @param {Uint8Array} values */ function run(values) {',
+			'const output = []; for (const value of values) { output.push(value); } return JSON.stringify(output);',
+			'} run(new Uint8Array([255, 0]));',
+		].join('\n'),
 		value: '[255,0]',
-		reported: false,
 	},
 	{
 		name: 'documented forEach conversion preserves value and index pairing',
