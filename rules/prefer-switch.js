@@ -5,6 +5,7 @@ import {
 	getIndentString,
 	getLinebreak,
 	getLogicalExpressionOperands,
+	hasPossibleSideEffect,
 	wouldRemoveComments,
 } from './utils/index.js';
 
@@ -200,20 +201,22 @@ function fix({discriminant, ifStatements}, context, options) {
 		}
 
 		// A repeated `case` label is unreachable. The branch is already dead in the `else-if` chain, but the fix should not produce a duplicate label. `case '1':` and `case "1":` are the same label, so the value is compared, not the text.
-		const caseLabels = new Set();
+		const staticLabels = new Set();
+		const sourceLabels = new Set();
 		for (const {compareExpressions} of ifStatements) {
 			for (const {left, right} of compareExpressions) {
 				const node = isSame(left, discriminant) ? right : left;
-				const staticValue = getStaticValue(node, context.sourceCode.getScope(node));
-				const label = staticValue
-					? `value:${typeof staticValue.value}:${String(staticValue.value)}`
-					: `text:${sourceCode.getText(node)}`;
+				const result = getStaticValue(node, sourceCode.getScope(node));
+				const value = result?.value;
+				const isStaticPrimitive = result && (value === null || !['object', 'function'].includes(typeof value));
+				const labels = isStaticPrimitive ? staticLabels : sourceLabels;
+				const label = isStaticPrimitive ? value : sourceCode.getText(node);
 
-				if (caseLabels.has(label)) {
+				if (labels.has(label)) {
 					abort();
 				}
 
-				caseLabels.add(label);
+				labels.add(label);
 			}
 		}
 
@@ -327,15 +330,15 @@ const create = context => {
 			};
 
 			if (
-				!hasSideEffect(discriminant, sourceCode)
-				&& ifStatements.every(({statement}) => !hasBreakInside(breakStatements, statement, context))
+				!hasPossibleSideEffect(discriminant, context)
+				&& !hasBreakInside(breakStatements, node, context)
 			) {
 				const switchFix = fix({discriminant, ifStatements}, context, options);
 
 				// A `switch` reads the discriminant once, the `else-if` chain reads it once per branch. A getter can return a different value each time, which changes not only how often it is read but which branch runs, so that is offered as a suggestion. A case value with side effects can change the discriminant before a later branch reads it, so it is suggested too.
 				if (
 					hasSideEffect(discriminant, sourceCode, {considerGetters: true})
-					|| ifStatements.some(({statement}) => hasSideEffect(statement.test, sourceCode))
+					|| ifStatements.some(({statement}) => hasPossibleSideEffect(statement.test, context))
 				) {
 					problem.suggest = [
 						{

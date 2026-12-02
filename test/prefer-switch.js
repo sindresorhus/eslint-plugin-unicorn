@@ -1,7 +1,76 @@
+import {test as nodeTest} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {Linter} from 'eslint';
+import {parse} from 'espree';
 import outdent from 'outdent';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+const config = {
+	plugins: {fixture: {rules: {'prefer-switch': rule}}},
+	rules: {'fixture/prefer-switch': 'error'},
+};
+const linter = new Linter();
+
+nodeTest('compares object case labels without string coercion', t => {
+	const objectLabel = 'const value = 2; let result; if (value === {toString: 0}) {result = 1;} else if (value === 2) {result = 2;} else if (value === 3) {result = 3;} result;';
+	const {fixed, output, messages} = linter.verifyAndFix(objectLabel, config);
+	t.assert.strictEqual(fixed, true);
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.strictEqual(runInNewContext(output), runInNewContext(objectLabel));
+});
+
+nodeTest('suggests a switch when a tagged case label can change the discriminant', t => {
+	const taggedLabel = outdent`
+		let value = 0;
+		function advance() { value = 2; return 7; }
+		let result = 'default';
+		if (value === advance\`\`) { result = 'first'; }
+		else if (value === 2) { result = 'second'; }
+		else if (value === 3) { result = 'third'; }
+		result;
+	`;
+	const [problem] = linter.verify(taggedLabel, config);
+	t.assert.strictEqual(problem.fix, undefined);
+	const {fix} = problem.suggestions[0];
+	const suggestion = taggedLabel.slice(0, fix.range[0]) + fix.text + taggedLabel.slice(fix.range[1]);
+	t.assert.strictEqual(runInNewContext(taggedLabel), 'second');
+	t.assert.strictEqual(runInNewContext(suggestion), 'default');
+});
+
+nodeTest('checks outside break statements once for a whole chain', t => {
+	const breakCount = 300;
+	let breakRangeReads = 0;
+	const parser = {
+		parse(code, options) {
+			const ast = parse(code, options);
+			for (const {body} of ast.body.slice(0, breakCount)) {
+				const [statement] = body.body;
+				const {range} = statement;
+				Object.defineProperty(statement, 'range', {
+					get() {
+						breakRangeReads++;
+						return range;
+					},
+				});
+			}
+
+			return ast;
+		},
+	};
+	const code = 'while (open) { break; }\n'.repeat(breakCount)
+		+ Array.from({length: 80}, (_, index) => `if (value === ${index}) { handle(${index}); }`).join(' else ');
+	const messages = new Linter().verify(code, {
+		languageOptions: {parser},
+		plugins: {fixture: {rules: {'prefer-switch': rule}}},
+		rules: {'fixture/prefer-switch': 'error'},
+	});
+
+	t.assert.strictEqual(messages.length, 1);
+	t.assert.ok(messages[0].fix);
+	t.assert.ok(breakRangeReads < breakCount * 20, `read ${breakRangeReads} ranges for ${breakCount} breaks`);
+});
 
 test({
 	valid: [
