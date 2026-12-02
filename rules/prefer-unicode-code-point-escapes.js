@@ -368,6 +368,10 @@ function getRegexProblem(node) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
+	if (context.languageOptions.ecmaVersion < 2015) {
+		return;
+	}
+
 	context.on('Literal', node => {
 		if (
 			isStringLiteral(node)

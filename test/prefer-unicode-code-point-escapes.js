@@ -7,6 +7,15 @@ import {getTester, parsers} from './utils/test.js';
 const {test: ruleTest} = getTester(import.meta);
 const RULE_ID = 'unicorn/prefer-unicode-code-point-escapes';
 
+ruleTest({
+	testerOptions: {languageOptions: {ecmaVersion: 5, sourceType: 'script'}},
+	valid: [
+		String.raw`'use strict'; var value = '\u2661';`,
+		String.raw`'use strict'; var pattern = /\u2661/;`,
+	],
+	invalid: [],
+});
+
 ruleTest.snapshot({
 	valid: [
 		String.raw`const foo = '\u{7A}'`,
