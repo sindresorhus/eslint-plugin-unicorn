@@ -8,15 +8,6 @@ export const isComparableStaticValue = value =>
 		&& typeof value !== 'function'
 	);
 
-const isSameValueZero = (left, right) =>
-	left === right
-	|| (
-		typeof left === 'number'
-		&& typeof right === 'number'
-		&& Number.isNaN(left)
-		&& Number.isNaN(right)
-	);
-
 const undefinedStaticValueResult = {value: undefined};
 
 const getComparableStaticElementValueResult = (element, context) => {
@@ -30,34 +21,13 @@ const getComparableStaticElementValueResult = (element, context) => {
 		return;
 	}
 
-	return {value: result.value};
-};
-
-const isDuplicateValue = (leftElementData, rightElementData) => {
-	const {element: leftElement, staticValueResult: leftStaticValueResult} = leftElementData;
-	const {element: rightElement, staticValueResult: rightStaticValueResult} = rightElementData;
-
-	if (
-		leftStaticValueResult
-		&& rightStaticValueResult
-	) {
-		return isSameValueZero(leftStaticValueResult.value, rightStaticValueResult.value);
-	}
-
-	if (
-		!leftElement
-		|| !rightElement
-		|| leftElement.type === 'Literal'
-		|| rightElement.type === 'Literal'
-	) {
-		return false;
-	}
-
-	return isSameReference(leftElement, rightElement);
+	return result;
 };
 
 const getDuplicateArrayElements = (elements, context) => {
-	const checkedElementData = [];
+	const staticValues = new Set();
+	const staticReferences = [];
+	const unknownReferences = [];
 	const duplicateElements = [];
 
 	for (const element of elements) {
@@ -65,15 +35,22 @@ const getDuplicateArrayElements = (elements, context) => {
 			continue;
 		}
 
-		const elementData = {
-			element,
-			staticValueResult: getComparableStaticElementValueResult(element, context),
-		};
-		if (checkedElementData.some(checkedData => isDuplicateValue(checkedData, elementData))) {
-			duplicateElements.push(element);
+		const result = getComparableStaticElementValueResult(element, context);
+		let isDuplicate = result !== undefined && staticValues.has(result.value);
+		if (result) {
+			staticValues.add(result.value);
 		}
 
-		checkedElementData.push(elementData);
+		// For known values, only fall back to reference comparison against unknown values.
+		if (element && element.type !== 'Literal') {
+			const hasMatch = references => references.some(previous => isSameReference(previous, element));
+			isDuplicate ||= hasMatch(unknownReferences) || (!result && hasMatch(staticReferences));
+			(result ? staticReferences : unknownReferences).push(element);
+		}
+
+		if (isDuplicate) {
+			duplicateElements.push(element);
+		}
 	}
 
 	return duplicateElements;

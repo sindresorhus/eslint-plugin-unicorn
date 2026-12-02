@@ -3,6 +3,15 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+const distinctNumbers = Array.from({length: 4000}, (_, index) => String(-index)).join(', ');
+test({
+	valid: ['new Set([{}, /x/, {}, /x/, 1n, 1, "1"])'],
+	invalid: [{
+		code: `new Set([${distinctNumbers}, -3999, unknown, NaN, -0, unknown, NaN]);`,
+		errors: ['-3999', '-0', 'unknown', 'NaN'].map(value => ({messageId: 'no-duplicate-set-values', data: {value}})),
+	}],
+});
+
 test.snapshot({
 	valid: [
 		'new Set([1, 2, "1"])',
