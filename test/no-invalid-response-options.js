@@ -187,6 +187,24 @@ testRule({
 	valid: [],
 	invalid: [
 		{
+			code: 'const undefined = 204; new Response("body", {status: undefined});',
+			errors: [{
+				messageId: 'body-with-null-body-status',
+				suggestions: [{messageId: 'remove-body', output: 'const undefined = 204; new Response(void 0, {status: undefined});'}],
+			}],
+		},
+		{
+			code: 'const undefined = 200; Response.redirect(url, undefined);',
+			errors: [{messageId: 'invalid-redirect-status', suggestions: []}],
+		},
+		{
+			code: 'function create(undefined) { return new Response("body", {status: 204}); }',
+			errors: [{
+				messageId: 'body-with-null-body-status',
+				suggestions: [{messageId: 'remove-body', output: 'function create(undefined) { return new Response(void 0, {status: 204}); }'}],
+			}],
+		},
+		{
 			code: 'new Response("", {status: 204});',
 			errors: [{
 				messageId: 'body-with-null-body-status',

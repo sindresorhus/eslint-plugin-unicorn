@@ -1,6 +1,11 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
-import {isNewExpression, isMethodCall, isUndefinedValue} from './ast/index.js';
-import {getConstVariableInitializer, getStaticValueForControlFlow, unwrapTypeScriptExpression} from './utils/index.js';
+import {isNewExpression, isMethodCall} from './ast/index.js';
+import {
+	getConstVariableInitializer,
+	getStaticValueForControlFlow,
+	isGlobalNameAvailable,
+	unwrapTypeScriptExpression,
+} from './utils/index.js';
 
 /**
 @import * as ESLint from 'eslint';
@@ -93,7 +98,7 @@ Get a known primitive status after Web IDL unsigned short conversion, without in
 */
 function getStatus(node, context, defaultStatus) {
 	node = unwrapTypeScriptExpression(node);
-	if (isUndefinedValue(node)) {
+	if (node.type === 'UnaryExpression' && node.operator === 'void') {
 		return defaultStatus;
 	}
 
@@ -150,7 +155,7 @@ function getBodyProblem(node, status, context) {
 
 	problem.suggest = [{
 		messageId: MESSAGE_ID_REMOVE_BODY,
-		fix: fixer => fixer.replaceText(node, 'undefined'),
+		fix: fixer => fixer.replaceText(node, isGlobalNameAvailable('undefined', node, context) ? 'undefined' : 'void 0'),
 	}];
 	return problem;
 }
