@@ -91,22 +91,9 @@ const getExpectedHeadText = ({style, decorators, exportText, sourceCode, indent,
 
 const canFix = ({headRange, decorators, exportToken, defaultToken, sourceCode}) => {
 	const isInsideDecorator = nodeOrToken => decorators.some(decorator => isInRange(sourceCode.getRange(decorator), nodeOrToken, sourceCode));
-	const allowedTokens = new Set([
-		exportToken,
-		defaultToken,
-	].filter(Boolean));
 
-	const hasUnexpectedToken = sourceCode.ast.tokens
-		.filter(token => isInRange(headRange, token, sourceCode))
-		.some(token => !allowedTokens.has(token) && !isInsideDecorator(token));
-
-	if (hasUnexpectedToken) {
-		return false;
-	}
-
-	return sourceCode.getAllComments()
-		.filter(comment => isInRange(headRange, comment, sourceCode))
-		.every(comment => isInsideDecorator(comment));
+	return sourceCode.getTokens({range: headRange}, {includeComments: true})
+		.every(token => token === exportToken || token === defaultToken || isInsideDecorator(token));
 };
 
 const getProblem = ({exportDeclaration, expectedStyle, context}) => {

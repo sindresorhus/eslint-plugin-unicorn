@@ -1,7 +1,40 @@
+import {test as nodeTest} from 'node:test';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+nodeTest('checks only tokens near each decorated export', t => {
+	let tokenCount;
+	let tokenReads = 0;
+	const parser = {
+		parseForESLint(...arguments_) {
+			const result = parsers.typescript.implementation.parseForESLint(...arguments_);
+			tokenCount = result.ast.tokens.length;
+			result.ast.tokens = new Proxy(result.ast.tokens, {
+				get(tokens, key, receiver) {
+					if (typeof key === 'string' && /^\d+$/v.test(key)) {
+						tokenReads++;
+					}
+
+					return Reflect.get(tokens, key, receiver);
+				},
+			});
+			return result;
+		},
+	};
+	const code = Array.from({length: 100}, (_, index) => `export @decorator class Class${index} {}`).join('\n');
+	const messages = new Linter().verify(code, {
+		languageOptions: {parser},
+		plugins: {fixture: {rules: {'consistent-export-decorator-position': rule}}},
+		rules: {'fixture/consistent-export-decorator-position': 'error'},
+	});
+
+	t.assert.strictEqual(messages.length, 100);
+	t.assert.ok(messages.every(message => message.fix));
+	t.assert.ok(tokenReads < tokenCount * 20, `read ${tokenReads} entries for ${tokenCount} tokens`);
+});
 
 const typescriptParser = {
 	languageOptions: {
