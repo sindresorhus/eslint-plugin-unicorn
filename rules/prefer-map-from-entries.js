@@ -3,12 +3,14 @@ import {
 	escapeString,
 	getCallArgumentText,
 	getCommentSafeProblem,
+	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticPropertyName,
 	hasTypeArguments,
 	isFirstTokenOfExpressionStatement,
 	isGlobalNameAvailable,
 	isTypeScriptExpressionWrapper,
+	isTypeScriptSource,
 	needsSemicolon,
 } from './utils/index.js';
 import {containsOptionalChain} from './utils/comparison.js';
@@ -18,8 +20,10 @@ import {
 } from './ast/index.js';
 
 const MESSAGE_ID = 'prefer-map-from-entries';
+const MESSAGE_ID_SUGGESTION = 'prefer-map-from-entries/suggestion';
 const messages = {
 	[MESSAGE_ID]: 'Prefer `new Map()` over `Object.fromEntries()` when using the result as a map.',
+	[MESSAGE_ID_SUGGESTION]: 'Convert the object to a `Map`.',
 };
 
 const objectIterableMethods = [
@@ -396,17 +400,21 @@ const create = context => {
 			return;
 		}
 
+		const calleeRange = getParenthesizedRange(node.init.callee, context);
+		const fix = function * (fixer) {
+			yield fixer.replaceTextRange(calleeRange, 'new Map');
+
+			for (const operation of operations) {
+				yield fixer.replaceText(operation.node, operation.getReplacement());
+			}
+		};
+
 		let problem = getCommentSafeProblem(context, {
 			node: node.init,
 			messageId: MESSAGE_ID,
-			* fix(fixer) {
-				yield fixer.replaceText(node.init.callee, 'new Map');
-
-				for (const operation of operations) {
-					yield fixer.replaceText(operation.node, operation.getReplacement());
-				}
-			},
-		}, node.init.callee);
+			// With strict null checks, `Map#get()` can introduce `undefined` into the inferred value type.
+			...(isTypeScriptSource(node, context) ? {suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]} : {fix}),
+		}, calleeRange);
 
 		for (const operation of operations) {
 			problem = getCommentSafeProblem(context, problem, operation.node);
@@ -428,6 +436,7 @@ const config = {
 			recommended: 'unopinionated',
 		},
 		fixable: 'code',
+		hasSuggestions: true,
 		schema: [],
 		messages,
 		languages: [

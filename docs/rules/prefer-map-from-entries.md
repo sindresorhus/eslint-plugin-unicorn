@@ -4,7 +4,7 @@
 
 💼 This rule is enabled in the following [configs](https://github.com/sindresorhus/eslint-plugin-unicorn#recommended-config): ✅ `recommended`, ☑️ `unopinionated`.
 
-🔧 This rule is automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/latest/user-guide/command-line-interface#--fix).
+🔧💡 This rule is automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/latest/user-guide/command-line-interface#--fix) and manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
 
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
@@ -14,6 +14,8 @@ Use a [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/
 This rule only reports variables where the initializer and all references can be converted together. Unsupported references and unknown entry shapes are ignored instead of partially converting the variable.
 
 Array-index keys are ignored because object key ordering does not always match `Map` iteration semantics.
+
+In TypeScript, the conversion is an editor suggestion because `Map#get()` can add `undefined` to the inferred value type.
 
 ## Examples
 

@@ -15,7 +15,7 @@ import {
 	isKnownNonNumber,
 	isNumber,
 	isString,
-	isTypeScriptFile,
+	isTypeScriptSource,
 	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -162,9 +162,7 @@ const create = context => {
 			return;
 		}
 
-		const scriptKind = context.sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(conditionalExpression)?.getSourceFile().scriptKind;
-		// TypeScript's public `ScriptKind.TS` and `ScriptKind.TSX` values.
-		const isTypeScript = isTypeScriptFile(context.physicalFilename) || scriptKind === 3 || scriptKind === 4;
+		const isTypeScript = isTypeScriptSource(conditionalExpression, context);
 
 		if ([left, right].some(node => isTypeScript
 			? !isNumber(node, context)

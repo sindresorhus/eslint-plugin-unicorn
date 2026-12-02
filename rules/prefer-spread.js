@@ -20,7 +20,7 @@ import {
 	isTypeParameterType,
 	hasUnparenthesizedOptionalChainElement,
 	isTypeScriptExpressionWrapper,
-	isTypeScriptFile,
+	isTypeScriptSource,
 	isDefaultLibrarySymbol,
 	getStaticValueIfNoSideEffects,
 	hasPossibleSideEffect,
@@ -403,9 +403,7 @@ function methodCallToSpread(node, context) {
 }
 
 function shouldSuggestSpread(node, context, array) {
-	const scriptKind = context.sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(node)?.getSourceFile().scriptKind;
-	// TypeScript's public `ScriptKind.TS` and `ScriptKind.TSX` values.
-	if (!isTypeScriptFile(context.physicalFilename) && scriptKind !== 3 && scriptKind !== 4) {
+	if (!isTypeScriptSource(node, context)) {
 		return false;
 	}
 

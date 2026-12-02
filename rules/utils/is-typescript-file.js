@@ -11,6 +11,23 @@ export default function isTypeScriptFile(filename) {
 }
 
 /**
+Whether a node belongs to TypeScript source, including TypeScript parsed inside a component file.
+
+@param {import('estree').Node} node
+@param {import('eslint').Rule.RuleContext} context
+@returns {boolean}
+*/
+export function isTypeScriptSource(node, context) {
+	if (isTypeScriptFile(context.physicalFilename)) {
+		return true;
+	}
+
+	const scriptKind = context.sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(node)?.getSourceFile().scriptKind;
+	// TypeScript's public `ScriptKind.TS` and `ScriptKind.TSX` values.
+	return scriptKind === 3 || scriptKind === 4;
+}
+
+/**
 Whether the path names a TypeScript declaration file, including asset declarations such as `styles.d.css.ts`.
 
 @param {string} filename

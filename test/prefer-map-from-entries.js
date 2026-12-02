@@ -4,6 +4,28 @@ import parsers from './utils/parsers.js';
 
 const {test} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		{
+			filename: 'file.ts',
+			code: 'const lookup = Object.fromEntries(Object.entries({foo: 1})); const number: number = lookup.foo;',
+			errors: [{
+				messageId: 'prefer-map-from-entries',
+				suggestions: [{
+					messageId: 'prefer-map-from-entries/suggestion',
+					output: 'const lookup = new Map(Object.entries({foo: 1})); const number: number = lookup.get(\'foo\');',
+				}],
+			}],
+		},
+		{
+			filename: 'file.ts',
+			code: 'const lookup = Object.fromEntries(Object.entries({foo: 1})); const number: number = lookup /* keep */ .foo;',
+			errors: [{messageId: 'prefer-map-from-entries', suggestions: 0}],
+		},
+	],
+});
+
 // Computed keys with tagged calls or spreads must keep their evaluation.
 test({
 	valid: [
@@ -268,4 +290,16 @@ test.snapshot({
 			Object.keys(object);
 		`,
 	],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'const keyMap = (Object.fromEntries)([["key", value]]); keyMap.key;',
+		output: 'const keyMap = new Map([["key", value]]); keyMap.get(\'key\');',
+		errors: 1,
+	}, {
+		code: 'const keyMap = (/* keep */ Object.fromEntries)([["key", value]]); keyMap.key;',
+		errors: 1,
+	}],
 });

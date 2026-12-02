@@ -109,7 +109,7 @@ Message:
 > 1 | const object = Object.fromEntries(Object.entries(source)); object.foo;
     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`new Map()\` over \`Object.fromEntries()\` when using the result as a map.
 
-Output:
+Suggestion 1/1: Convert the object to a \`Map\`.:
   1 | const object = new Map(Object.entries(source)); object.get('foo');
 
 `;
@@ -566,7 +566,7 @@ Message:
 > 1 | const object = Object.fromEntries(Object.entries(source)); object["foo" as const];
     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`new Map()\` over \`Object.fromEntries()\` when using the result as a map.
 
-Output:
+Suggestion 1/1: Convert the object to a \`Map\`.:
   1 | const object = new Map(Object.entries(source)); object.get('foo');
 
 `;
