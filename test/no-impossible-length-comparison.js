@@ -26,6 +26,9 @@ test({
 		'if (array.length <= 0) {}',
 		'if (array.length > 0) {}',
 		'if (array.length >= 1) {}',
+		'if (array.length < 0.5) {}',
+		'if (array.length >= 0.5) {}',
+		'const dimensions = {length: 1.5}; if (dimensions.length === 1.5) {}',
 		'if (array.length < minimumLength) {}',
 		'if (array.length < Number.POSITIVE_INFINITY) {}',
 		'if (array?.length >= 0) {}',
@@ -102,6 +105,23 @@ if (object.length >= 0) {}`,
 		'const foo = {length: 1}; Object.assign(foo, {[key]: -1}); if (foo.length < 0) {}',
 	],
 	invalid: [
+		{
+			code: 'if ([].length === 0.5) {}',
+			errors: [lengthAlwaysFalseError],
+		},
+		{
+			code: 'if (1.5 != new Set().size) {}',
+			errors: [sizeAlwaysTrueError],
+		},
+		{
+			code: 'const fraction = 1.5; if (new Map().size == fraction) {}',
+			errors: [sizeAlwaysFalseError],
+		},
+		{
+			code: 'if ((array.length as number) !== 1.5) {}',
+			languageOptions: {parser: parsers.typescript},
+			errors: [lengthAlwaysTrueError],
+		},
 		{
 			code: 'if (array.length < 0) {}',
 			errors: [lengthAlwaysFalseError],

@@ -54,6 +54,9 @@ function getConstantResult({operator, value}) {
 		return;
 	}
 
+	// An integer outside the safe range is still an integer.
+	// eslint-disable-next-line unicorn/prefer-number-is-safe-integer
+	const canEqualCount = value >= 0 && Number.isInteger(value);
 	switch (operator) {
 		case '<': {
 			return value <= 0 ? false : undefined;
@@ -73,12 +76,12 @@ function getConstantResult({operator, value}) {
 
 		case '===':
 		case '==': {
-			return value < 0 ? false : undefined;
+			return canEqualCount ? undefined : false;
 		}
 
 		case '!==':
 		case '!=': {
-			return value < 0 ? true : undefined;
+			return canEqualCount ? undefined : true;
 		}
 
 		// Every operator in `flipOperator` has a case above.

@@ -7,7 +7,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-The `length` property of arrays and strings, and the `size` property of built-in collections, represent a count, so they cannot be negative. Comparing them against a negative bound, or checking whether they are at least zero, is either always `false` or always `true`, which usually means the wrong value or comparison operator was used.
+Array and string `length` and built-in collection `size` are non-negative integers. Negative-bound comparisons, equality tests against fractions, and checks for at least zero have a constant result.
 
 ## Examples
 
