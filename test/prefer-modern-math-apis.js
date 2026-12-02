@@ -3,6 +3,15 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: ['Math.sqrt((1 ** 2 + 2 ** 2) + (3 ** 2 + other));'],
+	invalid: [{
+		code: 'void Math.sqrt((1 ** 2 + 2 ** 2) + (3 ** 2 + 4 ** 2));',
+		output: 'void Math.hypot(1, 2, 3, 4);',
+		errors: [{messageId: 'prefer-modern-math-apis', suggestions: []}],
+	}],
+});
+
 // Math constants have specified values and reuse the numeric safety checks
 test({
 	valid: [],
@@ -13,6 +22,9 @@ test({
 		]),
 		['Math.log(-Math.PI) / Math.LN2;', 'Math.log2(-Math.PI);'],
 		['Math.LOG10E * Math.log(-Math.E);', 'Math.log10(-Math.E);'],
+		['function calculate() { return(Math.log(1)) / Math.LN2; }', 'function calculate() { return Math.log2(1); }'],
+		['function fail() { throw(Math.log(0)) * Math.LOG10E; }', 'function fail() { throw Math.log10(0); }'],
+		['if (ready) {} else(Math.LOG2E) * Math.log(1);', 'if (ready) {} else Math.log2(1);'],
 		['const value = Math.PI; Math.sqrt(value * value);', 'const value = Math.PI; Math.abs(value);'],
 		['const value = -Math.SQRT2; Math.log(value) / Math.LN10;', 'const value = -Math.SQRT2; Math.log10(value);'],
 		['Math.sqrt(Math.PI * Math.PI + Infinity ** 2);', 'Math.hypot(Math.PI, Infinity);'],
@@ -571,6 +583,10 @@ test.snapshot({
 		'Math.log?.(x) * Math.LOG10E;',
 		'Math.LOG2E * Math.log?.(x);',
 		'Math.log?.(x) / Math.LN2;',
+		'Math.LN2 / Math.log(x);',
+		'Math.log(x) * Math.LN2;',
+		'Math.log(x) / Math.LOG2E;',
+		'class Example { #LOG2E; calculate() { return Math.log(1) * Math.#LOG2E; } }',
 		'Math["log"](x) * Math.LOG10E;',
 		'Math.log(x) / Math["LN10"];',
 		'Math.sqrt();',

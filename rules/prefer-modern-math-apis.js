@@ -10,7 +10,7 @@ import {
 	wouldRemoveComments,
 } from './utils/index.js';
 import {isLiteral, isMemberExpression, isMethodCall} from './ast/index.js';
-import {replaceNodeOrTokenAndSpacesBefore, removeParentheses} from './fix/index.js';
+import {fixSpaceAroundKeyword, replaceNodeOrTokenAndSpacesBefore, removeParentheses} from './fix/index.js';
 
 const MESSAGE_ID = 'prefer-modern-math-apis';
 const MESSAGE_ID_SUGGESTION = 'suggestion';
@@ -137,11 +137,11 @@ function getProblemWithFix(problem, fix, canAutoFix) {
 	return problem;
 }
 
-const isMathProperty = (node, property) => isMemberExpression(node, {
+const isMathProperty = node => isMemberExpression(node, {
 	object: 'Math',
-	property,
 	optional: false,
-});
+	computed: false,
+}) && node.property.type === 'Identifier';
 
 const isMathMethodCall = (node, method) => isMethodCall(node, {
 	object: 'Math',
@@ -151,91 +151,59 @@ const isMathMethodCall = (node, method) => isMethodCall(node, {
 	optionalMember: false,
 });
 
+function getLogCallFix(node, valueNode, replacementMethod, context) {
+	// The replacement is built from the argument alone, so a comment elsewhere in the expression would be lost
+	if (wouldRemoveComments(context, node, [getParenthesizedRange(valueNode, context)])) {
+		return;
+	}
+
+	return function * (fixer) {
+		yield fixSpaceAroundKeyword(fixer, node, context);
+		yield fixer.replaceText(node, `Math.${replacementMethod}(${getParenthesizedText(valueNode, context)})`);
+	};
+}
+
 // `Math.log(x) * Math.LOG10E` -> `Math.log10(x)`
 // `Math.LOG10E * Math.log(x)` -> `Math.log10(x)`
 // `Math.log(x) * Math.LOG2E` -> `Math.log2(x)`
 // `Math.LOG2E * Math.log(x)` -> `Math.log2(x)`
-function createLogCallTimesConstantCheck({constantName, replacementMethod}) {
-	const replacement = `Math.${replacementMethod}(…)`;
-
-	return function (node, context) {
-		if (!(node.type === 'BinaryExpression' && node.operator === '*')) {
-			return;
-		}
-
-		let mathLogCall;
-		let description;
-		if (isMathMethodCall(node.left, 'log') && isMathProperty(node.right, constantName)) {
-			mathLogCall = node.left;
-			description = `Math.log(…) * Math.${constantName}`;
-		} else if (isMathMethodCall(node.right, 'log') && isMathProperty(node.left, constantName)) {
-			mathLogCall = node.right;
-			description = `Math.${constantName} * Math.log(…)`;
-		}
-
-		if (!mathLogCall) {
-			return;
-		}
-
-		const [valueNode] = mathLogCall.arguments;
-		// The replacement is built from the argument alone, so a comment elsewhere in the expression would be lost
-		const fix = wouldRemoveComments(context, node, [getParenthesizedRange(valueNode, context)])
-			? undefined
-			: fixer => fixer.replaceText(node, `Math.${replacementMethod}(${getParenthesizedText(valueNode, context)})`);
-
-		return getProblemWithFix({
-			node,
-			messageId: MESSAGE_ID,
-			data: {
-				replacement,
-				description,
-			},
-		}, fix, canAutoFixLogCall(node, valueNode, context));
-	};
-}
-
 // `Math.log(x) / Math.LN10` -> `Math.log10(x)`
 // `Math.log(x) / Math.LN2` -> `Math.log2(x)`
-function createLogCallDivideConstantCheck({constantName, replacementMethod}) {
-	const message = {
+const logMethods = new Map([
+	['*', new Map([['LOG10E', 'log10'], ['LOG2E', 'log2']])],
+	['/', new Map([['LN10', 'log10'], ['LN2', 'log2']])],
+]);
+
+function getLogCallProblem(node, context) {
+	const {operator, left, right} = node;
+	const methods = logMethods.get(operator);
+	if (!methods) {
+		return;
+	}
+
+	const logOnLeft = isMathMethodCall(left, 'log');
+	const [mathLogCall, constant] = logOnLeft ? [left, right] : [right, left];
+	if ((!logOnLeft && (operator !== '*' || !isMathMethodCall(mathLogCall, 'log'))) || !isMathProperty(constant)) {
+		return;
+	}
+
+	const constantName = constant.property.name;
+	const replacementMethod = methods.get(constantName);
+	if (!replacementMethod) {
+		return;
+	}
+
+	const [valueNode] = mathLogCall.arguments;
+	const fix = getLogCallFix(node, valueNode, replacementMethod, context);
+	return getProblemWithFix({
+		node,
 		messageId: MESSAGE_ID,
 		data: {
 			replacement: `Math.${replacementMethod}(…)`,
-			description: `Math.log(…) / Math.${constantName}`,
+			description: logOnLeft ? `Math.log(…) ${operator} Math.${constantName}` : `Math.${constantName} * Math.log(…)`,
 		},
-	};
-
-	return function (node, context) {
-		if (
-			!(
-				node.type === 'BinaryExpression'
-				&& node.operator === '/'
-				&& isMathMethodCall(node.left, 'log')
-				&& isMathProperty(node.right, constantName)
-			)
-		) {
-			return;
-		}
-
-		const [valueNode] = node.left.arguments;
-		// The replacement is built from the argument alone, so a comment elsewhere in the expression would be lost
-		const fix = wouldRemoveComments(context, node, [getParenthesizedRange(valueNode, context)])
-			? undefined
-			: fixer => fixer.replaceText(node, `Math.${replacementMethod}(${getParenthesizedText(valueNode, context)})`);
-
-		return getProblemWithFix({
-			...message,
-			node,
-		}, fix, canAutoFixLogCall(node, valueNode, context));
-	};
+	}, fix, canAutoFixLogCall(node, valueNode, context));
 }
-
-const checkFunctions = [
-	createLogCallTimesConstantCheck({constantName: 'LOG10E', replacementMethod: 'log10'}),
-	createLogCallTimesConstantCheck({constantName: 'LOG2E', replacementMethod: 'log2'}),
-	createLogCallDivideConstantCheck({constantName: 'LN10', replacementMethod: 'log10'}),
-	createLogCallDivideConstantCheck({constantName: 'LN2', replacementMethod: 'log2'}),
-];
 
 const isPlusExpression = node => node.type === 'BinaryExpression' && node.operator === '+';
 
@@ -248,14 +216,24 @@ const isPow2Expression = node =>
 		|| (node.operator === '**' && isLiteral(node.right, 2))
 	);
 
-function flatPlusExpression(node, plusExpressions) {
-	if (!isPlusExpression(node)) {
-		return [node];
+function getSquareSum(node) {
+	const expressions = [];
+	const plusExpressions = [];
+	const pending = [node];
+	// A sum can contain sums on both sides, so collect every addition, including those without a square child.
+	while (pending.length > 0) {
+		const expression = pending.pop();
+		if (isPlusExpression(expression)) {
+			plusExpressions.push(expression);
+			pending.push(expression.right, expression.left);
+		} else if (isPow2Expression(expression)) {
+			expressions.push(expression);
+		} else {
+			return;
+		}
 	}
 
-	// A sum can contain sums on both sides, so collect every addition, including those without a square child.
-	plusExpressions.push(node);
-	return [node.left, node.right].flatMap(child => flatPlusExpression(child, plusExpressions));
+	return {expressions, plusExpressions};
 }
 
 function canAutoFixSquareExpressions(node, expressions, context) {
@@ -303,12 +281,12 @@ const create = context => {
 			return;
 		}
 
-		const plusExpressions = [];
-		const expressions = flatPlusExpression(callExpression.arguments[0], plusExpressions);
-		if (expressions.some(expression => !isPow2Expression(expression))) {
+		const sum = getSquareSum(callExpression.arguments[0]);
+		if (!sum) {
 			return;
 		}
 
+		const {expressions, plusExpressions} = sum;
 		const replacementMethod = expressions.length === 1 ? 'abs' : 'hypot';
 		const canAutoFix = canAutoFixSquareExpressions(callExpression, expressions, context);
 		const fix = function * (fixer, {abort}) {
@@ -348,15 +326,7 @@ const create = context => {
 		}, fix, canAutoFix);
 	});
 
-	context.on('BinaryExpression', function * (node) {
-		for (const getProblem of checkFunctions) {
-			const problem = getProblem(node, context);
-
-			if (problem) {
-				yield problem;
-			}
-		}
-	});
+	context.on('BinaryExpression', node => getLogCallProblem(node, context));
 };
 
 /**
