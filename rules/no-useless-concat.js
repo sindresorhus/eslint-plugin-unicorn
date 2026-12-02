@@ -1,7 +1,8 @@
-import {isInDirectivePrologue, isStringLiteral} from './ast/index.js';
+import {isInDirectiveStatementList, isStringLiteral} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	escapeString,
+	getOutermostTypeScriptExpression,
 	getParenthesizedRange,
 	hasCommentInRange,
 	isParenthesized,
@@ -33,13 +34,6 @@ function getStringValue(node) {
 const hasTemplatePlaceholder = string => /\$\{[^}]+\}/u.test(string);
 
 const formsTemplatePlaceholderBoundary = (leftRaw, rightRaw) => leftRaw.endsWith('$') && rightRaw.startsWith('{');
-
-const meaningfulDirectivePattern = /^use\s/iu;
-
-/*
-A `BinaryExpression` is never a directive, so folding `'use ' + 'strict'` into one string literal puts a meaningful directive where there was none, which turns the enclosing function or script strict. In a module, tools read directives like `'use client'`. A prologue entry that is not a `use …` directive is ignored, so only the meaningful ones matter.
-*/
-const isMeaningfulDirectivePrologue = (node, value) => meaningfulDirectivePattern.test(value) && isInDirectivePrologue(node);
 
 // The raw inner content of a literal as it would appear inside a template literal.
 function toTemplateElementRaw(node, sourceCode) {
@@ -103,10 +97,10 @@ const create = context => {
 			replacement = `\`${leftRaw}${rightRaw}\``;
 		} else {
 			replacement = escapeString(leftValue + rightValue);
-		}
-
-		if (leftValue !== undefined && rightValue !== undefined && isMeaningfulDirectivePrologue(node, leftValue + rightValue)) {
-			return;
+			// A concatenation ends the directive prologue. Keep that boundary even if other fixes rewrite nearby statements or TypeScript erases them. Tools also read directives such as `'use client'`.
+			if (!isChain && isInDirectiveStatementList(getOutermostTypeScriptExpression(node)) && !isParenthesized(node, context)) {
+				replacement = `(${replacement})`;
+			}
 		}
 
 		const operatorToken = sourceCode.getTokenBefore(right, token => token.type === 'Punctuator' && token.value === '+');
@@ -144,11 +138,11 @@ const create = context => {
 
 					// A backtick after a keyword like `return` would form a tagged template, so keep them apart.
 					yield fixSpaceAroundKeyword(fixer, node, context);
+				}
 
-					// A backtick after an expression on a previous line would attach as a tagged template, so add the semicolon that automatic semicolon insertion no longer provides.
-					if (needsSemicolon(sourceCode.getTokenBefore({range}), context, text)) {
-						text = `;${text}`;
-					}
+				// A backtick or opening parenthesis can attach to the expression on the previous line.
+				if (needsSemicolon(sourceCode.getTokenBefore({range}), context, text)) {
+					text = `;${text}`;
 				}
 
 				yield fixer.replaceTextRange(range, text);

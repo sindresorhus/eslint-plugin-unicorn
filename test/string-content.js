@@ -900,3 +900,79 @@ ruleTest({
 		},
 	],
 });
+
+ruleTest({
+	valid: [
+		{
+			code: 'const country = "USA";',
+			options: [{patterns: {usa: {suggest: 'USA', caseSensitive: false}}}],
+		},
+		{
+			code: 'country: USA',
+			...languages.yaml,
+			options: [{patterns: {usa: {suggest: 'USA', caseSensitive: false}}}],
+		},
+		{
+			code: 'const value = `\\n`;',
+			options: [{patterns: {n: {suggest: 'n', message: 'Avoid this wording.'}}}],
+		},
+	],
+	invalid: [
+		{
+			code: 'const country = `USA address`;',
+			options: [{patterns: {usa: {suggest: 'USA', caseSensitive: false}, address: 'location'}}],
+			errors: createError('address', 'location'),
+			output: 'const country = `USA location`;',
+		},
+		...[
+			'const value = "legacy";',
+			'const value = `legacy`;',
+		].map(code => ({
+			code,
+			options: [{patterns: {legacy: {suggest: 'legacy', message: 'Avoid this wording.'}}}],
+			errors: [{message: 'Avoid this wording.', suggestions: []}],
+		})),
+	],
+});
+
+ruleTest({
+	valid: [
+		{
+			code: 'const nonemptyTemplate = `${value}`;', // eslint-disable-line no-template-curly-in-string
+			options: [{patterns: {'^$': 'default'}}],
+		},
+		{
+			code: 'value: null',
+			...languages.yaml,
+			options: [{patterns: {'^$': 'default'}}],
+		},
+	],
+	invalid: [
+		{code: 'const empty = "";', output: 'const empty = "default";'},
+		{code: 'const empty = ``;', output: 'const empty = `default`;'},
+		{code: '{"empty":""}', output: '{"empty":"default"}', ...languages.json},
+		{code: 'empty = ""', output: 'empty = "default"', ...languages.toml},
+		{code: 'empty: ""', output: 'empty: "default"', ...languages.yaml},
+		{code: 'a { content: ""; }', output: 'a { content: "default"; }', ...languages.css},
+	].map(testCase => ({...testCase, options: [{patterns: {'^$': 'default'}}], errors: createError('^$', 'default')})),
+});
+
+ruleTest({
+	valid: [],
+	invalid: [
+		{code: 'function read(value = 0) { ""; return value; }'},
+		{code: '""; with (object) {}', languageOptions: {sourceType: 'script'}},
+		{code: 'function read(value = 0) { type Value = number; ("" as const); return value as Value; }', languageOptions: {parser: parsers.typescript}},
+		{code: 'const value = "";', output: 'const value = "use strict";'},
+	].map(testCase => ({...testCase, options: [{patterns: {'^$': 'use strict'}}], errors: createError('^$', 'use strict')})),
+});
+
+ruleTest({
+	valid: [],
+	invalid: [
+		{code: 'function read() { "use strict"; return this; }', languageOptions: {sourceType: 'script'}},
+		{code: 'function read() { type Value = number; ("use strict" as const); return this; }', languageOptions: {parser: parsers.typescript}},
+		{code: String.raw`function read() { "use\x20strict"; return this; }`, output: 'function read() { "custom directive"; return this; }', languageOptions: {sourceType: 'script'}},
+		{code: 'const value = "use strict";', output: 'const value = "custom directive";'},
+	].map(testCase => ({...testCase, options: [{patterns: {'^use strict$': 'custom directive'}}], errors: createError('^use strict$', 'custom directive')})),
+});

@@ -1,4 +1,4 @@
-import {isFunction} from './ast/index.js';
+import {isFunction, isStringLiteral} from './ast/index.js';
 import {addParenthesesToReturnOrThrowExpression, removeSpacesAfter} from './fix/index.js';
 import {
 	isParenthesized,
@@ -100,7 +100,8 @@ const create = context => {
 		};
 
 		const valueNode = node.argument;
-		const valueType = unwrapTypeScriptExpression(valueNode).type;
+		const unwrappedValue = unwrapTypeScriptExpression(valueNode);
+		const valueType = unwrappedValue.type;
 		if (
 			// Removing `await` may change them to a declaration, if there is no `id` will cause SyntaxError
 			valueType === 'FunctionExpression'
@@ -116,20 +117,35 @@ const create = context => {
 			@param {import('eslint').Rule.RuleFixer} fixer
 			*/
 			* fix(fixer) {
+				const {parent} = node;
+				const isAwaitParenthesized = isParenthesized(node, context);
 				if (
 					!isOnSameLine(awaitToken, valueNode, context)
-					&& !isParenthesized(node, context)
+					&& !isAwaitParenthesized
 				) {
-					yield addParenthesesToReturnOrThrowExpression(fixer, node.parent, context);
+					yield addParenthesesToReturnOrThrowExpression(fixer, parent, context);
 				}
 
 				yield fixer.remove(awaitToken);
 				yield removeSpacesAfter(awaitToken, context, fixer);
 
+				// Keep a bare string from becoming a directive after removing `await`.
+				const statementList = parent.parent;
+				const needsDirectiveParentheses = parent.type === 'ExpressionStatement'
+					&& (statementList.type === 'Program' || (statementList.type === 'BlockStatement' && isFunction(statementList.parent)))
+					&& isStringLiteral(unwrappedValue)
+					&& !isAwaitParenthesized
+					&& !isParenthesized(valueNode, context);
+
 				const nextToken = sourceCode.getTokenAfter(awaitToken);
 				const tokenBefore = sourceCode.getTokenBefore(awaitToken);
-				if (needsSemicolon(tokenBefore, context, nextToken.value)) {
+				if (needsSemicolon(tokenBefore, context, needsDirectiveParentheses ? '(' : nextToken.value)) {
 					yield fixer.insertTextBefore(nextToken, ';');
+				}
+
+				if (needsDirectiveParentheses) {
+					yield fixer.insertTextBefore(nextToken, '(');
+					yield fixer.insertTextAfter(valueNode, ')');
 				}
 			},
 		});

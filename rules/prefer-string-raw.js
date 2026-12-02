@@ -1,4 +1,4 @@
-import {isStringLiteral, isMemberExpression} from './ast/index.js';
+import {isInDirectiveStatementList, isStringLiteral, isMemberExpression} from './ast/index.js';
 import {
 	addParenthesesToReturnOrThrowExpression,
 	fixSpaceAroundKeyword,
@@ -7,6 +7,7 @@ import {
 } from './fix/index.js';
 import isJestInlineSnapshot from './shared/is-jest-inline-snapshot.js';
 import {
+	getOutermostTypeScriptExpression,
 	getUnparenthesizedKeywordArgumentParent,
 	isOnSameLine,
 	isStringLiteralRequired,
@@ -26,6 +27,7 @@ const messages = {
 };
 
 const BACKSLASH = '\\';
+const isTypeScript = context => isTypeScriptFile(context.physicalFilename) || Boolean(context.sourceCode.parserServices?.esTreeNodeToTSNodeMap);
 
 function unescapeBackslash(text, quote = '') {
 	return text.replaceAll(new RegExp(String.raw`\\(?<escapedCharacter>[\\${quote}])`, 'g'), '$<escapedCharacter>');
@@ -42,7 +44,7 @@ function getStringRawProblem(node, context, fix) {
 	}
 
 	const {parserServices} = context.sourceCode;
-	if (!isTypeScriptFile(context.physicalFilename) && !parserServices?.esTreeNodeToTSNodeMap) {
+	if (!isTypeScript(context)) {
 		problem.fix = fix;
 		return problem;
 	}
@@ -155,7 +157,10 @@ const create = context => {
 
 		const rawQuasi = sourceCode.getText(quasi);
 		// A line break, including a bare `\r`, is not allowed in a string literal. `\u2028` and `\u2029` are only allowed in one since ES2019, so they are kept in the template literal too.
-		const suggestion = quasi.expressions.length > 0 || /[\n\r\u{2028}\u{2029}]/u.test(rawQuasi)
+		// Keep the template if a string literal could create a directive or expose a later one.
+		// Earlier statements may change in a parallel fix or disappear in TypeScript emit.
+		const couldCreateDirective = isInDirectiveStatementList(getOutermostTypeScriptExpression(node));
+		const suggestion = quasi.expressions.length > 0 || /[\n\r\u{2028}\u{2029}]/u.test(rawQuasi) || couldCreateDirective
 			? rawQuasi
 			: `'${rawQuasi.slice(1, -1).replaceAll('\'', () => String.raw`\'`)}'`;
 

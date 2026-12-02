@@ -23,7 +23,9 @@ This rule ignores the following tagged template literals as they're known to con
 
 A property access or call on one of these tags is ignored too, like ``styled.div`…` ``, ``styled(Button)`…` ``, and ``styled.div.attrs({})`…` ``.
 
-In template literals, patterns match the raw text, and a match that overlaps an escape sequence, such as `\n`, is ignored.
+Templates match raw text outside escapes. Empty literals can match `^$`, but empty segments next to interpolations are skipped.
+
+Changes that could add or remove a `use strict` directive are report-only.
 
 **This rule has no effect by default. You need to set [`patterns`](#patterns) to check string content.**
 
@@ -117,6 +119,8 @@ Set `caseSensitive` to `false` to match regardless of case:
 ```
 
 The key of `patterns` is treated as a regex, so you must escape special characters.
+
+A custom `message` can report an unchanged match without offering an edit.
 
 For example, if you want to enforce `...` → `…`:
 

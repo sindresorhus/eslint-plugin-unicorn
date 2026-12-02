@@ -1,8 +1,10 @@
 import {string as cssString} from '@eslint/css-tree';
+import {isInDirectiveStatementList} from './ast/index.js';
 import {replaceJsxAttributeValue, replaceTemplateElement} from './fix/index.js';
 import {
 	escapeString,
 	escapeTemplateElementRaw,
+	getOutermostTypeScriptExpression,
 	getTemplateElementRaw,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -42,16 +44,6 @@ const getTemplateMatches = (raw, regex) => {
 	}).toArray();
 };
 
-const hasReplacementMatch = (type, string, regex) => {
-	if (type === 'TemplateElement') {
-		return getTemplateMatches(string, regex).length > 0;
-	}
-
-	// A copy keeps `test()` from reading or leaving `lastIndex` state on the global replacement regex.
-	const regexCopy = new RegExp(regex);
-	return regexCopy.test(string);
-};
-
 const replaceMatches = (type, string, regex, suggest) => {
 	if (type !== 'TemplateElement') {
 		return string.replace(regex, () => suggest);
@@ -68,6 +60,26 @@ const replaceMatches = (type, string, regex, suggest) => {
 
 	return result + string.slice(position);
 };
+
+function getReplacement(type, string, replacements) {
+	for (const replacement of replacements) {
+		const {regex, suggest} = replacement;
+		const fixed = replaceMatches(type, string, regex, suggest);
+		if (fixed !== string) {
+			return {replacement, fixed};
+		}
+
+		// A custom message can flag text without replacing it.
+		if (replacement.message && (type === 'TemplateElement' ? getTemplateMatches(string, regex).length > 0 : new RegExp(regex).test(string))) {
+			return {replacement};
+		}
+	}
+}
+
+// A standalone string can change strict mode, including after TypeScript erases a wrapper or earlier statements.
+const couldChangeStrictMode = (node, value) => node.type === 'Literal'
+	&& (value === 'use strict' || ['"use strict"', '\'use strict\''].includes(node.raw))
+	&& isInDirectiveStatementList(getOutermostTypeScriptExpression(node));
 
 // Raw text can't contain lone surrogates, so these types only get a fix when the replacement is well-formed.
 const rawTextTypes = new Set(['TOMLValue', 'YAMLScalar', 'TemplateElement']);
@@ -97,6 +109,21 @@ const isIgnoredTag = node => {
 
 	return root.type === 'Identifier' && ignoredTags.has(root.name);
 };
+
+function getStringValue(node, context) {
+	if (node.type !== 'TemplateElement') {
+		return node.value;
+	}
+
+	if (isIgnoredTag(node)) {
+		return;
+	}
+
+	const raw = getTemplateElementRaw(node, context);
+	if (raw !== '' || node.parent.expressions.length === 0) {
+		return raw;
+	}
+}
 
 function getReplacements(patterns) {
 	return Object.entries(patterns)
@@ -142,26 +169,17 @@ const create = context => {
 		}
 
 		checked.add(node);
-		const {value, raw} = node;
-
-		let string;
-		if (type !== 'TemplateElement') {
-			string = value;
-		} else if (!isIgnoredTag(node)) {
-			string = getTemplateElementRaw(node, context);
-		}
-
-		if (!string || typeof string !== 'string') {
+		const string = getStringValue(node, context);
+		if (typeof string !== 'string') {
 			return;
 		}
 
-		const replacement = replacements.find(({regex}) => hasReplacementMatch(type, string, regex));
-
-		if (!replacement) {
+		const result = getReplacement(type, string, replacements);
+		if (!result) {
 			return;
 		}
 
-		const {fix: autoFix, message = defaultMessage, match, suggest, regex} = replacement;
+		const {replacement: {fix: autoFix, message = defaultMessage, match, suggest}, fixed} = result;
 		const problem = {
 			node,
 			message,
@@ -171,11 +189,14 @@ const create = context => {
 			},
 		};
 
+		if (fixed === undefined || couldChangeStrictMode(node, fixed)) {
+			return problem;
+		}
+
 		if (type === 'Url' && wouldRemoveComments(context, node)) {
 			return problem;
 		}
 
-		const fixed = replaceMatches(type, string, regex, suggest);
 		const somlString = isSoml ? getSomlString(fixed) : undefined;
 		if (isSoml && somlString === undefined) {
 			return problem;
@@ -210,7 +231,7 @@ const create = context => {
 					return replaceJsxAttributeValue(node, fixed, context, fixer);
 				}
 
-				return fixer.replaceText(node, escapeString(fixed, raw[0]));
+				return fixer.replaceText(node, escapeString(fixed, node.raw[0]));
 			}
 
 			return replaceTemplateElement(node, escapeTemplateElementRaw(fixed), context, fixer);

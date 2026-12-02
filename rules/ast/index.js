@@ -28,7 +28,7 @@ export {default as isEmptyObjectExpression} from './is-empty-object-expression.j
 export {default as isExpressionStatement} from './is-expression-statement.js';
 export {default as isFunction} from './is-function.js';
 export {default as isIdentifierNamed} from './is-identifier-named.js';
-export {default as isInDirectivePrologue} from './is-in-directive-prologue.js';
+export {default as isInDirectivePrologue, isInDirectiveStatementList} from './is-in-directive-prologue.js';
 export {default as isInTypeQuery} from './is-in-type-query.js';
 export {default as isLoop} from './is-loop.js';
 export {default as isMemberExpression} from './is-member-expression.js';

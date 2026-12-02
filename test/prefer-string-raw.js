@@ -331,7 +331,8 @@ test.snapshot({
 						\`abc\`
 			}
 		`,
-		'String.raw`use strict`', // After fix, this becomes a directive. But that's fine for now.
+		// Keep the template at the start of the script to avoid creating a directive.
+		'String.raw`use strict`',
 	],
 });
 
@@ -497,4 +498,25 @@ test({
 		['function read(ready) { return (String.raw\n`x` && ready); }', 'function read(ready) { return (\n\'x\' && ready); }'],
 		['function read(ready) { return String.raw /* keep */\n`x` && ready; }', 'function read(ready) { return (  /* keep */\n\'x\' && ready); }'],
 	].map(([code, output]) => ({code, output, errors: 1}))],
+});
+
+test({
+	valid: [],
+	invalid: [
+		['function run(value = 1) { String.raw`use strict`; return value; }', 'function run(value = 1) { `use strict`; return value; }'],
+		['function run(value = 1) { "use custom"; String.raw`marker`; "use strict"; return value; }', 'function run(value = 1) { "use custom"; `marker`; "use strict"; return value; }'],
+		['String.raw`use client`; export default 1;', '`use client`; export default 1;'],
+		['function run(value = 1) { doWork(); String.raw`use strict`; return value; }', 'function run(value = 1) { doWork(); `use strict`; return value; }'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'unnecessary-string-raw'}]})),
+});
+
+test.typescript({
+	valid: [],
+	invalid: [
+		['function run(value = 1) { type Local = string; String.raw`use strict`; return value; }', 'function run(value = 1) { type Local = string; `use strict`; return value; }'],
+		['interface Options {} String.raw`use client`; export default 1;', 'interface Options {} `use client`; export default 1;'],
+		['function run(value = 1) { String.raw`use strict` as string; return value; }', 'function run(value = 1) { `use strict` as string; return value; }'],
+		['String.raw`use client` satisfies string; export default 1;', '`use client` satisfies string; export default 1;'],
+		['const result = String.raw`text`;', 'const result = \'text\';'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'unnecessary-string-raw'}]})),
 });

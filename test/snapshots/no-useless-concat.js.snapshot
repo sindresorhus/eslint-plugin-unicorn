@@ -11,7 +11,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab'
+  1 | ('ab')
 
 `;
 
@@ -28,7 +28,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'a\${}'
+  1 | ('a\${}')
 
 `;
 
@@ -62,7 +62,7 @@ Message:
     |       ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'a\`bc'
+  1 | ('a\`bc')
 
 `;
 
@@ -209,7 +209,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | '10'
+  1 | ('10')
 
 `;
 
@@ -254,7 +254,7 @@ Message:
     |       ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab'
+  1 | ('ab')
 
 `;
 
@@ -271,7 +271,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab'
+  1 | ('ab')
 
 `;
 
@@ -395,7 +395,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab'
+  1 | ('ab')
 
 `;
 
@@ -556,7 +556,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'a'
+  1 | ('a')
 
 `;
 
@@ -573,7 +573,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | '10'
+  1 | ('10')
 
 `;
 
@@ -590,7 +590,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | '10'
+  1 | ('10')
 
 `;
 
@@ -607,7 +607,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab'
+  1 | ('ab')
 
 `;
 
@@ -624,7 +624,7 @@ Message:
     |    ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'a'
+  1 | ('a')
 
 `;
 
@@ -641,7 +641,7 @@ Message:
     |     ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | 'ab\\'c'
+  1 | ('ab\\'c')
 
 `;
 
@@ -658,6 +658,6 @@ Message:
     |      ^ Do not concatenate two literals, combine them into one.
 
 Output:
-  1 | '\\\\n'
+  1 | ('\\\\n')
 
 `;

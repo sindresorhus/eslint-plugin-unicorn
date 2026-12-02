@@ -1,11 +1,50 @@
 import test from 'node:test';
+import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
+import {ScriptTarget, transpileModule} from 'typescript';
 import plugin from '../index.js';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test: ruleTest} = getTester(import.meta);
+
+ruleTest({
+	valid: [],
+	invalid: [
+		{
+			code: 'async function run(value = 0) { await "use strict"; }',
+			output: 'async function run(value = 0) { ("use strict"); }',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+		{
+			code: 'work()\r\nawait "value";',
+			output: 'work()\r\n;("value");',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+		{
+			code: 'async value => { await /* keep */ "use strict"; }',
+			output: 'async value => { /* keep */ ("use strict"); }',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+		{
+			code: 'async function run(value = 0) { await ("use strict"); }',
+			output: 'async function run(value = 0) { ("use strict"); }',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+		{
+			code: 'async function run(value = 0) { if (value) await "use strict"; }',
+			output: 'async function run(value = 0) { if (value) "use strict"; }',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+		{
+			code: 'async function run() { type Local = string; await <Local>"use strict"; }',
+			languageOptions: {parser: parsers.typescript},
+			output: 'async function run() { type Local = string; (<Local>"use strict"); }',
+			errors: [{messageId: 'no-unnecessary-await'}],
+		},
+	],
+});
 
 ruleTest.snapshot({
 	testerOptions: {
@@ -196,4 +235,21 @@ test('TypeScript wrappers do not bypass the function and class fix boundary', t 
 		t.assert.strictEqual(messages[0].messageId, 'no-unnecessary-await');
 		t.assert.strictEqual(messages[0].fix, undefined, code);
 	}
+});
+
+test('await and String.raw autofixes preserve the emitted directive boundary', async t => {
+	const input = 'async function run(value = 2) { type Local = string; String.raw`marker`; "use strict"; return await 1; } run();';
+	const {fixed, messages, output} = new Linter().verifyAndFix(input, {
+		languageOptions: {parser: typescriptEslintParser},
+		plugins: {unicorn: plugin},
+		rules: {
+			'unicorn/no-unnecessary-await': 'error',
+			'unicorn/prefer-string-raw': 'error',
+		},
+	});
+	t.assert.strictEqual(fixed, true);
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.ok(output.includes('`marker`; "use strict"; return 1;'));
+	const {outputText} = transpileModule(output, {compilerOptions: {target: ScriptTarget.ESNext}});
+	t.assert.strictEqual(await runInNewContext(outputText), 1);
 });

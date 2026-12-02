@@ -155,7 +155,7 @@ Message:
     | ^^^^^ Do not \`await\` non-promise value.
 
 Output:
-  1 | ""
+  1 | ("")
 
 `;
 
@@ -172,7 +172,7 @@ Message:
     | ^^^^^ Do not \`await\` non-promise value.
 
 Output:
-  1 | "string"
+  1 | ("string")
 
 `;
 

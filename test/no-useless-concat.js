@@ -1,8 +1,11 @@
 /* eslint-disable no-template-curly-in-string */
+import {test as nodeTest} from 'node:test';
+import {Linter} from 'eslint';
 import outdent from 'outdent';
+import plugin from '../index.js';
 import {getTester, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
 
 test.snapshot({
 	valid: [
@@ -104,33 +107,62 @@ test.snapshot({
 	],
 });
 
+test({
+	valid: [],
+	invalid: [
+		'function run() { "mar" + "ker"; "use strict"; return this; }',
+		'function run() { "mar" + "ker"; "extra"; "use strict"; return this; }',
+		'"mar" + "ker"; "use client"; export default 1;',
+		'function run() { "mar" + "ker"; ("use strict"); return this; }',
+	].map(code => ({code, output: code.replace('"mar" + "ker"', '(\'marker\')'), errors: 1})),
+});
+
+nodeTest('simultaneous fixes keep a barrier before later directives', t => {
+	const linter = new Linter();
+	const config = {
+		plugins: {unicorn: {rules: {'no-useless-concat': rule}}},
+		rules: {'unicorn/no-useless-concat': 'error'},
+	};
+	for (const [code, output] of [
+		['"a" + "b"; "c" + "d"; "use client"; export default 1;', '(\'ab\'); (\'cd\'); "use client"; export default 1;'],
+		['"a" + "b"; "use " + "client"; export default 1;', '(\'ab\'); (\'use client\'); export default 1;'],
+	]) {
+		const result = linter.verifyAndFix(code, config);
+		t.assert.strictEqual(result.output, output);
+		t.assert.deepStrictEqual(result.messages, []);
+	}
+});
+
 // A `BinaryExpression` is never a directive, folding one would turn the function or script strict
 test({
-	valid: [
+	valid: [],
+	invalid: [
 		{
 			code: 'function foo() {\n\t\'use \' + \'strict\';\n\treturn this;\n}',
+			output: 'function foo() {\n\t(\'use strict\');\n\treturn this;\n}',
+			errors: 1,
 		},
 		{
 			code: 'function foo() {\n\t\'use asm\';\n\t\'use \' + \'strict\';\n}',
+			output: 'function foo() {\n\t\'use asm\';\n\t(\'use strict\');\n}',
+			errors: 1,
 		},
 		{
 			code: '\'use \' + \'strict\';\nvar a = 1;',
+			output: '(\'use strict\');\nvar a = 1;',
 			languageOptions: {sourceType: 'script'},
-		},
-		// A module is always strict, but tools read other directives there, like `'use client'`
-		'\'use \' + \'client\';\nexport default 1;',
-	],
-	invalid: [
-		// Not in the prologue, no directive is created
-		{
-			code: 'function foo() {\n\tbar();\n\t\'use \' + \'strict\';\n}',
-			output: 'function foo() {\n\tbar();\n\t\'use strict\';\n}',
 			errors: 1,
 		},
-		// A prologue entry that is not a `use …` directive is ignored by engines
+		// A module is always strict, but tools read other directives there, like `'use client'`
 		{
-			code: '\'x\' + \'y\';',
-			output: '\'xy\';',
+			code: '\'use \' + \'client\';\nexport default 1;',
+			output: '(\'use client\');\nexport default 1;',
+			errors: 1,
+		},
+		// Earlier statements may change in a separate fix.
+		{
+			code: 'function foo() {\n\tbar()\n\t\'use \' + \'strict\';\n}',
+			output: 'function foo() {\n\tbar()\n\t;(\'use strict\');\n}',
 			errors: 1,
 		},
 		// Only an expression statement can be a directive
@@ -146,4 +178,43 @@ test({
 			errors: 1,
 		},
 	],
+});
+
+nodeTest('keeps directive barriers when a template is folded in the same pass', t => {
+	const linter = new Linter();
+	const config = {
+		plugins: {unicorn: plugin},
+		rules: {'unicorn/no-useless-concat': 'error', 'unicorn/no-useless-template-literals': 'error'},
+	};
+	for (const code of [
+		'"a" + "b"; `${"middle"}`; "use client"; export default 1;',
+		'"a" + "b"; `${"use "}${"client"}`; export default 1;',
+	]) {
+		const {output} = linter.verifyAndFix(code, config);
+		t.assert.ok(output.startsWith('(\'ab\');'));
+	}
+});
+
+nodeTest('preserves the directive boundary when other rules simplify standalone expressions', t => {
+	const linter = new Linter();
+	for (const [otherRule, expression] of [
+		['prefer-string-raw', 'String.raw`use strict`'],
+		['no-useless-logical-operand', 'true && "use strict"'],
+	]) {
+		const result = linter.verifyAndFix(`function run(value = 0) { "mar" + "ker"; ${expression}; return value; }`, {
+			plugins: {unicorn: plugin},
+			rules: {'unicorn/no-useless-concat': 'error', [`unicorn/${otherRule}`]: 'error'},
+		});
+		t.assert.deepStrictEqual(result.messages, []);
+		t.assert.ok(result.fixed);
+	}
+});
+
+test.typescript({
+	valid: [],
+	invalid: [{
+		code: 'function run(value = 0) { type Local = string; "mar" + "ker"; "use strict"; }',
+		output: 'function run(value = 0) { type Local = string; (\'marker\'); "use strict"; }',
+		errors: 1,
+	}],
 });

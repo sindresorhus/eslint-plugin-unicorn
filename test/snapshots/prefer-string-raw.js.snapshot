@@ -269,7 +269,7 @@ Message:
     | ^^^^^^^^^^ Using \`String.raw\` is unnecessary as the string does not contain any \`\\\`.
 
 Output:
-  1 | 'use strict'
+  1 | \`use strict\`
 
 `;
 
@@ -735,6 +735,6 @@ Message:
 
 Output:
   1 | a
-  2 | 'abc'
+  2 | ;\`abc\`
 
 `;
