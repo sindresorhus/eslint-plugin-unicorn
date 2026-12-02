@@ -3,6 +3,61 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test.typescript({
+	valid: [],
+	invalid: [
+		['export default function <T>(value: T) { return value; }', 'export default function identity<T>(value: T) { return value; }'],
+		['export default async function*<T extends () => number>(value: T) { yield value(); }', 'export default async function* identity<T extends () => number>(value: T) { yield value(); }'],
+		['module.exports = function /* keep */ <T>(value: T) { return value; };', 'module.exports = function /* keep */ identity<T>(value: T) { return value; };'],
+	].map(([code, output]) => ({
+		code,
+		filename: '/path/to/identity.ts',
+		errors: [{
+			messageId: 'no-anonymous-default-export/error',
+			suggestions: [{
+				messageId: 'no-anonymous-default-export/suggestion',
+				output,
+			}],
+		}],
+	})),
+});
+
+test.typescript({
+	valid: ['export default (function identity(value: number) { return value; }) satisfies (value: number) => number;'],
+	invalid: [
+		[
+			'export default ((value: number) => value) satisfies (value: number) => number;',
+			'const identity = ((value: number) => value) satisfies (value: number) => number;\nexport default identity;',
+		],
+		[
+			'module.exports = (class {}) as unknown;',
+			'module.exports = (class Identity {}) as unknown;',
+		],
+	].map(([code, output]) => ({
+		code,
+		filename: '/path/to/identity.ts',
+		errors: [{
+			messageId: 'no-anonymous-default-export/error',
+			suggestions: [{messageId: 'no-anonymous-default-export/suggestion', output}],
+		}],
+	})),
+});
+
+test({
+	valid: [],
+	invalid: ['await', 'enum', 'eval', 'arguments'].map(name => ({
+		code: 'export default function () {}',
+		filename: `/path/to/${name}.js`,
+		errors: [{
+			messageId: 'no-anonymous-default-export/error',
+			suggestions: [{
+				messageId: 'no-anonymous-default-export/suggestion',
+				output: `export default function ${name}_ () {}`,
+			}],
+		}],
+	})),
+});
+
 test.snapshot({
 	valid: [
 		'export default function named() {}',

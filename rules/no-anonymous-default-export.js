@@ -3,6 +3,7 @@ import {getFunctionHeadLocation, getFunctionNameWithKind, isOpeningParenToken} f
 import {camelCase} from 'change-case';
 import {
 	getClassHeadLocation,
+	getOutermostTypeScriptExpression,
 	getParenthesizedRange,
 	getScopes,
 	getAvailableVariableName,
@@ -11,6 +12,7 @@ import {
 	isIdentifierName,
 	getLinebreak,
 	getLineIndent,
+	unwrapTypeScriptExpression,
 } from './utils/index.js';
 import {isMemberExpression} from './ast/index.js';
 
@@ -53,7 +55,10 @@ function getSuggestionName(node, filename, sourceCode) {
 }
 
 // `export default …` or the `module.exports = …;` expression statement
-const getExportStatement = node => node.parent.type === 'ExportDefaultDeclaration' ? node.parent : node.parent.parent;
+const getExportStatement = node => {
+	const {parent} = getOutermostTypeScriptExpression(node);
+	return parent.type === 'ExportDefaultDeclaration' ? parent : parent.parent;
+};
 
 function addName(fixer, node, name, context) {
 	const {sourceCode} = context;
@@ -69,14 +74,14 @@ function addName(fixer, node, name, context) {
 
 		case 'FunctionDeclaration':
 		case 'FunctionExpression': {
-			const openingParenthesisToken = sourceCode.getFirstToken(
+			const nameTarget = node.typeParameters ?? sourceCode.getFirstToken(
 				node,
 				isOpeningParenToken,
 			);
-			const characterBefore = sourceCode.text.charAt(sourceCode.getRange(openingParenthesisToken)[0] - 1);
+			const characterBefore = sourceCode.text.charAt(sourceCode.getRange(nameTarget)[0] - 1);
 			return fixer.insertTextBefore(
-				openingParenthesisToken,
-				`${characterBefore === ' ' ? '' : ' '}${name} `,
+				nameTarget,
+				`${characterBefore === ' ' ? '' : ' '}${name}${node.typeParameters ? '' : ' '}`,
 			);
 		}
 
@@ -84,10 +89,11 @@ function addName(fixer, node, name, context) {
 			const exportDeclaration = getExportStatement(node);
 			const [exportDeclarationStart, exportDeclarationEnd]
 				= sourceCode.getRange(exportDeclaration);
-			const [arrowFunctionStart, arrowFunctionEnd] = getParenthesizedRange(node, context);
+			const expression = getOutermostTypeScriptExpression(node);
+			const [expressionStart, expressionEnd] = getParenthesizedRange(expression, context);
 
-			let textBefore = sourceCode.text.slice(exportDeclarationStart, arrowFunctionStart);
-			let textAfter = sourceCode.text.slice(arrowFunctionEnd, exportDeclarationEnd);
+			let textBefore = sourceCode.text.slice(exportDeclarationStart, expressionStart);
+			let textAfter = sourceCode.text.slice(expressionEnd, exportDeclarationEnd);
 
 			// The statement is re-emitted on its own line, so it has to keep the indentation of the line it came from.
 			textBefore = `${getLinebreak(context)}${getLineIndent(exportDeclaration, context)}${textBefore}`;
@@ -101,11 +107,11 @@ function addName(fixer, node, name, context) {
 
 			return [
 				fixer.replaceTextRange(
-					[exportDeclarationStart, arrowFunctionStart],
+					[exportDeclarationStart, expressionStart],
 					`const ${name} = `,
 				),
 				fixer.replaceTextRange(
-					[arrowFunctionEnd, exportDeclarationEnd],
+					[expressionEnd, exportDeclarationEnd],
 					';',
 				),
 				fixer.insertTextAfterRange(
@@ -176,16 +182,18 @@ function getProblem(node, context) {
 */
 const create = context => {
 	context.on('ExportDefaultDeclaration', node => {
-		if (!isAnonymousClassOrFunction(node.declaration)) {
+		const declaration = unwrapTypeScriptExpression(node.declaration);
+		if (!isAnonymousClassOrFunction(declaration)) {
 			return;
 		}
 
-		return getProblem(node.declaration, context);
+		return getProblem(declaration, context);
 	});
 
 	context.on('AssignmentExpression', node => {
+		const value = unwrapTypeScriptExpression(node.right);
 		if (
-			!isAnonymousClassOrFunction(node.right)
+			!isAnonymousClassOrFunction(value)
 			|| !(
 				node.parent.type === 'ExpressionStatement'
 				&& node.parent.expression === node
@@ -206,7 +214,7 @@ const create = context => {
 			return;
 		}
 
-		return getProblem(node.right, context);
+		return getProblem(value, context);
 	});
 };
 
