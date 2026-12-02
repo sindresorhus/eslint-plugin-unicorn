@@ -13,6 +13,8 @@ Repeated whitespace in string literals and no-substitution template literals is 
 
 This rule only reports string literals and no-substitution template literals made entirely of the same repeated whitespace character. It does not report repeated words or mixed whitespace.
 
+TypeScript const assertions protect literals, including those nested in arrays or objects.
+
 ## Examples
 
 ```js

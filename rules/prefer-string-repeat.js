@@ -1,7 +1,12 @@
 import {isStringLiteral} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import isJestInlineSnapshot from './shared/is-jest-inline-snapshot.js';
-import {isInUnparenthesizedNewExpressionCallee, isStringLiteralRequired} from './utils/index.js';
+import {
+	isInUnparenthesizedNewExpressionCallee,
+	isStringLiteralRequired,
+	isTypeScriptConstAssertion,
+	isTypeScriptExpressionWrapper,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-string-repeat';
 const messages = {
@@ -9,6 +14,7 @@ const messages = {
 };
 
 const singleWhitespace = /^\s$/u;
+const literalTypeContainerTypes = new Set(['ArrayExpression', 'ObjectExpression', 'Property']);
 
 const namedEscapes = new Map([
 	['\t', String.raw`\t`],
@@ -30,27 +36,47 @@ function quoteWhitespace(character) {
 }
 
 function getRepeatedWhitespace(value, minimumRepetitions) {
-	const characters = [...value];
-	if (characters.length < minimumRepetitions) {
+	const character = value[0];
+	if (value.length < minimumRepetitions || !singleWhitespace.test(character)) {
 		return;
 	}
 
-	const [character] = characters;
-	if (!singleWhitespace.test(character)) {
-		return;
+	for (const element of value) {
+		if (element !== character) {
+			return;
+		}
 	}
 
-	if (characters.every(element => element === character)) {
-		return {
-			character,
-			count: characters.length,
-		};
+	// Each character matched by `\s` uses one UTF-16 code unit.
+	return {character, count: value.length};
+}
+
+function isInLiteralTypeContext(node) {
+	// A const assertion or `satisfies` expression can require literal types in nested arrays and properties.
+	for (let {parent} = node; parent; {parent} = parent) {
+		if (isTypeScriptConstAssertion(parent) || parent.type === 'TSSatisfiesExpression') {
+			return true;
+		}
+
+		if (
+			!literalTypeContainerTypes.has(parent.type)
+			&& !isTypeScriptExpressionWrapper(parent)
+			&& !(parent.type === 'SpreadElement' && parent.parent.type === 'ArrayExpression')
+		) {
+			break;
+		}
 	}
+
+	return false;
 }
 
 function getProblem(node, value, context, minimumRepetitions) {
+	if (isStringLiteralRequired(node) || isJestInlineSnapshot(node)) {
+		return;
+	}
+
 	const repeatedWhitespace = getRepeatedWhitespace(value, minimumRepetitions);
-	if (!repeatedWhitespace) {
+	if (!repeatedWhitespace || isInLiteralTypeContext(node)) {
 		return;
 	}
 
@@ -76,7 +102,7 @@ const create = context => {
 	const {minimumRepetitions} = context.options[0];
 
 	context.on('Literal', node => {
-		if (!isStringLiteral(node) || isStringLiteralRequired(node) || isJestInlineSnapshot(node)) {
+		if (!isStringLiteral(node)) {
 			return;
 		}
 
@@ -87,8 +113,6 @@ const create = context => {
 		if (
 			node.parent.type === 'TaggedTemplateExpression'
 			|| node.expressions.length > 0
-			|| isStringLiteralRequired(node)
-			|| isJestInlineSnapshot(node)
 		) {
 			return;
 		}

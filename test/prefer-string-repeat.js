@@ -114,6 +114,28 @@ test.snapshot({
 	],
 });
 
+test.typescript({
+	valid: [
+		'const value = "   " satisfies "   ";',
+		'const value = "   "! satisfies "   ";',
+		'const value = {prefix: "   "!} satisfies {prefix: "   "};',
+		'const value = {prefix: "   "} satisfies {prefix: "   "};',
+		'const value = [`   `] satisfies ["   "];',
+		'const value = "   " as const;',
+		'const value = <const>`   `;',
+		'const value = (("   ")) as const;',
+		'const prefixes = ["   "] as const; const [prefix] = prefixes; const literal: "   " = prefix;',
+		'const options = {prefix: `   `} as const; const literal: "   " = options.prefix;',
+		'const options = <const>[{prefixes: ["   "]}]; const literal: "   " = options[0].prefixes[0];',
+		'const prefixes = [...["   "]] as const; const literal: "   " = prefixes[0];',
+		'const options = {["   "]: 1} as const;',
+	],
+	invalid: [
+		['declare function read(value: string): string; const options = [read("   ")] as const;', 'declare function read(value: string): string; const options = [read(\' \'.repeat(3))] as const;'],
+		['const options = {...{prefix: "   "}} as const;', 'const options = {...{prefix: \' \'.repeat(3)}} as const;'],
+	].map(([code, output]) => ({code, output, errors: [{messageId: 'prefer-string-repeat'}]})),
+});
+
 test.snapshot({
 	valid: [
 		{
@@ -179,5 +201,23 @@ nodeTest('repeated whitespace fixes preserve constructor receivers', t => {
 		t.assert.strictEqual(fixed, true);
 		t.assert.deepStrictEqual(messages, []);
 		t.assert.strictEqual(runInNewContext(output), runInNewContext(code));
+	}
+});
+
+nodeTest('repeated whitespace fixes preserve long strings and Unicode whitespace', t => {
+	const linter = new Linter();
+	const config = {plugins: {unicorn: {rules: {'prefer-string-repeat': rule}}}, rules: {'unicorn/prefer-string-repeat': 'error'}};
+	for (const [value, shouldFix] of [
+		[' '.repeat(4096), true],
+		['\u2028'.repeat(4), true],
+		['\u2029'.repeat(4), true],
+		[' '.repeat(4096) + '😀', false],
+		['😀'.repeat(3), false],
+	]) {
+		const code = `const value = ${JSON.stringify(value)}; value;`;
+		const {fixed, messages, output} = linter.verifyAndFix(code, config);
+		t.assert.strictEqual(fixed, shouldFix);
+		t.assert.deepStrictEqual(messages, []);
+		t.assert.strictEqual(runInNewContext(output), value);
 	}
 });
