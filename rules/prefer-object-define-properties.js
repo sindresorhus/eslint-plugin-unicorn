@@ -1,19 +1,32 @@
-import {isFunction, isMethodCall, isReferenceIdentifier} from './ast/index.js';
 import {
+	isFunction,
+	isMemberExpression,
+	isMethodCall,
+	isReferenceIdentifier,
+} from './ast/index.js';
+import {
+	getFunctionFromIdentifier,
 	getIndentString,
 	getIndentUnit,
 	getLinebreak,
 	getNextNode,
 	getParenthesizedText,
 	getPreviousNode,
-	getStaticValueIfNoSideEffects,
+	getStaticValueForControlFlow,
 	getVisitorChildNodes,
 	hasCommentInRange,
-	hasPotentiallyMutableMemberAccess,
+	hasMultilineToken,
 	isSameReference,
 	isIdentifierName,
+	isUnresolvedVariable,
 	reindentText,
+	unwrapTypeScriptExpression,
 } from './utils/index.js';
+import {
+	getEffectiveProperties,
+	getObjectExpression,
+	hasIncompatibleDescriptorFields,
+} from './shared/property-descriptor.js';
 
 const MESSAGE_ID = 'prefer-object-define-properties';
 const messages = {
@@ -35,6 +48,31 @@ const mayObserveTarget = (node, target, sourceCode) => {
 
 	return getVisitorChildNodes(node, sourceCode.visitorKeys).some(child => mayObserveTarget(child, target, sourceCode));
 };
+
+// Evaluating a later descriptor before earlier writes can also change what happens if it throws.
+function canEvaluateBeforeWrites(node, context) {
+	node = unwrapTypeScriptExpression(node);
+	switch (node.type) {
+		case 'Identifier': {
+			return !isUnresolvedVariable(node, context);
+		}
+
+		case 'ObjectExpression': {
+			return node.properties.every(property => property.type === 'Property'
+				&& !property.computed
+				&& property.kind === 'init'
+				&& canEvaluateBeforeWrites(property.value, context));
+		}
+
+		case 'SequenceExpression': {
+			return node.expressions.every(expression => canEvaluateBeforeWrites(expression, context));
+		}
+
+		default: {
+			return isFunction(node) || getStaticValueForControlFlow(node, context) !== undefined;
+		}
+	}
+}
 
 const isDefinePropertyCall = node =>
 	isMethodCall(node, {
@@ -59,14 +97,28 @@ function getDefinePropertyCall(expressionStatement) {
 	return expression;
 }
 
-function getStaticPropertyKey(node, sourceCode) {
-	const staticValue = getStaticValueIfNoSideEffects(node, {sourceCode});
+function hasStableTarget(call) {
+	const target = unwrapTypeScriptExpression(call.arguments[0]);
+	// A class's `prototype` property cannot be reassigned, including from inside its static block.
+	return target.type === 'Identifier' || target.type === 'ThisExpression'
+		|| (call.parent.parent.type === 'StaticBlock'
+			&& isMemberExpression(target, {property: 'prototype', computed: false})
+			&& target.object.type === 'ThisExpression');
+}
 
-	if (!staticValue || hasPotentiallyMutableMemberAccess(node, {sourceCode})) {
+function getStaticPropertyKey(node, context) {
+	const result = getStaticValueForControlFlow(node, context);
+	if (!result) {
 		return;
 	}
 
-	return typeof staticValue.value === 'symbol' ? staticValue.value : String(staticValue.value);
+	const {value} = result;
+	// An object key can execute code or throw when converted to a primitive.
+	if (value !== null && ['object', 'function'].includes(typeof value)) {
+		return;
+	}
+
+	return typeof value === 'symbol' ? value : String(value);
 }
 
 function getPropertyKeyText(node, context) {
@@ -89,49 +141,14 @@ function getPropertyKeyText(node, context) {
 	return `[${getParenthesizedText(node, context)}]`;
 }
 
-function hasDuplicatePropertyKeys(calls, sourceCode) {
-	const staticKeys = new Set();
-	const dynamicKeys = [];
-
-	for (const call of calls) {
-		const keyNode = call.arguments[1];
-		const key = getStaticPropertyKey(keyNode, sourceCode);
-		if (key === undefined) {
-			if (dynamicKeys.some(dynamicKey => isSameReference(dynamicKey, keyNode))) {
-				return true;
-			}
-
-			dynamicKeys.push(keyNode);
-			continue;
-		}
-
-		if (staticKeys.has(key)) {
-			return true;
-		}
-
-		staticKeys.add(key);
-	}
-
-	return false;
-}
-
-// Reindenting a line inside a template literal or a line-continued string literal would change the value, so such a descriptor has to be copied verbatim. Comments never reach here, `hasCommentInRange()` already skips the fix.
-const multilineSensitiveTokenTypes = new Set(['String', 'Template']);
-const hasMultilineToken = (node, sourceCode) => sourceCode.getTokens(node).some(token =>
-	multilineSensitiveTokenTypes.has(token.type)
-	&& /\r\n|[\n\r\u{2028}\u{2029}]/u.test(token.value),
-);
-
 const isArrayIndex = key => /^(?:0|[1-9]\d*)$/.test(key) && Number(key) < (2 ** 32) - 1;
 
-// An object literal iterates array-index keys first in ascending order, then the other strings in insertion order, then the symbols in insertion order. `Object.defineProperty()` calls run in source order, so merging them into one object literal reorders the calls whenever that differs. A dynamic key is assumed to be a string that is not an array index.
-const hasReorderedKeys = (calls, sourceCode) => {
+// An object literal iterates array-index keys first in ascending order, then the other strings in insertion order, then the symbols in insertion order. `Object.defineProperty()` calls run in source order, so merging them into one object literal reorders the calls whenever that differs.
+const hasReorderedKeys = keys => {
 	let previousGroup = 0;
 	let previousIndex = -1;
 
-	for (const call of calls) {
-		const key = getStaticPropertyKey(call.arguments[1], sourceCode) ?? '';
-
+	for (const key of keys) {
 		if (typeof key === 'symbol') {
 			previousGroup = 2;
 			continue;
@@ -179,6 +196,35 @@ function getDefinePropertiesFix(expressionStatements, calls, context) {
 		],
 		`Object.defineProperties(${targetText}, {${linebreak}${propertiesText}${linebreak}${indent}});`,
 	);
+}
+
+function hasValidDescriptor(call, context) {
+	const argument = unwrapTypeScriptExpression(call.arguments[2]);
+	const value = argument.type === 'SequenceExpression' ? argument.expressions.at(-1) : argument;
+	const descriptor = getObjectExpression(value, false, context);
+	const properties = descriptor && getEffectiveProperties(descriptor, false, context);
+	if (!properties || hasIncompatibleDescriptorFields(properties)) {
+		return false;
+	}
+
+	return ['get', 'set'].every(name => {
+		const property = properties.get(name);
+		if (!property) {
+			return true;
+		}
+
+		if (property.kind !== 'init') {
+			return false;
+		}
+
+		const accessor = unwrapTypeScriptExpression(property.value);
+		if (isFunction(accessor) || getFunctionFromIdentifier(accessor, context)) {
+			return true;
+		}
+
+		const result = getStaticValueForControlFlow(accessor, context);
+		return result !== undefined && result.value === undefined;
+	});
 }
 
 /**
@@ -233,13 +279,23 @@ const create = context => {
 			sourceCode.getRange(expressionStatements[0])[0],
 			sourceCode.getRange(expressionStatements.at(-1))[1],
 		];
+		const keys = calls.map(call => getStaticPropertyKey(call.arguments[1], context));
 
 		if (
-			!hasDuplicatePropertyKeys(calls, sourceCode)
+			// An earlier write can redirect a later member-expression target.
+			calls.every(call => hasStableTarget(call))
+			// Static keys let us check for collisions and safely evaluate later keys before the first write.
+			&& keys.every(key => key !== undefined)
+			&& new Set(keys).size === keys.length
 			&& !hasCommentInRange(context, range)
-			&& calls.every(call => !hasMultilineToken(call.arguments[2], sourceCode))
-			&& !hasReorderedKeys(calls, sourceCode)
-			&& calls.slice(1).every(call => !mayObserveTarget(call.arguments[1], firstCall.arguments[0], sourceCode) && !mayObserveTarget(call.arguments[2], firstCall.arguments[0], sourceCode))
+			// Reindenting a line inside a template literal, line-continued string or JSX attribute would change its value. Comments already block the fix.
+			&& calls.every(call => !hasMultilineToken(call.arguments[2], context))
+			// A later invalid descriptor would prevent earlier properties from being defined.
+			&& calls.every(call => hasValidDescriptor(call, context))
+			&& !hasReorderedKeys(keys)
+			// The first descriptor must also be safe: it could change the target of a later call.
+			&& calls.every(call => canEvaluateBeforeWrites(call.arguments[2], context))
+			&& calls.slice(1).every(call => !mayObserveTarget(call.arguments[2], firstCall.arguments[0], sourceCode))
 		) {
 			problem.fix = getDefinePropertiesFix(expressionStatements, calls, context);
 		}

@@ -15,7 +15,9 @@ A single call keeps related property definitions together and avoids repeating t
 
 This rule only checks adjacent `Object.defineProperty()` expression statements with the same target. `Reflect.defineProperty()` is intentionally ignored because it returns a boolean instead of throwing and there is no `Reflect.defineProperties()` equivalent.
 
-The autofix is skipped when comments would be removed, when duplicate property keys can be detected, when a key or descriptor after the first one reads the target, calls a function, or uses `await` or `yield` (`Object.defineProperties()` evaluates every descriptor before it defines any property), or when the merged object would define the properties in a different order. An object literal iterates integer keys first, then string keys, then symbol keys, so `Object.defineProperty(foo, 'bar', …)` followed by `Object.defineProperty(foo, 0, …)` is reported without a fix. A dynamic key is assumed not to be an integer key.
+Autofix requires a stable target (an identifier, `this`, or `this.prototype` in a class static block), distinct static keys, and descriptors that can be validated.
+
+The rule skips fixes that would drop comments, reorder writes, or evaluate a side effect or error before an earlier write. `Object.defineProperties()` evaluates all descriptors before writing and applies array-index keys first, then other strings, then symbols.
 
 ## Examples
 

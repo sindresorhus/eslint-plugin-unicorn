@@ -6,6 +6,61 @@ const {test} = getTester(import.meta);
 test({
 	valid: [],
 	invalid: [
+		outdent`
+			const target = {};
+			const settings = null;
+			try {
+				Object.defineProperty(target, 'ready', {value: true});
+				Object.defineProperty(target, 'finished', {value: settings.value});
+			} catch {}
+			target.ready;
+		`,
+		outdent`
+			let target = {};
+			const original = target;
+			const other = {};
+			Object.defineProperty(target, 'first', {value: (target = other)});
+			Object.defineProperty(target, 'second', {value: 2});
+			[original.second, other.second];
+		`,
+		'const target = {}; try { Object.defineProperty(target, "ready", {value: true}); Object.defineProperty(target, "finished", {value: +0n}); } catch {} target.ready;',
+		'const target = {}; try { Object.defineProperty(target, "ready", {value: true}); Object.defineProperty(target, +0n, {value: true}); } catch {} target.ready;',
+		outdent`
+			const target = {};
+			target.current = target;
+			const next = {};
+			Object.defineProperty(target.current, 'current', {value: next});
+			Object.defineProperty(target.current, 'updated', {value: true});
+		`,
+		outdent`
+			let count = 0;
+			class Target {
+				static {
+					Object.defineProperty(this.prototype, 'a', {value: 1});
+					Object.defineProperty(this[(count++, 'prototype')], 'b', {value: 2});
+				}
+			}
+		`,
+	].map(code => ({code, errors: [{messageId: 'prefer-object-define-properties'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{code: 'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", null);', errors: 1},
+		{code: 'const invalid = false;\nObject.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", invalid);', errors: 1},
+		{code: 'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", void 0);', errors: 1},
+		{
+			code: 'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", (null as any));',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
 		{
 			code: 'Object.defineProperty(object, (0, "a"), {value: 1});\nObject.defineProperty(object, ((0, "b")), {value: 2});',
 			output: 'Object.defineProperties(object, {\n\t[(0, "a")]: {value: 1},\n\t[((0, "b"))]: {value: 2},\n});',
@@ -14,6 +69,11 @@ test({
 		{
 			code: 'Object.defineProperty(object, "a", (0, {value: 1}));\nObject.defineProperty(object, "b", ((0, {value: 2})));',
 			output: 'Object.defineProperties(object, {\n\ta: (0, {value: 1}),\n\tb: ((0, {value: 2})),\n});',
+			errors: 1,
+		},
+		{
+			code: 'const getValue = () => 2;\nconst descriptor = {get: getValue, set: undefined};\nObject.defineProperty(object, "a", {value: 1});\nObject.defineProperty(object, "b", descriptor);',
+			output: 'const getValue = () => 2;\nconst descriptor = {get: getValue, set: undefined};\nObject.defineProperties(object, {\n\ta: {value: 1},\n\tb: descriptor,\n});',
 			errors: 1,
 		},
 	],
@@ -196,17 +256,32 @@ test({
 			code: 'Object.defineProperty(o, "a", {value: `one\ntwo`});\nObject.defineProperty(o, "b", {value: 2});\nObject.defineProperty(o, "c", {value: 3});',
 			errors: 1,
 		},
+		{
+			code: 'Object.defineProperty(o, "a", {value: <Item label="one\n  two" />});\nObject.defineProperty(o, "b", {value: 2});',
+			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
+			errors: 1,
+		},
+		{
+			code: 'Object.defineProperty(o, "a", {value: 1});\r\nObject.defineProperty(o, "b", {value: <Item label="one\r\n  two" />});',
+			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
+			errors: 1,
+		},
+		{
+			code: 'Object.defineProperty(o, "a", {value: <Item label="one" />});\nObject.defineProperty(o, "b", {value: 2});',
+			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
+			errors: 1,
+		},
 	],
 });
 
-// The already-ordered forms still merge, these are appended to the snapshot cases above
+// Known, distinct keys in the right order still merge. These are appended to the snapshot cases above.
 test.snapshot({
 	valid: [],
 	invalid: [
 		'Object.defineProperty(object, 0, {value: 1});\nObject.defineProperty(object, \'value\', {value: 2});',
 		'Object.defineProperty(object, \'value\', {value: 1});\nObject.defineProperty(object, \'other\', {value: 2});',
 		'Object.defineProperty(o, \'1\', {value: 1});\nObject.defineProperty(o, 2, {value: 2});\nObject.defineProperty(o, \'a\', {value: 3});\nObject.defineProperty(o, Symbol.iterator, {value: 4});',
-		// A dynamic key is assumed not to be an integer key
+		// A dynamic key could collide with another key or change the write order.
 		'Object.defineProperty(object, key, {value: 1});\nObject.defineProperty(object, \'value\', {value: 2});',
 	],
 });
@@ -267,15 +342,18 @@ test({
 			code: 'Object.defineProperty(a, \'x\', {value: \'z\'});\nObject.defineProperty(a, a.x, {value: 2});',
 			errors: 1,
 		},
+		{
+			code: 'function define(target, key) { Object.defineProperty(target, key, {value: 1}); Object.defineProperty(target, "ready", {value: 2}); } define({}, "ready");',
+			errors: 1,
+		},
 		// A bare read of the target in a descriptor sees it too, not only a member read
 		{
 			code: 'const a = {};\nObject.defineProperty(a, \'x\', {value: 1, enumerable: true});\nObject.defineProperty(a, \'y\', {value: {...a}});',
 			errors: 1,
 		},
-		// The first key and descriptor run before any property is defined, the same as in the merged call
+		// The first descriptor could change the target of subsequent calls.
 		{
-			code: 'Object.defineProperty(a, a.key(), {value: new Map(a.x)});\nObject.defineProperty(a, \'y\', {value: 1});',
-			output: 'Object.defineProperties(a, {\n\t[a.key()]: {value: new Map(a.x)},\n\ty: {value: 1},\n});',
+			code: 'Object.defineProperty(a, \'x\', {value: new Map(a.x)});\nObject.defineProperty(a, \'y\', {value: 1});',
 			errors: 1,
 		},
 		// A property named like the target is not a read of it
@@ -286,7 +364,6 @@ test({
 		},
 		{
 			code: 'const exports = {};\nObject.defineProperty(exports, \'a\', {value: 1});\nObject.defineProperty(exports, \'b\', {value: module.exports});',
-			output: 'const exports = {};\nObject.defineProperties(exports, {\n\ta: {value: 1},\n\tb: {value: module.exports},\n});',
 			errors: 1,
 		},
 		// A bare read of a member-expression or `this` target sees it too
@@ -308,10 +385,9 @@ test({
 			code: 'Object.defineProperty(a, \'x\', {value: 1});\nObject.defineProperty(a, \'y\', {value: class { static z = a.x; }});',
 			errors: 1,
 		},
-		// A different member of the same object is not the target
+		// The rule still reports reads of other members, but cannot prove they are safe to move.
 		{
 			code: 'Object.defineProperty(foo.bar, \'x\', {value: 1});\nObject.defineProperty(foo.bar, \'y\', {value: foo.baz});',
-			output: 'Object.defineProperties(foo.bar, {\n\tx: {value: 1},\n\ty: {value: foo.baz},\n});',
 			errors: 1,
 		},
 		// Function bodies run later, so reading the target there is fine
@@ -322,8 +398,19 @@ test({
 		},
 		{
 			code: 'Object.defineProperty(a, \'x\', {value: 1});\nObject.defineProperty(a, \'y\', {value: class { z() { return a.x; } }});',
-			output: 'Object.defineProperties(a, {\n\tx: {value: 1},\n\ty: {value: class { z() { return a.x; } }},\n});',
 			errors: 1,
 		},
 	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", {get: 2});',
+		'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", {set: undefined, writable: true});',
+		'const invalid = {get: 2};\nObject.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", invalid);',
+		'const defaults = {};\nObject.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", {...defaults, get: 0});',
+		'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", descriptor);',
+		'Object.defineProperty(target, "a", {value: 1});\nObject.defineProperty(target, "b", {get: accessor});',
+	].map(code => ({code, errors: [{messageId: 'prefer-object-define-properties'}]})),
 });
