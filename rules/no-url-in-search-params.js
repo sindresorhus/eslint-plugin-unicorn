@@ -1,5 +1,10 @@
-import {isMemberExpression, isNewExpression} from './ast/index.js';
-import {fixSpaceAroundKeyword} from './fix/index.js';
+import {
+	getStaticStringValue,
+	isIdentifierNamed,
+	isMemberExpression,
+	isNewExpression,
+} from './ast/index.js';
+import {fixSpaceAroundKeyword, replaceStringRaw} from './fix/index.js';
 import {
 	getParenthesizedRange,
 	getParenthesizedText,
@@ -46,6 +51,17 @@ const isLocation = node => {
 			property: 'location',
 			optional: false,
 		});
+};
+
+const getHrefProperty = node => {
+	if (!isMemberExpression(node, {optional: false})) {
+		return;
+	}
+
+	const property = unwrapTypeScriptExpression(node.property);
+	if (node.computed ? getStaticStringValue(property) === 'href' : isIdentifierNamed(property, 'href')) {
+		return property;
+	}
 };
 
 /**
@@ -96,17 +112,21 @@ const create = context => {
 			return problem;
 		}
 
-		if (isMemberExpression(expression, {property: 'href', optional: false})) {
-			const receiver = expression.object;
-			const receiverIsUrl = isUrl(receiver, context);
-			if (!receiverIsUrl && !isLocation(receiver)) {
-				return;
+		const hrefProperty = getHrefProperty(expression);
+		const receiver = hrefProperty ? expression.object : undefined;
+		const receiverIsUrl = receiver && isUrl(receiver, context);
+		if (receiver && (receiverIsUrl || isLocation(receiver))) {
+			problem.suggest = [];
+			// An explicit type on a bracket key can restrict it to `href`.
+			if (expression.property === hrefProperty) {
+				problem.suggest.push({
+					messageId: MESSAGE_ID_COPY,
+					fix: fixer => expression.computed
+						? replaceStringRaw(hrefProperty, 'search', context, fixer)
+						: fixer.replaceText(hrefProperty, 'search'),
+				});
 			}
 
-			problem.suggest = [{
-				messageId: MESSAGE_ID_COPY,
-				fix: fixer => fixer.replaceText(expression.property, 'search'),
-			}];
 			if (receiverIsUrl && !wouldRemoveComments(context, node, [getParenthesizedRange(receiver, context)])) {
 				problem.suggest.push({
 					messageId: MESSAGE_ID_LIVE,
@@ -118,6 +138,11 @@ const create = context => {
 			}
 
 			return problem;
+		}
+
+		// Preserve receiver checks for dot access and static value checks for bracket access.
+		if (hrefProperty && !expression.computed) {
+			return;
 		}
 
 		const value = getStaticValueForControlFlow(argument, context)?.value;

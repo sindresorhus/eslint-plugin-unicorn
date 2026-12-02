@@ -17,7 +17,7 @@ parameters.get('query'); // null
 parameters.get('https://example.com/?query'); // 'hello'
 ```
 
-This rule checks direct `new URLSearchParams(input)` calls with statically known URL strings beginning with `scheme://`, known `URL` objects, or their `.href` values. It also checks `location.href`, including through `window`, `globalThis`, `document`, and `self`. URL objects are recognized through constructors, constant references, TypeScript annotations, and optional type information.
+The rule checks `new URLSearchParams(input)` for known URLs and `href` values from `URL` or `location`, including `window`, `globalThis`, `document`, and `self`. It supports `scheme://` strings, dot notation, and static bracket keys. It recognizes `URL` objects from constructors, `const` bindings, and TypeScript annotations or type information.
 
 Suggestions extract the query, offering detached copies or live parameters as shown below. There is no automatic fix because this changes behavior.
 
@@ -59,6 +59,6 @@ const parameters = new URLSearchParams(window.location.search);
 
 Constructor and `.href` aliases and URL subclasses are unsupported. Mutable URL bindings need annotations or type information. Built-ins are assumed to be unshadowed and unmodified.
 
-Comments may suppress suggestions. With `no-unreadable-new-expression`, assign inline URLs to variables first.
+Comments can suppress suggestions. TypeScript wrappers on bracket keys suppress the detached-copy suggestion. With `no-unreadable-new-expression`, assign inline URLs to variables first.
 
 See the [URL Standard](https://url.spec.whatwg.org/#urlsearchparams) for the parsing algorithm.

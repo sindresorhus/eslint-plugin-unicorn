@@ -5,9 +5,64 @@ import {Linter} from 'eslint';
 import {transpileModule, ScriptTarget} from 'typescript';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import plugin from '../index.js';
-import {getTester} from './utils/test.js';
+import {getTester, parsers} from './utils/test.js';
 
 const {test: ruleTest} = getTester(import.meta);
+
+ruleTest({
+	valid: [
+		'new URLSearchParams(new URL(input)[property]);',
+		'new URLSearchParams(new URL(input)["search"]);',
+		'new URLSearchParams(new URL(input)?.["href"]);',
+		'new URLSearchParams({href: "?query=hello"}["href"]);',
+	],
+	invalid: [
+		{
+			code: 'new URLSearchParams({href: "https://example.com/"}["href"]);',
+			errors: [{
+				messageId: 'no-url-in-search-params',
+				suggestions: [{messageId: 'parse-url', output: 'new URL({href: "https://example.com/"}["href"]).searchParams;'}],
+			}],
+		},
+		{
+			code: 'new URLSearchParams(window.location["href" satisfies "href"]);',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'no-url-in-search-params', suggestions: []}],
+		},
+		{
+			code: 'new URLSearchParams(new URL(input)["href"]);',
+			errors: [{
+				messageId: 'no-url-in-search-params',
+				suggestions: [
+					{messageId: 'detached-copy', output: 'new URLSearchParams(new URL(input)["search"]);'},
+					{messageId: 'live-search-params', output: 'new URL(input).searchParams;'},
+				],
+			}],
+		},
+		{
+			code: 'const url = new URL(input); new URLSearchParams(url["href"])',
+			errors: [{
+				messageId: 'no-url-in-search-params',
+				suggestions: [
+					{messageId: 'detached-copy', output: 'const url = new URL(input); new URLSearchParams(url["search"])'},
+					{messageId: 'live-search-params', output: 'const url = new URL(input); url.searchParams'},
+				],
+			}],
+		},
+		...[
+			['new URLSearchParams(location[`href`]);', 'new URLSearchParams(location[`search`]);'],
+			['new URLSearchParams(new URL(input)[/* keep */ "href"]);', 'new URLSearchParams(new URL(input)[/* keep */ "search"]);'],
+		].map(([code, output]) => ({code, errors: [{messageId: 'no-url-in-search-params', suggestions: [{messageId: 'detached-copy', output}]}]})),
+		{
+			code: 'new URLSearchParams(window.location["href" as keyof Location]);',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{
+				messageId: 'no-url-in-search-params',
+				suggestions: [],
+			}],
+		},
+	],
+});
 
 ruleTest({
 	valid: [],
@@ -128,7 +183,6 @@ ruleTest.snapshot({
 		'new URLSearchParams(input); const input = "https://example.com/"',
 		'let url = new URL(input); new URLSearchParams(url.href)',
 		'class Address extends URL {} const url = new Address(input); new URLSearchParams(url.href)',
-		'const url = new URL(input); new URLSearchParams(url["href"])',
 		'const url = new URL(input); new URLSearchParams(url?.href)',
 		'new URLSearchParams(window?.location.href)',
 		'new URLSearchParams(window["location"].href)',
