@@ -1,4 +1,6 @@
 import {isNumericLiteral} from './ast/index.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
+import {getAncestor, isTypeScriptConstAssertion} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'prefer-math-constants/error';
 const MESSAGE_ID_SUGGESTION = 'prefer-math-constants/suggestion';
@@ -42,6 +44,12 @@ const isNonReplaceable = node => {
 		);
 };
 
+function requiresTypeScriptConstant(node) {
+	const expression = node.parent.type === 'UnaryExpression' ? node.parent : node;
+	// Implicitly numbered members and other enums, including imports in other files, can depend on a constant initializer.
+	return isTypeScriptConstAssertion(expression.parent) || Boolean(getAncestor(node, 'TSEnumMember'));
+}
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -72,6 +80,10 @@ const create = context => {
 
 			// The literal is a truncation of the constant, or rounds to it at the precision the author wrote.
 			if (exactString.startsWith(normalizedValue) || (normalizedValue.length < exactString.length && exact.toFixed(fractionLength) === normalizedValue)) {
+				if (requiresTypeScriptConstant(node)) {
+					return;
+				}
+
 				const constant = `Math.${name}`;
 				const data = {constant, value: node.raw};
 
@@ -83,7 +95,10 @@ const create = context => {
 						{
 							messageId: MESSAGE_ID_SUGGESTION,
 							data,
-							fix: fixer => fixer.replaceText(node, constant),
+							* fix(fixer) {
+								yield fixSpaceAroundKeyword(fixer, node, context);
+								yield fixer.replaceText(node, constant);
+							},
 						},
 					],
 				};

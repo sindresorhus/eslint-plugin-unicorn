@@ -2,6 +2,34 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test.typescript({
+	valid: [
+		'const value = 3.14 as const;',
+		'const value = <const>2.718;',
+		'const value = -3.14 as const;',
+		'const enum Constant {Pi = 3.14, TwicePi = 2 * 3.14}',
+		'declare enum Approximation {E = 2.718}',
+		'enum Approximation {E = 2.718, next}',
+		'enum Approximation {E = 2.718, Twice = E * 2, next}',
+		// An ordinary enum member may be used as a constant initializer in another file.
+		'enum Foo {a = 3.14}',
+		'enum Approximation {Pi = 3.141592653589793} const enum Constant {Pi = Approximation.Pi}',
+	],
+	invalid: [],
+});
+
+test({
+	valid: [],
+	invalid: [
+		['function read() { return.6931; }', 'function read() { return Math.LN2; }'],
+		['function fail() { throw.6931; }', 'function fail() { throw Math.LN2; }'],
+		['typeof.6931;', 'typeof Math.LN2;'],
+	].map(([code, output]) => ({
+		code,
+		errors: [{messageId: 'prefer-math-constants/error', suggestions: [{messageId: 'prefer-math-constants/suggestion', output}]}],
+	})),
+});
+
 test.snapshot({
 	valid: [
 		// Already using the constant
@@ -93,8 +121,6 @@ test.snapshot({
 		{code: '<div>{3.14}</div>', languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
 		// Comments around the literal must be preserved
 		'foo(/* before */ 3.14 /* after */)',
-		// TypeScript enum member value can be substituted
-		{code: 'enum Foo {a = 3.14}', languageOptions: {parser: parsers.typescript}},
 		// TypeScript `satisfies`
 		{code: 'const x = 3.14 satisfies number;', languageOptions: {parser: parsers.typescript}},
 		// TypeScript

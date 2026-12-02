@@ -15,6 +15,8 @@ This rule covers the numeric `Math` properties: [`Math.PI`](https://developer.mo
 
 Since the built-in value is not exactly equal to the approximate literal, replacing it could change a result, so this is a suggestion rather than an auto-fix.
 
+TypeScript enum initializers are skipped to preserve compile-time constants.
+
 ## Examples
 
 ```js
