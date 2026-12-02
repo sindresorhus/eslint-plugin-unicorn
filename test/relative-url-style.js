@@ -5,7 +5,45 @@ import outdent from 'outdent';
 import unicorn from '../index.js';
 import {getTester, languages, parsers} from './utils/test.js';
 
-const {test} = getTester(import.meta);
+const {test, rule} = getTester(import.meta);
+
+nodeTest('Markdown HTML attribute lookups do not scan previous fragments', t => {
+	const {commonmark} = languages.markdown.plugins.markdown.languages;
+	let rangeReads = 0;
+	const markdown = {
+		...commonmark,
+		parse: commonmark.parse.bind(commonmark),
+		validateLanguageOptions: commonmark.validateLanguageOptions,
+		createSourceCode(...arguments_) {
+			const sourceCode = commonmark.createSourceCode(...arguments_);
+			const getRange = sourceCode.getRange.bind(sourceCode);
+			sourceCode.getRange = node => {
+				if (node.type === 'html') {
+					rangeReads++;
+				}
+
+				return getRange(node);
+			};
+
+			return sourceCode;
+		},
+	};
+	const fragmentCount = 400;
+	const code = Array.from({length: fragmentCount}, (_, index) => `<img src="./image-${index}.png">`).join('\n\n');
+	const messages = new Linter().verify(code, {
+		files: ['**/*.md'],
+		language: 'markdown/commonmark',
+		plugins: {
+			markdown: {languages: {commonmark: markdown}},
+			fixture: {rules: {'relative-url-style': rule}},
+		},
+		rules: {'fixture/relative-url-style': 'error'},
+	}, {filename: 'images.md'});
+
+	t.assert.strictEqual(messages.length, fragmentCount);
+	t.assert.ok(messages.every(({fix}) => code.slice(...fix.range) === './'));
+	t.assert.ok(rangeReads < fragmentCount * 10, `read ${rangeReads} ranges for ${fragmentCount} fragments`);
+});
 
 test.snapshot({
 	valid: [
@@ -785,6 +823,11 @@ for (const language of markdownLanguages) {
 				output: '<div>\n<a href="fake\n\nmasked markdown\n\n<!-- " --><img src="./real">',
 				options: ['always'],
 				errors: [{messageId: 'always'}],
+			},
+			{
+				code: '<table>\n<tr><td><img src="./inside.png"></td></tr>\n\n<img src="./outside.png">\n\n</table>',
+				output: '<table>\n<tr><td><img src="inside.png"></td></tr>\n\n<img src="outside.png">\n\n</table>',
+				errors: [{messageId: 'never'}, {messageId: 'never'}],
 			},
 		].map(testCase => ({...testCase, language: language.language, plugins: language.plugins})),
 	});

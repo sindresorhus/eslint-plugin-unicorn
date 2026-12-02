@@ -61,6 +61,23 @@ function getMarkdownImageDestinationOffset(text) {
 	return offset;
 }
 
+// HTML parsing can move nodes out of source order, so find their Markdown fragment by offset.
+function findMarkdownHtmlNode(fragments, {startOffset, endOffset}) {
+	let first = 0;
+	let last = fragments.length;
+	while (first < last) {
+		const index = Math.floor((first + last) / 2);
+		const {start, end, node} = fragments[index];
+		if (startOffset < start) {
+			last = index;
+		} else if (startOffset >= end) {
+			first = index + 1;
+		} else {
+			return endOffset <= end ? node : undefined;
+		}
+	}
+}
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -272,17 +289,24 @@ const create = context => {
 		markdownHtmlNodes.push(node);
 	});
 	context.onExit('root', () => {
-		// Container processing can change HTML content, so only use unchanged fragments.
-		if (markdownHtmlNodes.length === 0 || markdownHtmlNodes.some(node => sourceCode.getText(node) !== node.value)) {
+		if (markdownHtmlNodes.length === 0) {
 			return;
 		}
 
 		// Mask Markdown while preserving offsets and HTML context across separate fragments.
 		const parts = [];
+		const fragments = [];
 		let previousEnd = 0;
 		for (const node of markdownHtmlNodes) {
 			const [start, end] = sourceCode.getRange(node);
-			parts.push(sourceCode.text.slice(previousEnd, start).replaceAll(/[^\n\r]/g, ' '), sourceCode.text.slice(start, end));
+			const text = sourceCode.text.slice(start, end);
+			// Container processing can change HTML content, so only use unchanged fragments.
+			if (text !== node.value) {
+				return;
+			}
+
+			parts.push(sourceCode.text.slice(previousEnd, start).replaceAll(/[^\n\r]/g, ' '), text);
+			fragments.push({start, end, node});
 			previousEnd = end;
 		}
 
@@ -296,10 +320,7 @@ const create = context => {
 					continue;
 				}
 
-				const node = markdownHtmlNodes.find(node => {
-					const [start, end] = sourceCode.getRange(node);
-					return location.startOffset >= start && location.endOffset <= end;
-				});
+				const node = findMarkdownHtmlNode(fragments, location);
 				if (!node) {
 					continue;
 				}
