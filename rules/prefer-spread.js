@@ -78,7 +78,7 @@ const ignoredSliceCallee = [
 	'this',
 ];
 const arrayTypeNames = new Set(['Array', 'ReadonlyArray']);
-const knownNonArrayTypeNames = new Set(['ApolloLink', 'Buffer']);
+const knownNonArrayTypeNames = new Set(['ApolloLink', 'Buffer', ...typedArrayTypes, 'ArrayBuffer', 'SharedArrayBuffer']);
 const nonArrayFactoryNames = new Set(['String', 'Number', 'Boolean', 'BigInt', 'RegExp']);
 const unknownTypeNames = new Set(['any', 'error', 'unknown']);
 const arrayTypeAnnotationTypes = new Set(['TSArrayType', 'TSTupleType']);
@@ -155,6 +155,20 @@ function isNonIterableConstruction(node) {
 		node.type === 'NewExpression'
 		&& node.callee.type === 'Identifier'
 		&& nonIterableConstructors.has(node.callee.name)
+	);
+}
+
+function shouldSkipArrayFromSource(node, context) {
+	node = unwrapChainAndTypeScriptExpression(node);
+	const source = unwrapChainAndTypeScriptExpression(getConstVariableInitializer(node, context) ?? node);
+
+	return (
+		// Allow `Array.from({length})`
+		source.type === 'ObjectExpression'
+		// `Array.from(5)` is `[]` but `[...5]` throws, only a string is a known iterable
+		|| (source.type === 'Literal' && typeof source.value !== 'string')
+		// `Array.from(new ArrayBuffer(8))` is `[]` but `[...new ArrayBuffer(8)]` throws
+		|| isNonIterableConstruction(source)
 	);
 }
 
@@ -726,9 +740,6 @@ function isKnownNonArrayCall(node, context) {
 }
 
 function isKnownNonArrayConstruction(node, context) {
-	// A receiver written as a variable is as non-array as the expression it was bound to. Only one level is resolved, as `const a = a` would otherwise never end.
-	node = getConstVariableInitializer(node, context) ?? node;
-
 	if (
 		node.type !== 'NewExpression'
 		|| node.callee.type !== 'Identifier'
@@ -904,8 +915,6 @@ function isNotArray(node, context) {
 		node.type === 'TemplateLiteral'
 		|| node.type === 'Literal'
 		|| node.type === 'BinaryExpression'
-		// `super` is not a value, `[...super]` does not parse
-		|| node.type === 'Super'
 		|| isClassName(node)
 		// `foo.join(…)`
 		|| isMethodNamed(node, 'join')
@@ -925,21 +934,31 @@ function getSyntacticReceiverArrayState(node, context) {
 		return true;
 	}
 
+	// A receiver written as a variable is as non-array as the expression it was bound to. Only one level is resolved, as `const a = a` would otherwise never end.
+	const value = unwrapChainAndTypeScriptExpression(getConstVariableInitializer(node, context) ?? node);
+
 	if (
 		isNotArray(node, context)
 		|| node.type === 'ObjectExpression'
 		|| node.type === 'FunctionExpression'
 		|| node.type === 'ArrowFunctionExpression'
 		|| node.type === 'ClassExpression'
-		|| isKnownNonArrayCall(node, context)
-		|| isKnownNonArrayConstruction(node, context)
+		|| isKnownNonArrayCall(value, context)
+		|| isKnownNonArrayConstruction(value, context)
+		// Typed array and buffer copies do not produce arrays.
+		|| isTypedArrayConstruction(value)
 		|| isNotArrayByArrayIsArrayTest(node, context)
 	) {
 		return false;
 	}
 }
 
-function getConcatReceiverArrayState(node, context) {
+function getReceiverArrayState(node, context) {
+	// `super` cannot be used as a spread operand, even when its type is an array.
+	if (node.type === 'Super') {
+		return false;
+	}
+
 	const typeState = getTypeInformationArrayState(node, context);
 	if (typeState !== undefined) {
 		return typeState;
@@ -996,7 +1015,7 @@ const getForOfIterableNode = (node, arrayName, context) => {
 			optionalCall: false,
 			optionalMember: false,
 		})
-		|| getConcatReceiverArrayState(node.right.callee.object, context) !== true
+		|| getReceiverArrayState(node.right.callee.object, context) !== true
 		|| expression.type !== 'AssignmentExpression'
 		|| expression.operator !== '='
 		|| expression.left.type !== 'MemberExpression'
@@ -1154,13 +1173,8 @@ const create = context => {
 				optionalMember: false,
 			})
 			&& sourceCode.isGlobalReference(node.callee.object)
-			// Allow `Array.from({length})`
-			&& node.arguments[0].type !== 'ObjectExpression'
+			&& !shouldSkipArrayFromSource(node.arguments[0], context)
 			&& !getArrayRangeLength(node.arguments[0], context)
-			// `Array.from(5)` is `[]` but `[...5]` throws, only a string is a known iterable
-			&& !(node.arguments[0].type === 'Literal' && typeof node.arguments[0].value !== 'string')
-			// `Array.from(new ArrayBuffer(8))` is `[]` but `[…new ArrayBuffer(8)]` throws
-			&& !isNonIterableConstruction(node.arguments[0])
 			&& !isPreferIteratorConcatArrayLiteral(node.arguments[0])
 		)) {
 			return;
@@ -1189,7 +1203,7 @@ const create = context => {
 		}
 
 		const {object} = node.callee;
-		const receiverArrayState = getConcatReceiverArrayState(object, context);
+		const receiverArrayState = getReceiverArrayState(object, context);
 
 		if (receiverArrayState === false) {
 			return;
@@ -1283,67 +1297,35 @@ const create = context => {
 		return problem;
 	});
 
-	// `array.slice()`
+	// `array.slice()`, `array.slice(0)`, and `array.toSpliced()`
 	context.on('CallExpression', node => {
 		if (!isMethodCall(node, {
-			method: 'slice',
-			minimumArguments: 0,
+			methods: ['slice', 'toSpliced'],
 			maximumArguments: 1,
 			optionalCall: false,
 			optionalMember: false,
-		}) || isArrayLiteral(node.callee.object) || hasUnparenthesizedOptionalChainElement(node.callee.object, context)) {
+		})) {
 			return;
 		}
 
-		// `.slice()` only exists on an array, so a receiver known not to be one cannot be sliced
+		const {object, property} = node.callee;
+		const isSlice = property.name === 'slice';
+		const [firstArgument] = node.arguments;
 		if (
-			isNodeMatches(node.callee.object, ignoredSliceCallee)
-			|| isNotArray(node.callee.object, context)
-			|| isKnownNonArrayConstruction(node.callee.object, context)
+			(firstArgument && (!isSlice || !isLiteral(firstArgument, 0)))
+			|| isArrayLiteral(object)
+			|| hasUnparenthesizedOptionalChainElement(object, context)
+			|| isNodeMatches(object, ignoredSliceCallee)
+			// Other methods with the same name, such as `String#slice()`, do not return arrays.
+			|| getReceiverArrayState(object, context) === false
 		) {
 			return;
 		}
 
-		// Skip TypedArray/ArrayBuffer constructions - spreading them either fails
-		// (ArrayBuffer has no iterator) or changes the type (TypedArray -> number[])
-		if (isTypedArrayConstruction(node.callee.object)) {
-			return;
-		}
-
-		const [firstArgument] = node.arguments;
-		if (firstArgument && !isLiteral(firstArgument, 0)) {
-			return;
-		}
-
 		return {
-			node: node.callee.property,
-			messageId: ERROR_ARRAY_SLICE,
-			...(!hasExtraComments(node, node.callee.object) && getSpreadFix(node, context, methodCallToSpread(node, context), node.callee.object)),
-		};
-	});
-
-	// `array.toSpliced()`
-	context.on('CallExpression', node => {
-		if (!isMethodCall(node, {
-			method: 'toSpliced',
-			argumentsLength: 0,
-			optionalCall: false,
-			optionalMember: false,
-		}) || (
-			node.callee.object.type === 'ArrayExpression'
-			// Same hazard as `Array#slice()` above
-			|| isTypedArrayConstruction(node.callee.object)
-			|| isNodeMatches(node.callee.object, ignoredSliceCallee)
-			|| isNotArray(node.callee.object, context)
-			|| isKnownNonArrayConstruction(node.callee.object, context)
-		) || hasUnparenthesizedOptionalChainElement(node.callee.object, context)) {
-			return;
-		}
-
-		return {
-			node: node.callee.property,
-			messageId: ERROR_ARRAY_TO_SPLICED,
-			...(!hasExtraComments(node, node.callee.object) && getSpreadFix(node, context, methodCallToSpread(node, context), node.callee.object)),
+			node: property,
+			messageId: isSlice ? ERROR_ARRAY_SLICE : ERROR_ARRAY_TO_SPLICED,
+			...(!hasExtraComments(node, object) && getSpreadFix(node, context, methodCallToSpread(node, context), object)),
 		};
 	});
 };

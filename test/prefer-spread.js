@@ -110,6 +110,21 @@ const typeAware = code => ({
 	},
 });
 
+ruleTest({
+	valid: [
+		'const source = {0: "a", length: 1}; Array.from(source);',
+		'const source = 42; Array.from(source);',
+		'const source = new ArrayBuffer(8); Array.from(source);',
+		typescript('const source = ({0: "a", length: 1} as const); Array.from(source);'),
+		typescript('Array.from({0: "a", length: 1} as ArrayLike<string>);'),
+	],
+	invalid: ['[1, 2]', '"abc"', 'new Set([1, 2])'].map(source => ({
+		code: `const source = ${source}; Array.from(source);`,
+		output: `const source = ${source}; [...source];`,
+		errors: [{messageId: 'array-from'}],
+	})),
+});
+
 test('type-aware indexed copy suggestions retain initialized helper state', t => {
 	const code = outdent`
 		function values(): number[] { return [result.length]; }
@@ -986,6 +1001,23 @@ test('fixes chained empty concat calls with no-useless-spread', t => {
 });
 
 // `Array#slice`
+ruleTest({
+	valid: [
+		'String(input).slice();',
+		'const value = String(input); value.slice(0);',
+		'const value = Uint8Array.from(input); value.slice();',
+		'String(input).toSpliced();',
+		typescript('function copy(value: string) { return value.slice(); }'),
+		typescript('function copy(value: Uint8Array) { return value.slice(0); }'),
+		typeAware('type Bytes = Uint8Array; declare const value: Bytes; value.slice();'),
+	],
+	invalid: [{
+		code: 'const value = Array.of(1, 2); value.slice(0);',
+		output: 'const value = Array.of(1, 2); [...value];',
+		errors: [{messageId: 'array-slice'}],
+	}],
+});
+
 ruleTest.snapshot({
 	valid: [
 		'new Array.slice()',
@@ -1504,6 +1536,7 @@ ruleTest({
 		'class A extends Array { b() { return super.concat(1); } }',
 		'class A extends Array { b() { return super.toSpliced(); } }',
 		'class A { b() { return super.slice(); } }',
+		typeAware('class A extends Array<number> { sliceCopy() { return super.slice(); } splicedCopy() { return super.toSpliced(); } concatCopy() { return super.concat([]); } }'),
 		'new Set([1, 2]).slice();',
 		'const set = new Set([1, 2]); set.slice();',
 		'const map = new Map(); map.slice();',
