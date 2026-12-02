@@ -380,6 +380,11 @@ function hasMapReceiverWrite(node, mapHasCall, context) {
 }
 
 function getMapAccessProblems(node, mapHasCall, context, reportedAccessKeys) {
+	// This scan uses the same traversal boundaries as `visit`. A branch with no writes cannot contain a subtree with writes.
+	if (hasMapReceiverWrite(node, mapHasCall, context)) {
+		return [];
+	}
+
 	const problems = [];
 	const {visitorKeys} = context.sourceCode;
 
@@ -387,7 +392,6 @@ function getMapAccessProblems(node, mapHasCall, context, reportedAccessKeys) {
 		if (
 			skippedNodeTypes.has(node.type)
 			|| isNestedMapHasGuard(node, mapHasCall, context)
-			|| hasMapReceiverWrite(node, mapHasCall, context)
 		) {
 			return;
 		}

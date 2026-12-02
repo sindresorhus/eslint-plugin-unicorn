@@ -3,6 +3,18 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+const nestedCall = `${'wrap('.repeat(40)}map.get(second)${')'.repeat(40)}`;
+test({
+	valid: [
+		`if (map.has(first)) { call(${nestedCall}, (map = next)); }`,
+		`if (map.has(first)) { if (map.has(second)) { call(${nestedCall}, (map = next)); } }`,
+	],
+	invalid: [
+		`if (map.has(first)) { consume(${nestedCall}); }`,
+		'if (map.has(first)) { consume(map.get(second), map.has(third) ? (map = next) : fallback); }',
+	].map(code => ({code, errors: [{messageId: 'no-mismatched-map-key'}]})),
+});
+
 test.snapshot({
 	valid: [
 		// The access has to come second, otherwise nothing is checked before it
