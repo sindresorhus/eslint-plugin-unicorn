@@ -5,6 +5,42 @@ import {getTester, parsers} from './utils/test.js';
 const {test} = getTester(import.meta);
 
 test({
+	valid: [
+		...['script', 'commonjs'].map(sourceType => ({
+			code: 'async function run() {} run();',
+			filename: 'file.js',
+			languageOptions: {sourceType},
+		})),
+		{
+			code: 'async function run() {} run();',
+			filename: 'file.cts',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'async function run() {} run();',
+			languageOptions: {ecmaVersion: 2021},
+		},
+		{
+			code: '(async () => {})(); promise.then(run);',
+			languageOptions: {sourceType: 'commonjs'},
+		},
+	],
+	invalid: [
+		{
+			code: 'async function run() {} run();',
+			languageOptions: {ecmaVersion: 2022},
+			errors: [{messageId: 'identifier', suggestions: [{messageId: 'add-await', output: 'async function run() {} await run();'}]}],
+		},
+		{
+			code: 'async function run() {} run();',
+			filename: 'file.mts',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'identifier', suggestions: [{messageId: 'add-await', output: 'async function run() {} await run();'}]}],
+		},
+	],
+});
+
+test({
 	valid: [],
 	invalid: [
 		['foo() as Promise<void>;', 'await (foo() as Promise<void>);'],

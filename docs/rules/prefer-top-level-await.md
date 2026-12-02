@@ -84,4 +84,4 @@ export async function doSomething() {
 }
 ```
 
-`.cjs` and `.svelte` files are ignored.
+Requires modules and ECMAScript 2022 or later. Skips `.cjs`, `.cts`, and `.svelte` files.

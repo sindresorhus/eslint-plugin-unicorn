@@ -241,7 +241,10 @@ function create(context) {
 	// Use the real file path so processors or code blocks cannot hide file-level opt-outs.
 	const filename = context.physicalFilename.toLowerCase();
 	if (
-		filename.endsWith('.cjs')
+		context.languageOptions.sourceType !== 'module'
+		|| context.languageOptions.ecmaVersion < 2022
+		|| filename.endsWith('.cjs')
+		|| filename.endsWith('.cts')
 		|| filename.endsWith('.svelte')
 	) {
 		return;
