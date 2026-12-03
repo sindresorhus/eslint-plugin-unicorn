@@ -31,6 +31,24 @@ test({
 	],
 });
 
+test({
+	valid: [],
+	invalid: [
+		`${requireSetup} prepareData(); const data = require("./data.json");`,
+		`${requireSetup} const data = require("./data.json"); import "./prepare-data.js";`,
+		`import "./prepare-data.js"; ${requireSetup} const data = require("./data.json");`,
+	].map(code => ({
+		code,
+		errors: [{
+			messageId: 'prefer-json-import',
+			suggestions: [{
+				messageId: 'prefer-json-import/suggestion',
+				output: code.replace('const data = require("./data.json");', 'import data from \'./data.json\' with {type: \'json\'};'),
+			}],
+		}],
+	})),
+});
+
 test.snapshot({
 	valid: [
 		'const data = require("./data.json");',

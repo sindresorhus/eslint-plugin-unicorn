@@ -14,6 +14,11 @@ import {
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
+/**
+@import {TSESTree} from '@typescript-eslint/types';
+@typedef {{value: string, moduleRelative: boolean, requireDeclaration?: TSESTree.VariableDeclaration}} JsonPath
+*/
+
 const MESSAGE_ID = 'prefer-json-import';
 const MESSAGE_ID_SUGGESTION = 'prefer-json-import/suggestion';
 const messages = {
@@ -60,25 +65,61 @@ function isFileRead(node, awaited, sourceCode) {
 		: module === 'fs' && method === 'readFileSync';
 }
 
-function isJsonRequire(node, context) {
+/**
+@returns {JsonPath | undefined}
+*/
+function getJsonRequirePath(node, context) {
 	if (!isCallExpression(node, {argumentsLength: 1, optional: false}) || node.callee.type !== 'Identifier') {
-		return false;
+		return;
 	}
 
 	const path = getStaticStringValue(node.arguments[0]);
 	if (path === undefined || !path.endsWith('.json') || !(path.startsWith('./') || path.startsWith('../'))) {
-		return false;
+		return;
 	}
 
-	const initializer = unwrapTypeScriptExpression(getConstVariableInitializer(node.callee, context));
+	const bindingInitializer = /** @type {TSESTree.Expression | undefined} */ (getConstVariableInitializer(node.callee, context));
+	const initializer = unwrapTypeScriptExpression(bindingInitializer);
 	if (!isCallExpression(initializer, {argumentsLength: 1, optional: false})) {
-		return false;
+		return;
 	}
 
 	const {module, method} = getImportedMethod(initializer, context.sourceCode) ?? {};
-	return module === 'module'
-		&& method === 'createRequire'
-		&& isNodeMatchesNameOrPath(unwrapTypeScriptExpression(initializer.arguments[0]), 'import.meta.url');
+	if (module === 'module' && method === 'createRequire' && isNodeMatchesNameOrPath(unwrapTypeScriptExpression(initializer.arguments[0]), 'import.meta.url')) {
+		return {
+			value: path,
+			moduleRelative: true,
+			requireDeclaration: /** @type {TSESTree.VariableDeclaration} */ (bindingInitializer.parent.parent),
+		};
+	}
+}
+
+/**
+@param {TSESTree.Program} program
+@param {TSESTree.VariableDeclaration} declaration
+@param {TSESTree.VariableDeclaration | undefined} requireDeclaration
+*/
+function canHoistJsonRequire(program, declaration, requireDeclaration) {
+	if (!requireDeclaration) {
+		return false;
+	}
+
+	const {body} = program;
+	const loadIndex = body.indexOf(declaration);
+	const setupIndex = body.indexOf(requireDeclaration);
+	if (setupIndex === -1 || setupIndex >= loadIndex || requireDeclaration.declarations.length !== 1) {
+		return false;
+	}
+
+	// The loader can read imported JSON before evaluating other dependencies or the module body.
+	return body.every((statement, index) => {
+		if (index < loadIndex) {
+			return statement === requireDeclaration
+				|| (statement.type === 'ImportDeclaration' && ['module', 'node:module'].includes(statement.source.value));
+		}
+
+		return !('source' in statement && statement.source);
+	});
 }
 
 function isSupportedEncoding(node, context) {
@@ -112,6 +153,9 @@ function isSupportedEncoding(node, context) {
 	return value === null || value === undefined || (typeof value === 'string' && /^utf-?8$/i.test(value));
 }
 
+/**
+@returns {JsonPath | undefined}
+*/
 function getJsonPath(node, context) {
 	node = unwrapTypeScriptExpression(node);
 	let moduleRelative = false;
@@ -170,16 +214,14 @@ const create = context => {
 		}
 
 		const node = unwrapTypeScriptExpression(declarator.init);
-		const jsonRequire = isJsonRequire(node, context);
-		const path = jsonRequire
-			? {value: getStaticStringValue(node.arguments[0]), moduleRelative: true}
-			: getJsonReadPath(node, context);
+		const path = getJsonRequirePath(node, context) ?? getJsonReadPath(node, context);
 		if (!path) {
 			return;
 		}
 
 		const problem = {node, messageId: MESSAGE_ID};
-		const unsafePathCharacters = jsonRequire ? /[#%?\\]/ : /[#?\\]/;
+		const {requireDeclaration} = path;
+		const unsafePathCharacters = requireDeclaration ? /[#%?\\]/ : /[#?\\]/;
 		if (
 			path.moduleRelative
 			&& (path.value.startsWith('./') || path.value.startsWith('../'))
@@ -194,7 +236,7 @@ const create = context => {
 			&& sourceCode.getCommentsInside(declaration).length === 0
 		) {
 			const fix = fixer => fixer.replaceText(declaration, `import ${declarator.id.name} from ${escapeString(path.value)} with {type: 'json'};`);
-			if (jsonRequire) {
+			if (canHoistJsonRequire(parent, declaration, requireDeclaration)) {
 				problem.fix = fix;
 			} else {
 				problem.suggest = [{messageId: MESSAGE_ID_SUGGESTION, fix}];

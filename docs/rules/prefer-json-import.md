@@ -59,7 +59,7 @@ import data from './data.json' with {type: 'json'};
 
 ## Autofixes
 
-`createRequire` loads are autofixed for single, non-exported `const` identifiers without comments, type annotations, type arguments, or outer TypeScript assertions. Paths containing `#`, `?`, `%`, or backslashes require manual conversion. Imports load before the module body executes.
+The `createRequire` autofix requires one non-exported `const` identifier without comments, type annotations, type arguments, or assertions around the load. Paths with `#`, `?`, `%`, or backslashes require manual conversion. Only `createRequire` setup and imports from `module` or `node:module` may precede the load. Later static imports or re-exports make the edit suggestion-only.
 
 ## Suggestions
 

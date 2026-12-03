@@ -572,7 +572,7 @@ Message:
 > 3 | const second = require("./second.json");
     |                ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a JSON import over reading and parsing a JSON file.
 
-Output:
+Suggestion 1/1: Replace the declaration with a JSON import (changes loading time and caches the data).:
   1 | import {createRequire} from "node:module"; const require = createRequire(import.meta.url);
   2 | const first = require("./first.json");
   3 | import second from './second.json' with {type: 'json'};
