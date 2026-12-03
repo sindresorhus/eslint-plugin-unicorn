@@ -3,12 +3,14 @@ import {fixSpaceAroundKeyword, replaceNodeWithExpression} from './fix/index.js';
 import {
 	getLogicalExpressionChildText,
 	getLogicalExpressionOperands,
+	getOutermostTypeScriptExpression,
 	getParenthesizedRange,
 	isBoolean,
 	isBooleanContext,
 	isOutermostLogicalExpression,
 	isParenthesized,
 	isReferenceContext,
+	isUnresolvedVariable,
 	needsSemicolon,
 	shouldAddParenthesesToExpressionStart,
 	unwrapTypeScriptExpression,
@@ -156,7 +158,17 @@ const create = context => {
 			},
 		};
 
-		if (wouldRemoveComments(context, node, replacementOperands.map(operand => getParenthesizedRange(operand, context)))) {
+		const {parent} = getOutermostTypeScriptExpression(node);
+		const replacement = unwrapTypeScriptExpression(replacementOperands[0]);
+		// Bare `typeof missing` suppresses the ReferenceError that the logical operand would throw.
+		if (
+			(replacementOperands.length === 1
+				&& parent.type === 'UnaryExpression'
+				&& parent.operator === 'typeof'
+				&& replacement.type === 'Identifier'
+				&& isUnresolvedVariable(replacement, context))
+			|| wouldRemoveComments(context, node, replacementOperands.map(operand => getParenthesizedRange(operand, context)))
+		) {
 			return report;
 		}
 

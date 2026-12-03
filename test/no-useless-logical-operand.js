@@ -18,6 +18,15 @@ test({
 	].map(([code, output]) => ({code, output, errors: 1})),
 });
 
+test({
+	valid: [],
+	invalid: [
+		{code: 'typeof (true && undeclared);', errors: 1},
+		{code: 'typeof (false || undeclared);', errors: 1},
+		{code: 'const bound = 1; typeof (true && bound);', output: 'const bound = 1; typeof (bound);', errors: 1},
+	],
+});
+
 nodeTest('logical operand fixes preserve compact return and throw statements', t => {
 	const linter = new Linter();
 	const config = {
