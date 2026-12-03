@@ -72,16 +72,8 @@ function getPackageHelpers(dirname) {
 		...packageJson.devDependencies,
 	};
 
-	function parseTodoWithArguments(string, {terms}) {
-		const lowerCaseString = string.toLowerCase();
-		const lowerCaseTerms = terms.map(term => term.toLowerCase());
-		const hasTerm = lowerCaseTerms.some(term => lowerCaseString.includes(term));
-
-		if (!hasTerm) {
-			return false;
-		}
-
-		const TODO_ARGUMENT_RE = /\[(?<rawArguments>[^}]+)]/;
+	function parseTodoWithArguments(string) {
+		const TODO_ARGUMENT_RE = /\[(?<rawArguments>[^\]]*)\]/v;
 		const result = TODO_ARGUMENT_RE.exec(string);
 
 		if (!result) {
@@ -97,8 +89,7 @@ function getPackageHelpers(dirname) {
 		return createArgumentGroup(parsedArguments);
 	}
 
-	function parseArgument(argumentString, dirname) {
-		const {hasPackage} = getPackageHelpers(dirname);
+	function parseArgument(argumentString) {
 		if (ISO8601_DATE.test(argumentString)) {
 			return {
 				type: 'dates',
@@ -197,8 +188,6 @@ function getPackageHelpers(dirname) {
 	}
 
 	return {
-		packageResult: packageJsonResult,
-		hasPackage,
 		packageJson,
 		packageDependencies,
 		parseArgument,
@@ -208,7 +197,7 @@ function getPackageHelpers(dirname) {
 }
 
 const DEPENDENCY_INCLUSION_RE = /^[+-]\s*\S{2,}/;
-const VERSION_COMPARISON_RE = /^(?<name>\S{2,})@(?<condition>>|>=)(?<version>\d+(?:\.\d+){0,2}(?:-[\d\-a-z]+(?:\.[\d\-a-z]+)*)?(?:\+[\d\-a-z]+(?:\.[\d\-a-z]+)*)?)/i;
+const VERSION_COMPARISON_RE = /^(?<name>\S{2,})@(?<condition>>|>=)(?<version>\d+(?:\.\d+){0,2}(?:-[\d\-a-z]+(?:\.[\d\-a-z]+)*)?(?:\+[\d\-a-z]+(?:\.[\d\-a-z]+)*)?)$/i;
 const PKG_VERSION_RE = /^(?<condition>>|>=)(?<version>\d+(?:\.\d+){0,2}(?:-[\d\-a-z]+(?:\.[\d\-a-z]+)*)?(?:\+[\d\-a-z]+(?:\.[\d\-a-z]+)*)?)\s*$/;
 const ISO8601_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -312,11 +301,13 @@ const create = context => {
 	const {packageJson, packageDependencies, parseArgument, parseTodoMessage, parseTodoWithArguments} = getPackageHelpers(dirname);
 
 	const {sourceCode} = context;
-	const lowerCaseTerms = options.terms.map(term => term.toLowerCase());
-	const hasTerm = comment => {
-		const lowerCaseValue = comment.value.toLowerCase();
-		return lowerCaseTerms.some(term => lowerCaseValue.includes(term));
-	};
+	const termPatterns = options.terms.map(term => {
+		const escaped = term.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+		const prefix = /^\w/u.test(term) ? String.raw`\b` : '';
+		const suffix = /\w$/u.test(term) ? String.raw`\b` : '';
+		return new RegExp(`${prefix}${escaped}${suffix}`, 'iu');
+	});
+	const hasTerm = comment => termPatterns.some(pattern => pattern.test(comment.value));
 
 	const comments = [...getComments(context), ...getMarkdownHtmlComments(context)];
 	const unusedComments = comments
@@ -360,7 +351,7 @@ const create = context => {
 			return;
 		}
 
-		const parsed = parseTodoWithArguments(comment.value, options);
+		const parsed = hasTerm(comment) && parseTodoWithArguments(comment.value);
 
 		if (!parsed) {
 			return true;

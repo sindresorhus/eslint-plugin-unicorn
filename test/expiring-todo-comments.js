@@ -617,7 +617,7 @@ test('works without a package.json', t => {
 	});
 
 	const linter = new Linter({configType: 'flat', cwd: directory});
-	const messages = linter.verify('// TODO [peer:eslint@>=0]: Drop peer fallback.\n// TODO [>=0]: Drop fallback.', {
+	const messages = linter.verify('// TODO [peer:eslint@>=0]: Drop peer fallback.\n// TODO [>=0]: Drop fallback.\n// TODO [-not-installed]: Drop removed dependency fallback.', {
 		plugins: {
 			unicorn,
 		},
@@ -1099,4 +1099,51 @@ ruleTest.snapshot({
 		{code: '# TODO [2000-01-01]: expired\n{}', options: [{checkDates: true, checkDatesOnPullRequests: true}]},
 		{code: '/* TODO [2000-01-01]: expired */\n{}', options: [{checkDates: true, checkDatesOnPullRequests: true}]},
 	].map(testCase => ({language: languages.soml, ...(typeof testCase === 'string' ? {code: testCase} : testCase)})),
+});
+
+ruleTest({
+	valid: [
+		{
+			code: '// TODO []: Remove old [2000-01-01] fixtures.',
+			options: [{checkDates: true, checkDatesOnPullRequests: true}],
+		},
+	],
+	invalid: [
+		{
+			code: '// TODO [2000-01-01]: Remove [fallback] once stable.',
+			options: [{checkDates: true, checkDatesOnPullRequests: true}],
+			errors: [expiredTodoError('2000-01-01', 'Remove [fallback] once stable.')],
+		},
+		{
+			code: '// TODO [>=1]: Remove the fallback for [browser, node].',
+			errors: [reachedPackageVersionError('>=1', 'Remove the fallback for [browser, node].')],
+		},
+	],
+});
+
+ruleTest({
+	valid: [
+		'// TODO [engine:node@>=1.2.3.4]: Invalid version syntax.',
+		'// TODO [peer:eslint@>=1.2.3 (notes)]: An annotated condition is not a version.',
+		'// TODO [find-up-simple@>=0.0.1.2]: Invalid dependency comparison.',
+	],
+	invalid: [],
+});
+
+ruleTest({
+	valid: [
+		{code: '// See Todoist [2000-01-01] release notes.'},
+		{code: '// The mytodo [2000-01-01] example uses a date.'},
+		{code: '/* keep_fixme [2000-01-01] examples */\na {}', ...languages.css},
+		{code: '// Track Expire ConditionAndMore [2000-01-01].', terms: ['Expire Condition']},
+	].map(({terms, ...testCase}) => ({...testCase, options: [{checkDates: true, checkDatesOnPullRequests: true, ...(terms && {terms})}]})),
+	invalid: [
+		{code: '// A reminder, FIX+ME [2000-01-01]: Update.', terms: ['fix+me']},
+		{code: '// Workaround. ToDo [2000-01-01]: Update.'},
+		{code: '// A reminder, FIX!now [2000-01-01]: Update.', terms: ['fix!']},
+	].map(({terms, ...testCase}) => ({
+		...testCase,
+		options: [{checkDates: true, checkDatesOnPullRequests: true, ...(terms && {terms})}],
+		errors: [expiredTodoError('2000-01-01', 'Update.')],
+	})),
 });

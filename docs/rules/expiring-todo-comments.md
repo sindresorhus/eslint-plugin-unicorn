@@ -381,7 +381,7 @@ When date checks are enabled, this rule will not trigger expiry dates while on P
 Type: `string[]`\
 Default: `['todo', 'fixme', 'xxx']`
 
-Add or remove TODO verbs.
+Terms are case-insensitive and require word boundaries at edges that contain word characters.
 
 The defaults come from the [`eslint/no-warning-comments` rule](https://eslint.org/docs/rules/no-warning-comments#options).
 
