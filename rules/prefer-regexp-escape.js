@@ -63,8 +63,28 @@ const isDefaultImportSpecifier = specifier =>
 		&& specifier.imported.name === 'default'
 	);
 
-const isTrackedVariable = (identifier, variables, sourceCode) =>
-	variables.has(findVariable(sourceCode.getScope(identifier), identifier));
+function getImportedEscapeKind(variable) {
+	// Scope analysis resolves imports regardless of their source order or enclosing script element.
+	const definition = variable?.defs.find(({type, parent}) => type === 'ImportBinding' && parent?.type === 'ImportDeclaration');
+	if (!definition) {
+		return;
+	}
+
+	const {node: specifier, parent: {source}} = definition;
+	if (REGEXP_ESCAPE_FUNCTION_PACKAGES.has(source.value) && isDefaultImportSpecifier(specifier)) {
+		return 'function';
+	}
+
+	if (LODASH_PACKAGES.has(source.value)) {
+		if (specifier.type === 'ImportDefaultSpecifier' || specifier.type === 'ImportNamespaceSpecifier') {
+			return 'lodash';
+		}
+
+		if (specifier.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier' && specifier.imported.name === 'escapeRegExp') {
+			return 'function';
+		}
+	}
+}
 
 const isStaticNonString = (node, context) => {
 	const result = getStaticValueIfNoSideEffects(node, context);
@@ -73,15 +93,9 @@ const isStaticNonString = (node, context) => {
 
 const isLodashObject = (identifier, lodashObjectVariables, sourceCode) => {
 	const variable = findVariable(sourceCode.getScope(identifier), identifier);
-	if (variable) {
-		return lodashObjectVariables.has(variable)
-			|| (
-				variable.defs.length === 0
-				&& LODASH_OBJECT_NAMES.has(identifier.name)
-			);
-	}
-
-	return LODASH_OBJECT_NAMES.has(identifier.name);
+	return lodashObjectVariables.has(variable)
+		|| getImportedEscapeKind(variable) === 'lodash'
+		|| (!variable?.defs.length && LODASH_OBJECT_NAMES.has(identifier.name));
 };
 
 const isLodashRegExpEscapeCall = (node, lodashObjectVariables, sourceCode) =>
@@ -94,11 +108,14 @@ const isLodashRegExpEscapeCall = (node, lodashObjectVariables, sourceCode) =>
 	&& node.callee.object.type === 'Identifier'
 	&& isLodashObject(node.callee.object, lodashObjectVariables, sourceCode);
 
-const isRegExpEscapeFunctionCall = (node, regexpEscapeFunctionVariables, sourceCode) =>
-	node.optional !== true
-	&& node.callee.type === 'Identifier'
-	&& isTrackedVariable(node.callee, regexpEscapeFunctionVariables, sourceCode)
-	&& node.arguments.length === 1;
+function isRegExpEscapeFunctionCall(node, regexpEscapeFunctionVariables, sourceCode) {
+	if (node.optional === true || node.callee.type !== 'Identifier' || node.arguments.length !== 1) {
+		return false;
+	}
+
+	const variable = findVariable(sourceCode.getScope(node.callee), node.callee);
+	return regexpEscapeFunctionVariables.has(variable) || getImportedEscapeKind(variable) === 'function';
+}
 
 const getRegExpEscapeCallReplacement = (argument, context) =>
 	`RegExp.escape(${getParenthesizedText(argument, context)})`;
@@ -123,41 +140,6 @@ const create = context => {
 	const {sourceCode} = context;
 	const regexpEscapeFunctionVariables = new WeakSet();
 	const lodashObjectVariables = new WeakSet();
-
-	context.on('ImportDeclaration', node => {
-		const {value: packageName} = node.source;
-
-		if (REGEXP_ESCAPE_FUNCTION_PACKAGES.has(packageName)) {
-			for (const specifier of node.specifiers) {
-				if (isDefaultImportSpecifier(specifier)) {
-					addVariable(specifier.local, regexpEscapeFunctionVariables, sourceCode);
-				}
-			}
-
-			return;
-		}
-
-		if (!LODASH_PACKAGES.has(packageName)) {
-			return;
-		}
-
-		for (const specifier of node.specifiers) {
-			if (
-				specifier.type === 'ImportDefaultSpecifier'
-				|| specifier.type === 'ImportNamespaceSpecifier'
-			) {
-				addVariable(specifier.local, lodashObjectVariables, sourceCode);
-			}
-
-			if (
-				specifier.type === 'ImportSpecifier'
-				&& specifier.imported.type === 'Identifier'
-				&& specifier.imported.name === 'escapeRegExp'
-			) {
-				addVariable(specifier.local, regexpEscapeFunctionVariables, sourceCode);
-			}
-		}
-	});
 
 	context.on('VariableDeclarator', node => {
 		const packageName = getRequiredPackageName(node.init);

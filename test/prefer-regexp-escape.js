@@ -24,6 +24,24 @@ const differentRegexpEscapeReplacement = String.raw`'\\$0'`;
 const functionReplacement = String.raw`match => '\\' + match`;
 const doubleQuotedRegexpEscapeReplacement = String.raw`"\\$&"`;
 
+test({
+	valid: [],
+	invalid: [
+		'escape("x"); import escape from "escape-string-regexp";',
+		'lodash.escapeRegExp("x"); import * as lodash from "lodash-es";',
+		'escape("x"); import {escapeRegExp as escape} from "lodash-es";',
+	].map(code => ({code, errors: 1})),
+});
+
+test.svelte({
+	valid: [],
+	invalid: [
+		'import escape from "escape-string-regexp"; const result = escape("x");',
+		'const result = escape("x"); import {escapeRegExp as escape} from "lodash-es";',
+		'const result = lodash.escapeRegExp("x"); import * as lodash from "lodash-es";',
+	].map(script => ({code: `<script>${script}</script><p>{result}</p>`, errors: 1})),
+});
+
 test.snapshot({
 	valid: [
 		'const escaped = RegExp.escape(string);',
