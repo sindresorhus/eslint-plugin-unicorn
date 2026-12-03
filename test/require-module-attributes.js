@@ -2,6 +2,26 @@ import {getTester} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'import("file", {[(notify(), "with")]: {}});',
+		'import("file", {["with"]: {type: "json"}});',
+		'import("./settings.json", {["with"]: {}, with: {type: "json"}});',
+	],
+	invalid: [
+		{
+			code: 'import("file",{["with"]:{}});',
+			output: 'import("file");',
+			errors: [{messageId: 'require-module-attributes'}],
+		},
+		{
+			code: 'import("file", {[`with`]:{},unknown: true});',
+			output: 'import("file", {unknown: true});',
+			errors: [{messageId: 'require-module-attributes'}],
+		},
+	],
+});
+
 // Statements
 test.snapshot({
 	valid: [
@@ -59,4 +79,15 @@ test.snapshot({
 		'import foo from "foo" /* why */ with {};',
 		'import("foo", {unknown: "unknown", /* why */ with: {}});',
 	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'import("foo", {with: {type: "json"}, with: {}})',
+		'import("foo", {get with() { return attributes; }, with: {}})',
+		'import("foo", {...options, with: {}})',
+		'import("foo", {[key]: attributes, with: {}})',
+		'import("foo", {__proto__: options, with: {}})',
+	].map(code => ({code, output: null, errors: [{messageId: 'require-module-attributes'}]})),
 });

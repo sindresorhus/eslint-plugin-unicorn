@@ -1,7 +1,7 @@
 import {isCommaToken} from '@eslint-community/eslint-utils';
 import {isEmptyObjectExpression} from './ast/index.js';
 import {removeObjectProperty} from './fix/index.js';
-import {getParentheses} from './utils/index.js';
+import {getParentheses, getStaticPropertyName} from './utils/index.js';
 
 const MESSAGE_ID = 'require-module-attributes';
 const messages = {
@@ -61,23 +61,17 @@ const create = context => {
 			return;
 		}
 
-		const emptyWithProperty = optionsNode.properties.find(property =>
-			property.type === 'Property'
-			&& !property.method
-			&& !property.shorthand
-			&& !property.computed
-			&& property.kind === 'init'
-			&& (
-				(
-					property.key.type === 'Identifier'
-					&& property.key.name === 'with'
-				)
-				|| (
-					property.key.type === 'Literal'
-					&& property.key.value === 'with'
-				)
-			)
-			&& isEmptyObjectExpression(property.value));
+		const getPropertyName = property => property.type === 'Property' ? getStaticPropertyName(property, context) : undefined;
+		// Only report the effective `with` property. A later spread or unknown key can replace it.
+		const attributeSource = optionsNode.properties.findLast(property => [undefined, 'with'].includes(getPropertyName(property)));
+		const emptyWithProperty = attributeSource
+			&& getPropertyName(attributeSource) === 'with'
+			&& !attributeSource.method
+			&& !attributeSource.shorthand
+			&& attributeSource.kind === 'init'
+			&& isEmptyObjectExpression(attributeSource.value)
+			? attributeSource
+			: undefined;
 
 		const nodeToRemove = optionsNode.properties.length === 0 || (emptyWithProperty && optionsNode.properties.length === 1)
 			? optionsNode
@@ -88,6 +82,14 @@ const create = context => {
 		}
 
 		const isProperty = nodeToRemove.type === 'Property';
+		// Removing `with` can expose another value, including one inherited through `__proto__`.
+		const hasOtherAttributeSource = isProperty && optionsNode.properties.some(property => {
+			if (property === nodeToRemove) {
+				return false;
+			}
+
+			return [undefined, 'with', '__proto__'].includes(getPropertyName(property));
+		});
 
 		return {
 			node: emptyWithProperty?.value ?? nodeToRemove,
@@ -98,7 +100,7 @@ const create = context => {
 			/**
 			@param {import('eslint').Rule.RuleFixer} fixer
 			*/
-			fix: sourceCode.getCommentsInside(nodeToRemove).length > 0
+			fix: hasOtherAttributeSource || sourceCode.getCommentsInside(nodeToRemove).length > 0
 				? undefined
 				: fixer => isProperty
 					? removeObjectProperty(fixer, nodeToRemove, context)
