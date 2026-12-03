@@ -8,6 +8,19 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test.typescript({
+	valid: [
+		'window!.close();',
+		'(window as Window).focus();',
+		'"close" in (window as Window);',
+	],
+	invalid: [{
+		code: '(window as Window).fetch(url);',
+		output: '(globalThis as Window).fetch(url);',
+		errors: [{messageId: 'prefer-global-this/error'}],
+	}],
+});
+
 test.snapshot({
 	valid: [
 		'globalThis',
@@ -278,6 +291,21 @@ test.typescript({
 	}]),
 });
 
+test.typescript({
+	valid: [],
+	invalid: [
+		{
+			code: 'const globalThis = {}; function read() {type globalThis = number; return window.document;}',
+			errors: 1,
+		},
+		{
+			code: 'function read() {type globalThis = number; return window.document;}',
+			output: 'function read() {type globalThis = number; return globalThis.document;}',
+			errors: 1,
+		},
+	],
+});
+
 nodeTest('wrapped typeof operands preserve portable checks for missing globals', t => {
 	const linter = new Linter();
 	const config = {
@@ -296,4 +324,12 @@ nodeTest('wrapped typeof operands preserve portable checks for missing globals',
 			t.assert.strictEqual(runInNewContext(outputText), 'undefined');
 		}
 	}
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'function read(globalThis) { return window.document; }',
+		errors: 1,
+	}],
 });

@@ -1,6 +1,6 @@
 import {getStaticStringValue, isInTypeQuery} from './ast/index.js';
 import {replaceReferenceIdentifier} from './fix/index.js';
-import {getOutermostTypeScriptExpression} from './utils/index.js';
+import {getOutermostTypeScriptExpression, isGlobalNameAvailable} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'prefer-global-this/error';
 const messages = {
@@ -112,11 +112,12 @@ const getStaticPropertyName = getStaticStringValue;
 /**
 Check if the node is a window-specific API.
 
-@param {import('estree').MemberExpression} node
+@param {import('@typescript-eslint/types').TSESTree.Expression} receiver
 @returns {boolean}
 */
-const isWindowSpecificApi = node => {
-	if (node.type !== 'MemberExpression' || node.object.name !== 'window' || node.property.type !== 'Identifier') {
+const isWindowSpecificApi = receiver => {
+	const {parent: node} = receiver;
+	if (node.type !== 'MemberExpression' || node.object !== receiver || node.property.type !== 'Identifier') {
 		return false;
 	}
 
@@ -133,11 +134,12 @@ const isWindowSpecificApi = node => {
 };
 
 /**
-@param {import('estree').Identifier} identifier
+@param {import('@typescript-eslint/types').TSESTree.Expression} expression
 @returns {boolean}
 */
-function isComputedMemberExpressionObject(identifier) {
-	return identifier.parent.type === 'MemberExpression' && identifier.parent.computed && identifier.parent.object === identifier;
+function isComputedMemberExpressionObject(expression) {
+	const {parent} = expression;
+	return parent.type === 'MemberExpression' && parent.computed && parent.object === expression;
 }
 
 /**
@@ -161,14 +163,14 @@ function isTypeofOperand(identifier) {
 }
 
 /**
-Check if the identifier is used in an existence check for a known window-specific API.
+Check if the expression is used in an existence check for a known window-specific API.
 
-@param {import('estree').Identifier} identifier
+@param {import('@typescript-eslint/types').TSESTree.Expression} expression
 @returns {boolean}
 */
-function isKnownSpecificApiExistenceCheck(identifier) {
-	const {parent} = identifier;
-	if (parent.type !== 'BinaryExpression' || parent.operator !== 'in' || parent.right !== identifier) {
+function isKnownSpecificApiExistenceCheck(expression) {
+	const {parent} = expression;
+	if (parent.type !== 'BinaryExpression' || parent.operator !== 'in' || parent.right !== expression) {
 		return false;
 	}
 
@@ -197,13 +199,14 @@ const create = context => {
 		const writtenIdentifiers = new Set(references.filter(reference => reference.isWrite()).map(reference => reference.identifier));
 
 		for (const identifier of identifiers) {
+			const expression = getOutermostTypeScriptExpression(identifier);
 			if (
 				// `typeof window`, `typeof self`, and `typeof global` are portable as-is; leave them untouched.
 				isTypeofOperand(identifier)
 				|| (identifier.name === 'window' && (
-					isComputedMemberExpressionObject(identifier)
-					|| isKnownSpecificApiExistenceCheck(identifier)
-					|| isWindowSpecificApi(identifier.parent)
+					isComputedMemberExpressionObject(expression)
+					|| isKnownSpecificApiExistenceCheck(expression)
+					|| isWindowSpecificApi(expression)
 				))
 			) {
 				continue;
@@ -215,7 +218,7 @@ const create = context => {
 				data: {replacement: 'globalThis', value: identifier.name},
 			};
 
-			if (!writtenIdentifiers.has(identifier)) {
+			if (!writtenIdentifiers.has(identifier) && isGlobalNameAvailable('globalThis', identifier, context)) {
 				problem.fix = fixer => replaceReferenceIdentifier(identifier, 'globalThis', context, fixer);
 			}
 

@@ -1,4 +1,3 @@
-import {findVariable} from '@eslint-community/eslint-utils';
 import isUnresolvedVariable from './is-unresolved-variable.js';
 import {isTypeOnlyDefinition} from './imports.js';
 
@@ -23,6 +22,11 @@ Check if the global with the given name is not shadowed by a runtime binding in 
 @returns {boolean} Whether `name` refers to the global at `node`.
 */
 export function isGlobalNameAvailable(name, node, context) {
-	const variable = findVariable(context.sourceCode.getScope(node), name);
-	return !variable || variable.defs.every(definition => isTypeOnlyDefinition(definition));
+	for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+		if (scope.set.get(name)?.defs.some(definition => !isTypeOnlyDefinition(definition))) {
+			return false;
+		}
+	}
+
+	return true;
 }
