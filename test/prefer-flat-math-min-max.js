@@ -214,3 +214,13 @@ test.snapshot({
 		'Math.max(Math.max((a), ...(b)), c);',
 	],
 });
+
+nodeTest('flatten wide math calls without dropping nested arguments', t => {
+	const linter = new Linter();
+	const nestedCalls = Array.from({length: 1000}, (_, index) => `Math.max(Math.max(${index}), -1)`);
+	const code = `Math.max(${nestedCalls.join(', ')});`;
+	const {fixed, messages, output} = linter.verifyAndFix(code, linterConfig);
+	t.assert.strictEqual(fixed, true);
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.strictEqual(output, `Math.max(${nestedCalls.map((_, index) => `${index}, -1`).join(', ')});`);
+});

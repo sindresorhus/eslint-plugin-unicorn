@@ -26,12 +26,10 @@ const getMathMinMaxMethod = node => {
 
 const hasNestedMathMinMaxCall = (callExpression, method) => callExpression.arguments.some(argument => isMathMinMaxCall(argument, method));
 
-const getFlattenedArguments = (callExpression, method) => {
-	const flattenedArguments = [];
-
+const getFlattenedArguments = (callExpression, method, flattenedArguments = []) => {
 	for (const argument of callExpression.arguments) {
 		if (isMathMinMaxCall(argument, method)) {
-			flattenedArguments.push(...getFlattenedArguments(argument, method));
+			getFlattenedArguments(argument, method, flattenedArguments);
 			continue;
 		}
 
@@ -41,11 +39,8 @@ const getFlattenedArguments = (callExpression, method) => {
 	return flattenedArguments;
 };
 
-const isNestedInSameMathMinMaxCall = (callExpression, method) => {
-	const {parent} = callExpression;
-
-	return isMathMinMaxCall(parent, method) && parent.arguments.includes(callExpression);
-};
+// The matching callee is a member expression, so a direct call child must be an argument.
+const isNestedInSameMathMinMaxCall = (callExpression, method) => isMathMinMaxCall(callExpression.parent, method);
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -58,8 +53,8 @@ const create = context => {
 
 		if (
 			!method
-			|| !hasNestedMathMinMaxCall(callExpression, method)
 			|| isNestedInSameMathMinMaxCall(callExpression, method)
+			|| !hasNestedMathMinMaxCall(callExpression, method)
 		) {
 			return;
 		}
