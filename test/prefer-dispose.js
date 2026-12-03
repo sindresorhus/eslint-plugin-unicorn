@@ -646,6 +646,20 @@ test({
 	],
 });
 
+test({
+	valid: [],
+	invalid: [{
+		code: 'const file = open();\ntry {\n\tconsume("a\\\n\tb");\n} catch {} finally {\n\tfile.close();\n}',
+		errors: [{
+			messageId: 'prefer-dispose/error',
+			suggestions: [{
+				messageId: 'prefer-dispose/suggestion',
+				output: '{\n\tusing file = open();\ntry {\n\tconsume("a\\\n\tb");\n} catch {}\n}',
+			}],
+		}],
+	}],
+});
+
 // A body that trails the `{` on the same line takes the new block's indentation, also when later lines follow
 test({
 	valid: [],

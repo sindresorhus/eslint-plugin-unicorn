@@ -4,6 +4,7 @@ import {
 	getIndentUnit,
 	getLinebreak,
 	getLineIndent,
+	hasMultilineToken,
 	reindentText,
 } from './utils/index.js';
 
@@ -284,12 +285,9 @@ function * fixTryStatement(fixer, tryStatement, resources, context) {
 		column: 0,
 	});
 	const replaceStart = sourceCode.text.slice(lineStart, tryStart).trim() === '' ? lineStart : tryStart;
-	// Re-indenting would change the content of a multi-line template literal, the text is kept as it is then
-	const hasMultilineTemplate = sourceCode.getTokens(tryStatement).some(token => {
-		const {start, end} = sourceCode.getLoc(token);
-		return token.type === 'Template' && start.line !== end.line;
-	});
-	const reindent = (text, sourceIndent, targetIndent) => hasMultilineTemplate ? text : reindentText(text, sourceIndent, targetIndent);
+	// Re-indenting can change the content of a multiline string, template, or JSX text.
+	const hasSignificantWhitespace = hasMultilineToken(tryStatement, context);
+	const reindent = (text, sourceIndent, targetIndent) => hasSignificantWhitespace ? text : reindentText(text, sourceIndent, targetIndent);
 
 	if (tryStatement.handler) {
 		// Keep `try { … } catch (…) { … }`, drop only the `finally`, and close the new block.
