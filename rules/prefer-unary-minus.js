@@ -1,4 +1,5 @@
 import {
+	isBigInt,
 	needsSemicolon,
 	shouldAddParenthesesToUnaryExpressionArgument,
 	shouldAddParenthesesToUnaryExpressionReplacement,
@@ -48,7 +49,8 @@ const create = context => {
 
 	context.on('BinaryExpression', node => {
 		const operand = getNegatedOperand(node);
-		if (!operand) {
+		// Multiplying or dividing a BigInt by the Number `-1` throws, while unary minus accepts it.
+		if (!operand || isBigInt(operand, context)) {
 			return;
 		}
 

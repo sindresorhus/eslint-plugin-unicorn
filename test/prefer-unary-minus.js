@@ -123,6 +123,11 @@ test.snapshot({
 		'x / -1n;',
 		'-1n * x;',
 		'-1n / x;',
+		// Multiplication or division with a BigInt and a Number throws.
+		'2n * -1;',
+		'-1 * BigInt(value);',
+		'const value = 2n; value / -1;',
+		{code: 'function fn(value: bigint) { return value * -1; }', languageOptions: {parser: parsers.typescript}},
 
 		// Out of scope operators
 		'x ** -1;',
