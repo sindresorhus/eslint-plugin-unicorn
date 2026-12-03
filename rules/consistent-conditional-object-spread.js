@@ -9,6 +9,7 @@ import {
 	getNegatedExpressionText,
 	getParenthesizedRange,
 	isGlobalBooleanCall,
+	isGlobalIdentifier,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {getNullishTest, isSameNode} from './shared/nullish-check.js';
@@ -24,9 +25,9 @@ const messages = {
 };
 
 // `{...{}}`, `{...undefined}`, and `{...null}` all spread nothing.
-const isEmptySpreadBranch = node =>
+const isEmptySpreadBranch = (node, context) =>
 	isEmptyObjectExpression(node)
-	|| isUndefined(node)
+	|| (isUndefined(node) && isGlobalIdentifier(node, context))
 	|| isNullLiteral(node);
 
 const isObjectSpreadArgument = node => (
@@ -54,8 +55,8 @@ function getNegatedTestText(test, context) {
 
 function getConditionalExpressionProblem(conditionalExpression, context) {
 	const {test, consequent, alternate} = conditionalExpression;
-	const isAlternateEmpty = isEmptySpreadBranch(alternate);
-	const isConsequentEmpty = isEmptySpreadBranch(consequent);
+	const isAlternateEmpty = isEmptySpreadBranch(alternate, context);
+	const isConsequentEmpty = isEmptySpreadBranch(consequent, context);
 
 	if (isAlternateEmpty === isConsequentEmpty) {
 		return;
@@ -114,7 +115,7 @@ function getConditionalExpressionProblem(conditionalExpression, context) {
 function getLogicalExpressionProblem(logicalExpression, context) {
 	if (
 		logicalExpression.operator !== '&&'
-		|| isEmptySpreadBranch(logicalExpression.right)
+		|| isEmptySpreadBranch(logicalExpression.right, context)
 	) {
 		return;
 	}

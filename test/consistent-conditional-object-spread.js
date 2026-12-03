@@ -386,3 +386,11 @@ test.snapshot({
 		'const object = {...(foo === bar ? {} : foo)}',
 	],
 });
+
+test({
+	valid: [
+		'function copy(flag, undefined) { return {...(flag ? {ready: true} : undefined)}; }',
+		'function copy(flag, undefined) { return {...(flag ? undefined : {ready: true})}; }',
+	],
+	invalid: [],
+});
