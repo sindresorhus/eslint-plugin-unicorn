@@ -25,6 +25,7 @@ import {
 	hasCommentInRange,
 	hasPotentiallyMutableMemberAccess,
 	hasUnparenthesizedOptionalChainElement,
+	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -481,6 +482,7 @@ const addFixOrSuggestion = (problem, fixFunction, context, {
 	callExpression,
 	isRegExp,
 	staticRegExp,
+	hasOptionalStringReceiver,
 }) => {
 	if (lengthCheck) {
 		if (canSuggestLengthCheck(lengthCheck, context)) {
@@ -498,7 +500,8 @@ const addFixOrSuggestion = (problem, fixFunction, context, {
 	}
 
 	if (
-		canAutofix({
+		!hasOptionalStringReceiver
+		&& canAutofix({
 			searchCheck,
 			isRegExp,
 			staticRegExp,
@@ -628,6 +631,8 @@ const create = context => {
 				callExpression: node,
 				isRegExp: isSafeRegExp,
 				staticRegExp,
+				// A parenthesized optional chain can yield `undefined`. A method call throws on it, but `test()` converts it to a string.
+				hasOptionalStringReceiver: type !== REGEXP_EXEC && unwrapTypeScriptExpression(nodes.stringNode).type === 'ChainExpression',
 			});
 
 			yield problem;

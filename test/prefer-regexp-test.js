@@ -61,6 +61,20 @@ test('optional match receivers retain short-circuiting', t => {
 });
 
 ruleTest({
+	valid: [],
+	invalid: [
+		{
+			code: 'if ((object?.value).match(/x/)) {}',
+			errors: [{messageId: 'string-match', suggestions: [{messageId: 'suggestion', output: 'if ((/x/).test(object?.value)) {}'}]}],
+		},
+		{
+			code: 'if ((object?.value).search(/x/) !== -1) {}',
+			errors: [{messageId: 'string-search', suggestions: [{messageId: 'suggestion', output: 'if ((/x/).test(object?.value)) {}'}]}],
+		},
+	],
+});
+
+ruleTest({
 	valid: [
 		'if (object?.value.match(/./).length) {}',
 		'if (object?.value.match(/./).length > 0) {}',
