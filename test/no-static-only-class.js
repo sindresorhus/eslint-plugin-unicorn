@@ -6,6 +6,17 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		'class Base { static make() {} } class Derived extends Base {}',
+		'class Holder { static make() {} } new Holder();',
+		'const Holder = class { static make() {} }; instance instanceof Holder;',
+		'new (class { static make() {} })();',
+		{code: 'const Holder = class { static make() {} }; new (Holder as typeof Holder)();', languageOptions: {parser: parsers.typescript}},
+	].map(input => ({...(typeof input === 'string' ? {code: input} : input), errors: [{messageId: 'no-static-only-class'}]})),
+});
+
 test.snapshot({
 	valid: [
 		// Empty class
@@ -399,4 +410,21 @@ nodeTest('removing class keeps comments inside surrounding keyword expressions',
 		t.assert.deepStrictEqual(messages, []);
 		t.assert.strictEqual(runInNewContext(output), runInNewContext(code));
 	}
+});
+
+test.typescript({
+	valid: [],
+	invalid: [{
+		code: 'class Utilities<Type> { static value = 1; }',
+		errors: 1,
+	}],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'class ProtoData { static __proto__ = data; }',
+		output: 'const ProtoData = { [\'__proto__\'] : data, };',
+		errors: 1,
+	}],
 });

@@ -2,7 +2,7 @@ import {findVariable, isSemicolonToken} from '@eslint-community/eslint-utils';
 import getClassHeadLocation from './utils/get-class-head-location.js';
 import assertToken from './utils/assert-token.js';
 import {removeSpacesAfter} from './fix/index.js';
-import {getUnparenthesizedKeywordArgumentParent, needsSemicolon} from './utils/index.js';
+import {getOutermostTypeScriptExpression, getUnparenthesizedKeywordArgumentParent, needsSemicolon} from './utils/index.js';
 
 const MESSAGE_ID = 'no-static-only-class';
 const messages = {
@@ -69,6 +69,11 @@ function * switchClassMemberToObjectProperty(node, context, fixer) {
 	if (isPropertyDefinition(node)) {
 		const {key, value} = node;
 
+		// A non-computed `__proto__` property in an object literal sets its prototype.
+		if (!node.computed && ((key.type === 'Identifier' && key.name === '__proto__') || (key.type === 'Literal' && key.value === '__proto__'))) {
+			yield fixer.replaceText(key, '[\'__proto__\']');
+		}
+
 		if (value) {
 			// Computed key may have `]` after `key`
 			const equalToken = sourceCode.getTokenAfter(key, isEqualToken);
@@ -115,6 +120,7 @@ function switchClassToObject(node, context) {
 	if (
 		isDeclare
 		|| isAbstract
+		|| node.typeParameters
 		|| (Array.isArray(classImplements) && classImplements.length > 0)
 	) {
 		return;
@@ -131,6 +137,10 @@ function switchClassToObject(node, context) {
 	}
 
 	const {sourceCode} = context;
+	if (isUsedAsConstructor(node, sourceCode)) {
+		return;
+	}
+
 	for (const member of body.body) {
 		// A computed key is evaluated while the class is being created, where the class binding is initialized, but the `const` the class becomes is still in its temporal dead zone
 		if (referencesClassName(member.key, id, context)) {
@@ -224,6 +234,26 @@ function switchClassToObject(node, context) {
 			yield switchClassMemberToObjectProperty(node, context, fixer);
 		}
 	};
+}
+
+function needsConstructor(node) {
+	const expression = getOutermostTypeScriptExpression(node);
+	const {parent} = expression;
+	return (parent.type === 'NewExpression' && parent.callee === expression)
+		|| ((parent.type === 'ClassDeclaration' || parent.type === 'ClassExpression') && parent.superClass === expression)
+		|| (parent.type === 'BinaryExpression' && parent.operator === 'instanceof' && parent.right === expression);
+}
+
+function isUsedAsConstructor(node, sourceCode) {
+	if (needsConstructor(node)) {
+		return true;
+	}
+
+	const {parent} = getOutermostTypeScriptExpression(node);
+	const declaration = node.type === 'ClassDeclaration' ? node : parent;
+	return (declaration.type === 'ClassDeclaration' || (declaration.type === 'VariableDeclarator' && declaration.id.type === 'Identifier'))
+		&& sourceCode.getDeclaredVariables(declaration).some(variable =>
+			variable.references.some(({identifier}) => needsConstructor(identifier)));
 }
 
 function create(context) {

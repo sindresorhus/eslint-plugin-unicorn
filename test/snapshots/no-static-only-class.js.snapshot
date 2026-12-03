@@ -158,10 +158,6 @@ Message:
     | ^^^^^^^ Use an object instead of a class with only static members.
   2 | class B extends A {}
 
-Output:
-  1 | const A = {a(){},};
-  2 | class B extends A {}
-
 `;
 
 exports[`no-static-only-class > invalid(16): class A {static a(){}}\nconsole.log(typeof A) 1`] = `
@@ -196,10 +192,6 @@ exports[`no-static-only-class > invalid(17): class A {static a(){}}\nconst a = n
 Message:
 > 1 | class A {static a(){}}
     | ^^^^^^^ Use an object instead of a class with only static members.
-  2 | const a = new A;
-
-Output:
-  1 | const A = {a(){},};
   2 | const a = new A;
 
 `;
