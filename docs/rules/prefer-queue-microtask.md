@@ -33,6 +33,8 @@ queueMicrotask(() => callback(value));
 
 Only direct calls with one callback are autofixed. Calls with forwarded arguments are reported without a fix.
 
+The `this` check follows local functions through one `const` alias.
+
 ## Options
 
 Type: `object`

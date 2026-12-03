@@ -1,10 +1,13 @@
 import {isMemberExpression} from './ast/index.js';
 import {removeArgument} from './fix/index.js';
 import {
+	getConstVariableInitializer,
+	getFunctionFromIdentifier,
 	isNodeContainsLexicalThis,
 	isNodeValueNotFunction,
 	isGlobalIdentifier,
 	isValueNotUsable,
+	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-queue-microtask';
@@ -50,9 +53,12 @@ const isZero = node => (
 
 // `setTimeout()`/`setImmediate()` call the callback with the timer as `this`, `queueMicrotask()` calls it with `this === undefined`, so a callback that reads `this` is not interchangeable.
 const hasThisBoundCallback = (node, context) => {
-	const callback = node.arguments[0];
-	return callback.type === 'FunctionExpression'
-		&& isNodeContainsLexicalThis(callback.body, context.sourceCode.visitorKeys);
+	const argument = unwrapTypeScriptExpression(node.arguments[0]);
+	const initializer = unwrapTypeScriptExpression(getConstVariableInitializer(argument, context));
+	const reference = initializer?.type === 'Identifier' ? initializer : argument;
+	const callback = getFunctionFromIdentifier(reference, context) ?? argument;
+	return (callback.type === 'FunctionDeclaration' || callback.type === 'FunctionExpression')
+		&& [...callback.params, callback.body].some(child => isNodeContainsLexicalThis(child, context.sourceCode.visitorKeys));
 };
 
 const getSetTimeoutFix = (node, context) => {

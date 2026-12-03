@@ -133,12 +133,17 @@ test({
 		...[
 			['setTimeout(function () { this.x; }, 0);', {checkSetTimeout: true}],
 			['setImmediate(function () { this.x; });', {checkSetImmediate: true}],
+			['setTimeout(function (value = this.x) { consume(value); }, 0);', {checkSetTimeout: true}],
+			['function callback() { this.x; } setImmediate(callback);', {checkSetImmediate: true}],
+			['function callback() { this.x; } const handler = callback; setTimeout(handler, 0);', {checkSetTimeout: true}],
+			['const callback = function (value = this.x) { consume(value); }; setTimeout(callback, 0);', {checkSetTimeout: true}],
 			// An arrow inside the callback reads the callback's `this`
 			['setTimeout(function () { return () => this.x; }, 0);', {checkSetTimeout: true}],
 		].map(([code, options]) => ({code, options: [options], errors: 1})),
 		// An arrow keeps the surrounding `this`, so it is interchangeable
 		...[
 			['setTimeout(() => { this.x; }, 0);', {checkSetTimeout: true}],
+			['const callback = () => { this.x; }; const handler = callback; setTimeout(handler, 0);', {checkSetTimeout: true}],
 			['setTimeout(function () { x; }, 0);', {checkSetTimeout: true}],
 			// A nested function has its own `this`
 			['setTimeout(function () { function inner() { return this; } }, 0);', {checkSetTimeout: true}],
