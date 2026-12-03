@@ -12,6 +12,7 @@ const DIRECTIVE_PATTERNS = [
 	/^\s*(?:c8|istanbul|nyc|v8)\s+ignore(?:\s|$)/v,
 	/^\s*node:coverage\s+(?:ignore\s+next|disable|enable)(?:\s|$)/v,
 	/^\s*(?:biome|deno|dprint|oxlint|prettier)-(?:ignore|lint-ignore|disable|enable)(?:-(?:line|next-line|start|end|file|all))?(?:\s|$)/v,
+	/^\s*stylelint-(?:disable|enable)\b/v,
 	/^\s*(?:cspell|spell-checker):/v,
 	// TypeScript accepts extra slashes and asterisks before these directives.
 	/^\s*(?:[*\/]+\s*)?@ts-(?:ignore|expect-error)/v,

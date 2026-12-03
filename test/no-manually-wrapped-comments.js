@@ -712,3 +712,29 @@ test.snapshot({
 		'# Complete sentence.\n# This sentence continues\n# on another line.\n\n{}',
 	].map(testCase => ({language: languages.soml, ...(typeof testCase === 'string' ? {code: testCase} : testCase)})),
 });
+
+test({
+	valid: [],
+	invalid: ['\r', '\u2028', '\u2029'].flatMap(linebreak => [
+		{
+			code: ['// A sentence that', '// continues here.', ''].join(linebreak),
+			output: `// A sentence that continues here.${linebreak}`,
+			errors: [{messageId: 'no-manually-wrapped-comments'}],
+		},
+		{
+			code: ['const value = 1;', '', '/* A sentence that', '   continues here. */', ''].join(linebreak),
+			output: ['const value = 1;', '', '/* A sentence that continues here. */', ''].join(linebreak),
+			errors: [{messageId: 'no-manually-wrapped-comments'}],
+		},
+	]),
+});
+
+test({
+	valid: [
+		{
+			code: '/*\nstylelint-disable-next-line color-no-invalid-hex -- Generated values\nare kept in their original form.\n*/\na { color: #nothex; }',
+			...languages.css,
+		},
+	],
+	invalid: [],
+});

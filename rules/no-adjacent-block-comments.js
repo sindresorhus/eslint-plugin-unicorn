@@ -23,7 +23,6 @@ const MERGE_SENSITIVE_PATTERNS = [
 	/\b(?:webpack|rspack)[A-Z][A-Za-z]*["']?\s*:/v,
 	/^@/v,
 	/^(?:todo|fixme|xxx)\b/iv,
-	/^stylelint-(?:disable|enable)\b/v,
 	/\bautoprefixer(?:\s+grid)?\s*:/iv,
 	/^!?\s*rtl\s*:/v,
 	/purgecss\s+(?:(?:start|end)\s+)?ignore/v,

@@ -15,7 +15,7 @@ This rule also supports CSS comments when linting with [`@eslint/css`](https://g
 
 Comments that are not prose are ignored and never merged:
 
-- Tooling directives, for example `eslint-*`, `@ts-check`, `prettier-ignore`, `deno-lint-ignore`, `dprint-ignore`, `noinspection …`, `c8 ignore`, `cspell:disable`, and `spell-checker:`.
+- Tooling directives, for example `eslint-*`, `stylelint-disable`, `@ts-check`, `prettier-ignore`, `deno-lint-ignore`, `dprint-ignore`, `noinspection …`, `c8 ignore`, `cspell:disable`, and `spell-checker:`.
 - All-caps annotations, for example `MARK:`, `TODO:`, `TODO(owner):`, `FIXME:`, and `NOTE:`.
 - Machine-readable [SPDX](https://spdx.dev/learn/handling-license-info/) tags, for example `SPDX-License-Identifier`.
 - Copyright headers, for example `© 2026 …` and `Copyright 2026 …`. A block comment that contains a copyright, SPDX, or `@license` line is treated as a license header and ignored entirely.

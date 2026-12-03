@@ -755,3 +755,12 @@ ruleTest.snapshot({
 		{code: '/*\nnote\n*/\n{}', options: ['single-line']},
 	].map(testCase => ({language: languages.soml, ...(typeof testCase === 'string' ? {code: testCase} : testCase)})),
 });
+
+ruleTest({
+	valid: [
+		{code: '/* stylelint-disable-next-line color-no-invalid-hex */\na { color: #nothex; }'},
+		{code: '/*\nstylelint-disable block-no-empty\n*/\na {}', options: ['single-line']},
+		{code: '/* stylelint-enable block-no-empty */\na {}'},
+	].map(testCase => ({...testCase, ...languages.css})),
+	invalid: [],
+});

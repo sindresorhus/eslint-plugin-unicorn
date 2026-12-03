@@ -1,6 +1,8 @@
 import {
 	isEslintDisableOrEnableDirective,
 	getComments,
+	getLineStart,
+	linebreakPattern,
 	normalizeComment,
 	onRoot,
 } from './utils/index.js';
@@ -23,6 +25,9 @@ const listCommentPattern = /^(?:[*+\-]\s|\d+(?:\.|\))\s)/v;
 const separatorCommentPattern = /^[#*\-=_~]{3,}$/v;
 const urlPattern = /\bhttps?:\/\/|www\./v;
 const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
+const blockLineEndPattern = new RegExp(`${linebreakPattern.source}|$`, 'gv');
+// The Unicode separators are not line endings in CSS.
+const cssBlockLineEndPattern = /\r\n|[\n\r]|$/gv;
 
 const getCommentText = comment => comment.value.trim();
 
@@ -42,8 +47,7 @@ const isIgnoredCommentText = text =>
 
 const getLinePrefix = (sourceCode, comment) => {
 	const [start] = sourceCode.getRange(comment);
-	const lineStart = sourceCode.text.lastIndexOf('\n', start - 1) + 1;
-	return sourceCode.text.slice(lineStart, start);
+	return sourceCode.text.slice(getLineStart(sourceCode.text, start), start);
 };
 
 const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
@@ -122,18 +126,21 @@ Split a block comment into its lines, without the surrounding whitespace and the
 */
 const getBlockCommentLines = (sourceCode, comment) => {
 	const lines = [];
-	let offset = sourceCode.getRange(comment)[0] + '/*'.length;
+	const offset = sourceCode.getRange(comment)[0] + '/*'.length;
+	const lineEndPattern = sourceCode.ast.type === 'StyleSheet' ? cssBlockLineEndPattern : blockLineEndPattern;
+	let lineStart = 0;
 
-	for (const line of comment.value.split('\n')) {
+	for (const {0: linebreak, index: lineEnd} of comment.value.matchAll(lineEndPattern)) {
+		const line = comment.value.slice(lineStart, lineEnd);
 		let content = line.trimStart();
 		if (content.startsWith('*')) {
 			content = content.slice(1).trimStart();
 		}
 
 		const text = content.trimEnd();
-		const start = offset + line.length - content.length;
+		const start = offset + lineEnd - content.length;
 		lines.push({text, start, end: start + text.length});
-		offset += line.length + 1;
+		lineStart = lineEnd + linebreak.length;
 	}
 
 	return lines;
