@@ -1011,6 +1011,11 @@ function shouldSkipMatch(commentValue, match) {
 }
 
 function getReplacementProblem(comment, sourceCode, replacements, {checkUniformCase, ignorePatterns}) {
+	// Markdown container prefixes change the offsets of prose and code spans inside the comment.
+	if (comment.rawValue !== undefined && comment.rawValue !== comment.value) {
+		return;
+	}
+
 	const valueStart = getCommentValueStart(comment, sourceCode);
 	// See `getCommentValueStart()`.
 	/* node:coverage ignore next 3 */

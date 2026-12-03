@@ -1916,3 +1916,13 @@ test('rejects ignore patterns that are not strings or regular expressions', t =>
 
 	t.assert.throws(() => linter.verify('// json', config), /The `ignore` option only accepts strings and regular expressions\./);
 });
+
+test('skips multiline comments with Markdown container prefixes and fixes later comments', t => {
+	const config = createLanguageConfig('markdown/gfm');
+	config.rules[RULE_ID] = ['error', {replacements: {'\\bteh\\b': 'the'}}];
+	const containerComments = '> <div>\n> <!--\n> ~~~\n> github teh\n> ~~~\n> -->\n> <!--\n> Github teh\n> -->';
+	const code = `${containerComments}\n> <!-- github teh -->\n> </div>\n\n<!--\ngithub teh\n-->\n`;
+	const {output, messages} = new Linter().verifyAndFix(code, config, 'file.md');
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.strictEqual(output, `${containerComments}\n> <!-- GitHub the -->\n> </div>\n\n<!--\nGitHub the\n-->\n`);
+});

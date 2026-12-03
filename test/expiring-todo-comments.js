@@ -879,6 +879,17 @@ test('handles an unterminated Markdown HTML comment without truncating its text'
 	);
 });
 
+test('matches ignore patterns against the logical Markdown comment text', t => {
+	const linter = new Linter({configType: 'flat'});
+	const messages = linter.verify('> <!--\n> TODO: Ignore this.\n> -->\n\n<!-- FIXME: Keep this. -->', {
+		files: ['fixture.md'],
+		language: 'markdown/commonmark',
+		plugins: {markdown, unicorn},
+		rules: {'unicorn/expiring-todo-comments': ['error', {allowWarningComments: false, ignore: [/^TODO:/u]}]},
+	}, {filename: 'fixture.md'});
+	t.assert.deepStrictEqual(messages.map(({message}) => message), ['Unexpected \'fixme\': \'FIXME: Keep this.\'.']);
+});
+
 test('supports CSS comments with @eslint/css', t => {
 	const linter = new Linter({configType: 'flat'});
 	const messages = linter.verify(`

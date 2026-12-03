@@ -107,3 +107,19 @@ test('returns no comments for other languages', t => {
 
 	t.assert.deepStrictEqual(comments, []);
 });
+
+test('maps comments inside Markdown containers to their source', t => {
+	const comments = getCommentsOf('> <div>\n> <!-- quoted -->\n> </div>\n\n- <div>\r\n  <!-- listed -->\r\n  </div>\n');
+	t.assert.deepStrictEqual(comments.map(({value, text, loc}) => ({value, text, loc})), [
+		{value: ' quoted ', text: '<!-- quoted -->', loc: {start: {line: 2, column: 3}, end: {line: 2, column: 18}}},
+		{value: ' listed ', text: '<!-- listed -->', loc: {start: {line: 6, column: 3}, end: {line: 6, column: 18}}},
+	]);
+});
+
+test('keeps logical comment text and source text inside containers', t => {
+	const comments = getCommentsOf('> <div>\r\n> <!--\r\n> quoted\r\n> --> <!-- next -->\r\n> </div>');
+	t.assert.deepStrictEqual(comments.map(({value, rawValue, text}) => ({value, rawValue, text})), [
+		{value: '\r\nquoted\r\n', rawValue: '\r\n> quoted\r\n> ', text: '<!--\r\n> quoted\r\n> -->'},
+		{value: ' next ', rawValue: ' next ', text: '<!-- next -->'},
+	]);
+});

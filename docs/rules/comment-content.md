@@ -26,6 +26,8 @@ Text inside backticks is ignored, including fenced code blocks in block comments
 
 In JSDoc comments, it skips structured tag syntax such as parameter names, type expressions, and symbol references, while continuing to check prose in tag descriptions.
 
+Multiline HTML comments in Markdown are skipped when a list or blockquote adds line prefixes.
+
 ## Examples
 
 ```js
