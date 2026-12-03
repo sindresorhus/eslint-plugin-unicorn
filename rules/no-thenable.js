@@ -117,17 +117,22 @@ const create = context => {
 		}
 	});
 
-	context.on('Identifier', node => {
-		if (node.name !== 'then') {
+	// `export {resolve as then}` and `export {resolve as "then"}` expose the same name.
+	context.on('ExportSpecifier', node => {
+		if (node.exportKind === 'type' || node.parent.exportKind === 'type') {
 			return;
 		}
 
-		// `export {then}`
-		if (
-			node.parent.type === 'ExportSpecifier'
-			&& node.parent.exported === node
-		) {
-			return {node, messageId: MESSAGE_ID_EXPORT};
+		const {exported} = node;
+		const name = exported.type === 'Identifier' ? exported.name : exported.value;
+		if (name === 'then') {
+			return {node: exported, messageId: MESSAGE_ID_EXPORT};
+		}
+	});
+
+	context.on('Identifier', node => {
+		if (node.name !== 'then') {
+			return;
 		}
 
 		// `export function then() {}`,

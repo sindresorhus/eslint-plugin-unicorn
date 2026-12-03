@@ -2,6 +2,22 @@ import {getTester} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: ['export {"then" as resolve} from "./handlers.js";'],
+	invalid: [
+		'function resolve() {} export {resolve as "then"};',
+		'export {resolve as "then"} from "./handlers.js";',
+	].map(code => ({code, errors: [{messageId: 'no-thenable-export'}]})),
+});
+
+test.typescript({
+	valid: [
+		'export type {Shape as "then"} from "./types.js";',
+		'export {type Shape as "then"} from "./types.js";',
+	],
+	invalid: [],
+});
+
 test.snapshot({
 	valid: [
 		// `object`
