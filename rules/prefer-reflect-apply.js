@@ -4,7 +4,10 @@ import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getParenthesizedRange,
 	getParenthesizedText,
+	getStaticValueForControlFlow,
+	hasPossibleSideEffect,
 	hasUnparenthesizedOptionalChainElement,
+	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 
@@ -45,22 +48,35 @@ const getTargetText = (node, context) => (
 // `super` is only valid as `super.method`, never as a standalone expression
 const isValidCallArgument = node => node.type !== 'Super';
 
+function mayBeNullish(target, context) {
+	if (unwrapTypeScriptExpression(target).type === 'ChainExpression') {
+		return true;
+	}
+
+	const result = getStaticValueForControlFlow(target, context);
+	return Boolean(result && (result.value === null || result.value === undefined));
+}
+
 const getReflectApplyCall = (target, receiver, argumentsList, context) => (
 	`Reflect.apply(${getTargetText(target, context)}, ${context.sourceCode.getText(receiver)}, ${context.sourceCode.getText(argumentsList)})`
 );
 
 const fixDirectApplyCall = (node, context) => {
+	const target = node.callee.object;
+	const [receiver, argumentsList] = node.arguments;
 	if (
 		getMethodName(node.callee) === 'apply'
 		&& node.arguments.length === 2
-		&& isValidCallArgument(node.callee.object)
-		&& isApplySignature(node.arguments[0], node.arguments[1])
-		&& !hasUnparenthesizedOptionalChainElement(node.callee.object, context)
+		&& isValidCallArgument(target)
+		&& isApplySignature(receiver, argumentsList)
+		&& !hasUnparenthesizedOptionalChainElement(target, context)
+		// Accessing `.apply` on a nullish value throws before evaluating arguments.
+		&& !(hasPossibleSideEffect(argumentsList, context) && mayBeNullish(target, context))
 	) {
 		return fixer => (
 			fixer.replaceText(
 				node,
-				getReflectApplyCall(node.callee.object, node.arguments[0], node.arguments[1], context),
+				getReflectApplyCall(target, receiver, argumentsList, context),
 			)
 		);
 	}

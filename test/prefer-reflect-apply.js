@@ -113,6 +113,16 @@ nodeTest('grouped optional targets retain autofixes and existing call failures',
 	}
 });
 
+nodeTest('known nullish targets throw before evaluating the argument list', t => {
+	for (const initialization of ['null', 'undefined']) {
+		const code = `const target = ${initialization}; let calls = 0; try { target.apply(null, [calls++]); } catch {} calls;`;
+		const {output, fixed} = linter.verifyAndFix(code, linterConfig);
+		t.assert.strictEqual(runInNewContext(code), 0);
+		t.assert.strictEqual(runInNewContext(output), 0);
+		t.assert.strictEqual(fixed, false);
+	}
+});
+
 for (const [position, getExpression] of [
 	['direct apply', effect => `value[(${effect}, "apply")](null, [])`],
 	['prototype', effect => `Function[(${effect}, "prototype")].apply.call(value, null, [])`],
@@ -383,4 +393,22 @@ test({
 			errors: 1,
 		},
 	],
+});
+
+nodeTest('grouped optional targets fail before evaluating side effects in the argument list', t => {
+	const linter = new Linter();
+	const config = {plugins: {unicorn: {rules: {'prefer-reflect-apply': rule}}}, rules: {'unicorn/prefer-reflect-apply': 'error'}};
+	for (const argument of ['record()', '...items']) {
+		const code = outdent`
+			let calls = 0;
+			const record = () => calls++;
+			const items = { *[Symbol.iterator]() { yield record(); } };
+			const object = undefined;
+			try { (object?.value).apply(null, [${argument}]); } catch {}
+			calls;
+		`;
+		const {output} = linter.verifyAndFix(code, config);
+		t.assert.strictEqual(runInNewContext(code), 0);
+		t.assert.strictEqual(runInNewContext(output), 0);
+	}
 });
