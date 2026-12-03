@@ -1,5 +1,12 @@
 import {appendArgument} from './fix/index.js';
 import {isMethodCall} from './ast/index.js';
+import {isKnownNonNumber} from './utils/index.js';
+
+const receiverTypeOptions = {
+	targetTypeNames: new Set(['number', 'Number']),
+	targetConstructorNames: ['Number'],
+	isNonTargetNode: node => node.type === 'NewExpression' || node.type === 'ObjectExpression',
+};
 
 const MESSAGE_ID = 'require-number-to-fixed-digits-argument';
 const messages = {
@@ -17,7 +24,7 @@ const create = context => {
 				argumentsLength: 0,
 				optionalCall: false,
 			})
-			|| node.callee.object.type === 'NewExpression'
+			|| isKnownNonNumber(node.callee.object, context, receiverTypeOptions)
 		) {
 			return;
 		}
