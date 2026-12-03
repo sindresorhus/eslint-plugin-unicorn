@@ -1,3 +1,4 @@
+import reservedIdentifiers from 'reserved-identifiers';
 import {isTaggedTemplateLiteral} from './ast/index.js';
 
 const MESSAGE_ID = 'no-incorrect-template-string-interpolation';
@@ -13,6 +14,14 @@ const memberExpression = String.raw`${identifier}(?:\.${identifier})*`;
 
 const missingDollar = new RegExp(String.raw`(?<![$\\])(?<!\{)(?<!\\u)\{(?<expression>${memberExpression})\}(?!\})`, 'gv');
 const missingOpeningBrace = new RegExp(String.raw`(?<!\\)(?<!\{)\$(?<expression>${memberExpression})\}(?!\})`, 'gv');
+
+const reserved = reservedIdentifiers();
+const expressionKeywords = new Set(['arguments', 'eval', 'false', 'null', 'this', 'true']);
+
+const hasValidExpressionRoot = (match, allowsImportMeta) => {
+	const [root, property] = match.groups.expression.split('.', 2);
+	return !reserved.has(root) || expressionKeywords.has(root) || (allowsImportMeta && root === 'import' && property === 'meta');
+};
 
 // `{foo}` at the start of an `import`/`export`/`const`/`let`/`var` line is a named specifier or destructuring pattern, not a missing-dollar mistake (common in code-generation templates). Requiring no `=` (or `;`/`{`/`}`) before it keeps object literals like `const x = {foo}` reported.
 const isBindingDeclaration = (raw, index) => {
@@ -59,42 +68,24 @@ const getTemplateRawWithExpressionsMasked = (node, sourceCode) => {
 	return raw;
 };
 
-const getMissingDollarReplacements = raw => raw.matchAll(missingDollar)
-	.filter(match => !isBindingDeclaration(raw, match.index))
-	.map(match => ({
-		index: match.index,
-		incorrect: match[0],
-		correct: `$${match[0]}`,
-	}))
-	.toArray();
-
-const getMissingOpeningBraceReplacements = raw => raw.matchAll(missingOpeningBrace)
+const getReplacements = (raw, blockCommentRanges, rawOffset, allowsImportMeta) => [
+	...raw.matchAll(missingDollar).filter(match => !isBindingDeclaration(raw, match.index)),
+	...raw.matchAll(missingOpeningBrace),
+]
+	.filter(match => hasValidExpressionRoot(match, allowsImportMeta) && !isInsideRanges(blockCommentRanges, rawOffset + match.index))
 	.map(match => ({
 		index: match.index,
 		incorrect: match[0],
 		correct: `\${${match.groups.expression}}`,
 	}))
-	.toArray();
-
-const getReplacements = (raw, blockCommentRanges, rawOffset) => {
-	const replacements = [
-		...getMissingDollarReplacements(raw),
-		...getMissingOpeningBraceReplacements(raw),
-	];
-
-	if (replacements.length === 0) {
-		return replacements;
-	}
-
-	return replacements
-		.filter(replacement => !isInsideRanges(blockCommentRanges, rawOffset + replacement.index))
-		.toSorted((replacement, nextReplacement) => replacement.index - nextReplacement.index);
-};
+	.toSorted((replacement, nextReplacement) => replacement.index - nextReplacement.index);
 
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
+	const allowsImportMeta = context.sourceCode.ast.sourceType === 'module' && context.languageOptions.ecmaVersion >= 2020;
+
 	context.on('TemplateLiteral', function * (node) {
 		if (isTaggedTemplateLiteral(node)) {
 			return;
@@ -108,7 +99,7 @@ const create = context => {
 			const raw = context.sourceCode.text.slice(rawStart, rawEnd);
 			const rawOffset = rawStart - templateRawStart;
 
-			for (const {index, incorrect, correct} of getReplacements(raw, blockCommentRanges, rawOffset)) {
+			for (const {index, incorrect, correct} of getReplacements(raw, blockCommentRanges, rawOffset, allowsImportMeta)) {
 				const start = rawStart + index;
 				const end = start + incorrect.length;
 

@@ -3,6 +3,33 @@ import {getTester} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'const message = `Use {return} to leave a function`;',
+		'const message = `The $class} keyword declares a class`;',
+		'const message = `The {default.value} placeholder`;',
+		'const message = `Use {import} or {import.url}`;',
+		{
+			code: 'const url = `Loaded from {import.meta.url}`;',
+			languageOptions: {sourceType: 'script'},
+		},
+		{
+			code: 'const url = `Loaded from {import.meta.url}`;',
+			languageOptions: {ecmaVersion: 2019},
+		},
+	],
+	invalid: ['{import.meta.url}', '$import.meta.url}'].map(interpolation => ({
+		code: `const url = \`Loaded from ${interpolation}\`;`,
+		errors: [{
+			messageId: 'no-incorrect-template-string-interpolation',
+			suggestions: [{
+				messageId: 'no-incorrect-template-string-interpolation/suggestion',
+				output: 'const url = `Loaded from ${import.meta.url}`;',
+			}],
+		}],
+	})),
+});
+
 test.snapshot({
 	valid: [
 		'const greeting = `Hello ${name}`;',
