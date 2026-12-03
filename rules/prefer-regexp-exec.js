@@ -1,8 +1,9 @@
-import {getPropertyName, hasSideEffect} from '@eslint-community/eslint-utils';
+import {getPropertyName} from '@eslint-community/eslint-utils';
 import {getStaticStringValue, isCallOrNewExpression, isMethodCall} from './ast/index.js';
 import {replaceStringRaw, swapMethodCallObjectAndArgument} from './fix/index.js';
 import {
 	getStaticRegExp,
+	hasPossibleSideEffect,
 	hasUnparenthesizedOptionalChainElement,
 	isBooleanContext,
 	isKnownNonRegExp,
@@ -42,7 +43,7 @@ const create = context => {
 			isBooleanContext(node, context)
 			|| hasUnparenthesizedOptionalChainElement(stringNode, context)
 			|| !isString(stringNode, context)
-			|| regexpExpressions.some(expression => hasSideEffect(expression, context.sourceCode))
+			|| regexpExpressions.some(expression => hasPossibleSideEffect(expression, context))
 			|| getStaticRegExp(regexpNode, context)?.global !== false
 			// A known runtime regexp must not override an incompatible TypeScript type.
 			|| isKnownNonRegExp(node.arguments[0], context, {treatMixedUnionAsNonTarget: true, getStaticType: undefined})

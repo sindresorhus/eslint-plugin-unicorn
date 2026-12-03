@@ -447,3 +447,22 @@ test('regexp arguments with side effects retain evaluation order', t => {
 	t.assert.strictEqual(result.fixed, false);
 	t.assert.strictEqual(runInNewContext(result.output), '["unfrozen"]');
 });
+
+test('fixes preserve tagged-template argument evaluation order', t => {
+	const linter = new Linter();
+	const config = {plugins: {unicorn: plugin}, rules: {'unicorn/prefer-regexp-exec': 'error'}};
+	for (const argument of ['(tag``, /a/)', 'new RegExp((tag``, "a"))']) {
+		const code = `String(record()).match(${argument});`;
+		const {output} = linter.verifyAndFix(code, config);
+		const order = [];
+		runInNewContext(output, {
+			record() {
+				order.push('receiver');
+			},
+			tag() {
+				order.push('argument');
+			},
+		});
+		t.assert.deepStrictEqual(order, ['receiver', 'argument']);
+	}
+});
