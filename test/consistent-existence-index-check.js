@@ -3,6 +3,21 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: [
+		'const collection = {indexOf() { return undefined; }}; const index = collection.indexOf("key"); if (index >= 0) use();',
+		{
+			code: 'function check(collection: {findIndex(callback: () => boolean): number | undefined}) { const index = collection.findIndex(() => true); return index >= 0; }',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [{
+		code: 'const index = "unicorn".indexOf("c"); if (index >= 0) use();',
+		output: 'const index = "unicorn".indexOf("c"); if (index !== -1) use();',
+		errors: [{messageId: 'consistent-existence-index-check'}],
+	}],
+});
+
 test.snapshot({
 	valid: [
 		// Skip checking if indexOf() method is not a method call on an object

@@ -1,4 +1,10 @@
-import {needsSemicolon, shouldAddParenthesesToComparison, toLocation} from './utils/index.js';
+import {
+	isKnownNonIndexedCollection,
+	isString,
+	needsSemicolon,
+	shouldAddParenthesesToComparison,
+	toLocation,
+} from './utils/index.js';
 import {isMethodCall, isNegativeOne, isNumericLiteral} from './ast/index.js';
 
 const MESSAGE_ID = 'consistent-existence-index-check';
@@ -59,6 +65,11 @@ const create = context => {
 			&& variableDeclarator.id.type === 'Identifier'
 			&& isMethodCall(variableDeclarator.init, {methods: ['indexOf', 'lastIndexOf', 'findIndex', 'findLastIndex']})
 		)) {
+			return;
+		}
+
+		const {object} = variableDeclarator.init.callee;
+		if (isKnownNonIndexedCollection(object, context) && !isString(object, context)) {
 			return;
 		}
 
