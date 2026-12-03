@@ -7,6 +7,20 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [
+		'const value = (array.push(first), second);',
+		'function add() { return (array.push(first), true); }',
+		'if (ready) for (; ready; (array.push(first), array.unshift(second))) {}',
+		'condition && (ready ? array.push(first) : array.push(second));',
+		'void (condition ? array.push(first) : array.unshift(second));',
+	],
+	invalid: [
+		{code: 'const length = condition && array.push(value);', errors: [{messageId: 'no-return-array-push/error', suggestions: 0}]},
+		{code: 'for (; (check(), array.unshift(value)); ) {}', errors: [{messageId: 'no-return-array-push/error', suggestions: 0}]},
+	],
+});
+
 for (const languageOptions of [
 	{},
 	{parser: parsers.typescript},
@@ -254,6 +268,22 @@ test.snapshot({
 		`,
 		// Computed member access on the result is treated as the same custom API signal.
 		'array.push(value)[0];',
+		'(array.push(value), sideEffect());',
+		'(array.unshift(value), sideEffect());',
+		'(sideEffect(), array.push(value));',
+		'(sideEffect(), array.unshift(value));',
+		'condition && array.push(value);',
+		'condition && array.unshift(value);',
+		'condition || array.push(value);',
+		'condition || array.unshift(value);',
+		'condition ?? array.push(value);',
+		'condition ?? array.unshift(value);',
+		'condition ? array.push(value) : sideEffect();',
+		'condition ? array.unshift(value) : sideEffect();',
+		'condition ? sideEffect() : array.push(value);',
+		'condition ? sideEffect() : array.unshift(value);',
+		'for (array.push(value); condition; ) {}',
+		'for (; condition; array.unshift(value)) {}',
 	],
 	invalid: [
 		'const length = array.push(value);',
@@ -266,31 +296,15 @@ test.snapshot({
 		'const length = await array.unshift(value);',
 		'async function foo() { await array.push(value); }',
 		'async function foo() { await array.unshift(value); }',
-		'(array.push(value), sideEffect());',
-		'(array.unshift(value), sideEffect());',
-		'(sideEffect(), array.push(value));',
-		'(sideEffect(), array.unshift(value));',
-		'condition && array.push(value);',
-		'condition && array.unshift(value);',
 		'array.push(value) && sideEffect();',
 		'array.unshift(value) && sideEffect();',
-		'condition || array.push(value);',
-		'condition || array.unshift(value);',
 		'array.push(value) || sideEffect();',
 		'array.unshift(value) || sideEffect();',
-		'condition ?? array.push(value);',
-		'condition ?? array.unshift(value);',
 		'array.push(value) ?? sideEffect();',
 		'array.unshift(value) ?? sideEffect();',
-		'condition ? array.push(value) : sideEffect();',
-		'condition ? array.unshift(value) : sideEffect();',
-		'condition ? sideEffect() : array.push(value);',
-		'condition ? sideEffect() : array.unshift(value);',
 		'array.push(value) ? sideEffect() : other();',
 		'array.unshift(value) ? sideEffect() : other();',
-		'for (array.push(value); condition; ) {}',
 		'for (; array.push(value); ) {}',
-		'for (; condition; array.unshift(value)) {}',
 		'for (; array.unshift(value); ) {}',
 		outdent`
 			function foo() {

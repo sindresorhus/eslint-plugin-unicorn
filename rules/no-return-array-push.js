@@ -64,12 +64,38 @@ function getDirectReturnStatement(callExpression) {
 }
 
 function isReturnValueDiscarded(callExpression) {
-	const {parent} = getOutermostChainAndTypeScriptExpression(callExpression);
-	return (
-		parent.type === 'ExpressionStatement'
-		// The `void` operator explicitly discards the return value.
-		|| (parent.type === 'UnaryExpression' && parent.operator === 'void')
-	);
+	const expression = getOutermostChainAndTypeScriptExpression(callExpression);
+	const {parent} = expression;
+	switch (parent.type) {
+		case 'ExpressionStatement': {
+			return true;
+		}
+
+		case 'UnaryExpression': {
+			// The `void` operator explicitly discards the return value.
+			return parent.operator === 'void';
+		}
+
+		case 'ForStatement': {
+			return parent.init === expression || parent.update === expression;
+		}
+
+		case 'SequenceExpression': {
+			return parent.expressions.at(-1) !== expression || isReturnValueDiscarded(parent);
+		}
+
+		case 'LogicalExpression': {
+			return parent.right === expression && isReturnValueDiscarded(parent);
+		}
+
+		case 'ConditionalExpression': {
+			return parent.test !== expression && isReturnValueDiscarded(parent);
+		}
+
+		default: {
+			return false;
+		}
+	}
 }
 
 // Treat chained result member access as a pragmatic signal for custom APIs like router.push().catch(...).
