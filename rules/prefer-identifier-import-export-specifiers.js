@@ -57,8 +57,8 @@ const create = context => {
 	context.on('ExportSpecifier', function * (node) {
 		yield getProblem(node.exported, sourceCode);
 
-		// In `export {local as exported} from 'foo'`, the local name is also a module export name (only re-exports can write it as a string literal). When not renaming, `local` and `exported` are the same node, so skip to avoid reporting it twice.
-		if (node.parent.source && node.local !== node.exported) {
+		// In `export {local as exported} from 'foo'`, the local name is also a module export name (only re-exports can write it as a string literal). The shorthand form uses one token, which some parsers represent with separate nodes.
+		if (node.parent.source && sourceCode.getRange(node.local)[0] !== sourceCode.getRange(node.exported)[0]) {
 			yield getProblem(node.local, sourceCode);
 		}
 	});

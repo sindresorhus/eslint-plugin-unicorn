@@ -77,3 +77,12 @@ test.snapshot({
 		'export {"foo" as "foo"} from "foo";',
 	],
 });
+
+test.typescript({
+	valid: [],
+	invalid: [{
+		code: 'export {"entryPoint"} from "./module.js";',
+		output: 'export {entryPoint} from "./module.js";',
+		errors: 1,
+	}],
+});
