@@ -1,41 +1,11 @@
 import {isOpeningParenToken, isClosingParenToken} from '@eslint-community/eslint-utils';
+import {isDirectEvalCall} from './ast/index.js';
+import {containsNode} from './utils/index.js';
 import assertToken from './utils/assert-token.js';
 
-const MESSAGE_ID_WITH_NAME = 'with-name';
-const MESSAGE_ID_WITHOUT_NAME = 'without-name';
+const MESSAGE_ID = 'with-name';
 const messages = {
-	[MESSAGE_ID_WITH_NAME]: 'Remove unused catch binding `{{name}}`.',
-	[MESSAGE_ID_WITHOUT_NAME]: 'Remove unused catch binding.',
-};
-
-/**
-Removing the whole binding pattern would also drop the expressions it evaluates while destructuring, like the call in `catch ({[getKey()]: error})`.
-
-@param {import('estree').Pattern} node
-@returns {boolean}
-*/
-const hasDestructuringSideEffect = node => {
-	switch (node.type) {
-		case 'Property': {
-			return node.computed || hasDestructuringSideEffect(node.value);
-		}
-
-		case 'ObjectPattern': {
-			return node.properties.some(property => hasDestructuringSideEffect(property));
-		}
-
-		case 'ArrayPattern': {
-			return node.elements.some(element => element && hasDestructuringSideEffect(element));
-		}
-
-		case 'RestElement': {
-			return hasDestructuringSideEffect(node.argument);
-		}
-
-		default: {
-			return false;
-		}
-	}
+	[MESSAGE_ID]: 'Remove unused catch binding `{{name}}`.',
 };
 
 /**
@@ -44,7 +14,8 @@ const hasDestructuringSideEffect = node => {
 const create = context => {
 	context.on('CatchClause', catchClause => {
 		const node = catchClause.param;
-		if (!node) {
+		// Destructuring can throw or evaluate expressions such as `getKey()` in `catch ({[getKey()]: error})`.
+		if (node?.type !== 'Identifier') {
 			return;
 		}
 
@@ -53,20 +24,20 @@ const create = context => {
 
 		if (
 			variables.some(variable => variable.references.length > 0)
-			|| hasDestructuringSideEffect(node)
+			|| containsNode(catchClause.body, context, isDirectEvalCall)
 		) {
 			return;
 		}
 
-		const {type, name, parent} = node;
+		const {name, parent} = node;
 
-		// Removing the whole binding pattern would drop any comment inside it (`catch ({/* x */ a})`).
+		// Removing the binding would drop comments inside a type annotation (`catch (error: /* keep */ unknown)`).
 		// Comments around the binding (between the parentheses) are preserved by the token-level removals below.
 		const hasCommentsInsideBinding = sourceCode.getCommentsInside(node).length > 0;
 
 		return {
 			node,
-			messageId: type === 'Identifier' ? MESSAGE_ID_WITH_NAME : MESSAGE_ID_WITHOUT_NAME,
+			messageId: MESSAGE_ID,
 			data: {name},
 			fix: hasCommentsInsideBinding
 				? undefined

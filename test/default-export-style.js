@@ -8,6 +8,15 @@ const ignoreFunctionOptions = [{functions: 'ignore'}];
 const separateClassOptions = [{classes: 'separate'}];
 const ignoreClassOptions = [{classes: 'ignore'}];
 
+test({
+	valid: [
+		'function value() {} export default value; eval("value = () => {}");',
+		'class Value {} export default Value; eval("Value = class {}");',
+		{code: 'export default class Value {} eval("Value = class {}");', options: separateClassOptions},
+	],
+	invalid: [],
+});
+
 test.snapshot({
 	valid: [
 		'export default function foo() {}',

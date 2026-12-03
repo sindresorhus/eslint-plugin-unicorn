@@ -378,3 +378,15 @@ testRule.snapshot({
 		'const foo = getFoo(); const {bar} = foo; const {/* comment */ baz} = foo;',
 	],
 });
+
+test('direct eval can still read the destructuring source', t => {
+	const linter = new Linter();
+	for (const code of [
+		'const source = Object.freeze({value: 1}); const {value} = source; eval("source.value");',
+		'const source = Object.freeze({value: 1}); const {value} = source; function read() { return eval("source.value"); } read();',
+		'switch (0) { case 0: const source = Object.freeze({value: 1}); const {value} = source; default: eval("source.value"); }',
+	]) {
+		const {output} = linter.verifyAndFix(code, ruleConfig);
+		t.assert.strictEqual(runInNewContext(output), 1);
+	}
+});

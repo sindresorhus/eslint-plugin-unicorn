@@ -11,6 +11,8 @@
 
 Optional catch binding (ES2019) allows you to omit the error parameter in catch blocks when you don't need it. This is cleaner and makes it clear that the error is not being used. The binding parameter is required in older JavaScript versions, but modern codebases should embrace this feature.
 
+The rule checks identifiers. Destructuring can run initializers or throw.
+
 ## Examples
 
 ```js

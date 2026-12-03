@@ -141,4 +141,4 @@ export default Foo;
 
 ## Limitations
 
-This rule intentionally ignores named exports, re-exports, CommonJS, anonymous defaults, non-adjacent declaration/export pairs, imported identifiers, values, objects, arrays, function expressions, `let`/`var` functions, multiple variable declarators, generators, later reassigned bindings, and TypeScript-specific syntax.
+The rule skips named exports, re-exports, CommonJS, anonymous defaults, non-adjacent declaration/export pairs, imported or reassigned bindings, standalone values and expressions, `let`/`var` functions, multi-variable declarations, generators, files with direct `eval()`, and TypeScript-specific syntax.

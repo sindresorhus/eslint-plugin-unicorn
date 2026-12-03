@@ -1,5 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
+import {isDirectEvalCall} from './ast/index.js';
 import {
+	containsNode,
 	getComments,
 	getCommentSafeProblem,
 	getParenthesizedText,
@@ -73,9 +75,11 @@ const hasTrailingComment = (context, node) => {
 	);
 };
 
-const isBindingReassigned = (scope, identifier) =>
+const mayReassignBinding = (scope, identifier, context) =>
 	findVariable(scope, identifier).references.some(reference =>
-		!reference.init && reference.isWrite());
+		!reference.init && reference.isWrite())
+	// Direct eval can reassign an export without leaving a write reference.
+	|| containsNode(context.sourceCode.ast, context, isDirectEvalCall);
 
 const hasTypeScriptSyntax = node => Boolean(
 	node.type.startsWith('TS')
@@ -293,7 +297,7 @@ const reportSeparateDeclaration = ({
 }) => {
 	if (
 		expectedStyle === STYLE_IGNORE
-		|| isBindingReassigned(scope, exportDeclaration.declaration)
+		|| mayReassignBinding(scope, exportDeclaration.declaration, context)
 	) {
 		return;
 	}
@@ -393,7 +397,7 @@ const reportInlineDeclaration = ({
 		!name
 		|| expectedStyle === STYLE_IGNORE
 		|| expectedStyle === STYLE_INLINE
-		|| isBindingReassigned(exportScope, name)
+		|| mayReassignBinding(exportScope, name, context)
 	) {
 		return;
 	}

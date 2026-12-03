@@ -1,6 +1,11 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {isNewExpression} from './ast/index.js';
-import {getTypeArgumentsText, hasCommentInRange, isGlobalIdentifier} from './utils/index.js';
+import hasDirectEval from './shared/has-direct-eval.js';
+import {
+	getTypeArgumentsText,
+	hasCommentInRange,
+	isGlobalIdentifier,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-promise-with-resolvers';
 const messages = {
@@ -161,7 +166,8 @@ function getFix(newExpression, extractions, context) {
 	}
 
 	const resolverDeclarations = getResolverDeclarations(promiseDeclaration, extractions, sourceCode);
-	if (!resolverDeclarations || !hasOnlyExtractionWrites(extractions)) {
+	// Direct eval can write to a resolver without a static write reference.
+	if (!resolverDeclarations || !hasOnlyExtractionWrites(extractions) || hasDirectEval(promiseDeclaration.parent, context)) {
 		return;
 	}
 

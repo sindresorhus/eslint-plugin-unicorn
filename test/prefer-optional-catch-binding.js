@@ -170,24 +170,35 @@ test({
 	],
 });
 
-test.snapshot({
+test({
 	valid: [
 		'try {} catch ({message}) {alert(message)}',
 		'try {} catch ({cause: {message}}) {alert(message)}',
-		// Not sure about this case
+		// Destructuring can run initializers, compute keys, or throw.
 		'try {} catch({nonExistsProperty = thisWillExecute()}) {}',
 		'try {} catch ({[getKey()]: unused}) {}',
 		'try {} catch ({a: {[getKey()]: unused}}) {}',
 		'try {} catch ([unused = thisWillExecute()]) {}',
 		'try {} catch ([...{[getKey()]: unused}]) {}',
 		'try {} catch ({a: {[getKey()]: unused} = {}}) {}',
-	],
-	invalid: [
 		'try {} catch ({}) {}',
-		// Report but don't drop a comment inside the binding pattern
+		// Keep comments inside a destructuring pattern.
 		'try {} catch ({/* inner comment */ message}) {}',
 		'try {} catch ({message}) {}',
 		'try {} catch ({message: notUsedMessage}) {}',
 		'try {} catch ({cause: {message}}) {}',
+		'try { throw {}; } catch ({value: {} = record()}) {}',
+		'try { throw []; } catch ([[] = record()]) {}',
+		'try { throw {}; } catch ({cause: {message}}) {}',
+		'try { throw new Error(); } catch ([message]) {}',
 	],
+	invalid: [],
+});
+
+test({
+	valid: [
+		'try { throw new Error(); } catch (error) { eval("error.message"); }',
+		'try { throw new Error(); } catch (error) { const read = () => eval("error.message"); read(); }',
+	],
+	invalid: [],
 });

@@ -28,6 +28,14 @@ function invalidTestCase(options) {
 }
 
 test({
+	valid: [],
+	invalid: [
+		'try {} catch (reason) { eval("reason.message"); }',
+		'promise.catch((reason, message = eval("reason.message")) => use(message));',
+	].map(code => ({code, output: null, errors: [generateError('reason', 'error')]})),
+});
+
+test({
 	valid: [
 		{
 			code: 'try {} catch (err) {}',

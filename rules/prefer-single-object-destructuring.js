@@ -1,4 +1,5 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
+import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	getCommentSafeProblem,
 	getParenthesizedText,
@@ -108,6 +109,8 @@ const getInlineProblem = (context, firstNode, secondNode) => {
 	if (
 		variable.defs[0].node !== declarator
 		|| variable.references.some(reference => !reference.init && reference.identifier !== second.declarator.init)
+		// Direct eval can read the original binding without a static reference.
+		|| hasDirectEval(variable.scope.block, context)
 	) {
 		return;
 	}

@@ -296,3 +296,22 @@ test({
 		},
 	],
 });
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'let resolve; const promise = new Promise(callback => { resolve = callback; }); eval("resolve = 0");',
+			errors: [error],
+		},
+		{
+			code: 'let resolve; const promise = new Promise(callback => { resolve = callback; }); queueMicrotask(() => eval("resolve = 0"));',
+			errors: [error],
+		},
+		{
+			code: 'let resolve; const promise = new Promise(callback => { resolve = callback; }); eval?.("resolve = 0");',
+			output: 'const {promise, resolve} = Promise.withResolvers(); eval?.("resolve = 0");',
+			errors: [error],
+		},
+	],
+});
