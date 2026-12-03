@@ -94,7 +94,7 @@ Message:
 > 2 | foo.classList.add(...d,);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b, ...c, ...d,);
 
 `;
@@ -170,7 +170,7 @@ Message:
 > 2 | foo.classList.add(c, d,);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b, c, d,);
 
 `;
@@ -246,7 +246,7 @@ Message:
 > 2 | foo.classList.add(c, d,);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b, c, d,);
 
 `;
@@ -322,7 +322,7 @@ Message:
 > 2 | foo.classList.add(...d,);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b, ...c, ...d,);
 
 `;
@@ -584,7 +584,7 @@ Message:
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
   3 | foo.classList.add(c,);
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b,);
   2 | foo.classList.add(c,);
 
@@ -598,7 +598,7 @@ Message:
 > 3 | foo.classList.add(c,);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a,);
   2 | foo.classList.add(b, c,);
 
@@ -720,7 +720,7 @@ Message:
     | 	              ^^^ Do not call \`Element#classList.add()\` multiple times.
   4 | }
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | if (a) {
   2 | 	foo.classList.add(a, b);
   3 | }
@@ -848,7 +848,7 @@ Message:
     | 		              ^^^ Do not call \`Element#classList.add()\` multiple times.
   5 | }
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | switch (a) {
   2 | 	default:
   3 | 		foo.classList.add(a, b);
@@ -902,7 +902,7 @@ Message:
     | 	              ^^^ Do not call \`Element#classList.add()\` multiple times.
   4 | }
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | function _() {
   2 | 	foo.classList.add(a, b);
   3 | }
@@ -1070,7 +1070,7 @@ Message:
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
   3 | ;[foo].forEach(bar)
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b);[foo].forEach(bar)
 
 `;
@@ -1157,7 +1157,7 @@ Message:
 > 2 | (foo)['bar'].classList.add(b);
     |                        ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.bar.classList.add(a, b);
 
 `;
@@ -2241,7 +2241,7 @@ Message:
 > 2 | foo.classList.add(2);
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(2);
 
 `;
@@ -2317,7 +2317,7 @@ Message:
 > 2 | foo.classList.add((c), (d));
     |               ^^^ Do not call \`Element#classList.add()\` multiple times.
 
-Output:
+Suggestion 1/1: Merge with previous one.:
   1 | foo.classList.add(a, b, (c), (d));
 
 `;

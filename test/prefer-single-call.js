@@ -1057,3 +1057,12 @@ test({
 		},
 	],
 });
+
+test({
+	valid: [],
+	invalid: [
+		['element.classList.add("ready"); element.classList.add("invalid token");', 'element.classList.add("ready", "invalid token");'],
+		['element.classList.remove("ready"); element.classList.remove("");', 'element.classList.remove("ready", "");'],
+		['element.classList.add("ready"); element.classList.add(unknown);', 'element.classList.add("ready", unknown);'],
+	].map(([code, output]) => ({code, errors: [{messageId: 'error/array-push', suggestions: [{messageId: 'suggestion', output}]}]})),
+});

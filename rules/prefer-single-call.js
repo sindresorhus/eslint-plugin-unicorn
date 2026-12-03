@@ -56,11 +56,23 @@ function getMergePlan(firstCall, secondCall, keepSecondCall) {
 	};
 }
 
+const isValidClassListToken = (argument, context) => {
+	const value = getStaticValueIfNoSideEffects(argument, context)?.value;
+	return typeof value === 'string' && value.length > 0 && !/[\t\n\f\r ]/v.test(value);
+};
+
 function shouldUseSuggestionForMerge(firstCall, secondCall, checkArrayReceiver, context) {
 	// Merging evaluates the second call's arguments before the first mutation. For an array receiver, requiring static arguments also covers an argument that reads the array, like `array.length`.
-	return checkArrayReceiver
-		? [...firstCall.arguments, ...secondCall.arguments].some(argument => getStaticValueIfNoSideEffects(argument, context) === undefined)
-		: secondCall.arguments.some(argument => hasSideEffect(argument, context.sourceCode));
+	if (checkArrayReceiver) {
+		return [...firstCall.arguments, ...secondCall.arguments].some(argument => getStaticValueIfNoSideEffects(argument, context) === undefined);
+	}
+
+	// DOMTokenList validates every token before mutating, so a later invalid token can prevent an earlier update.
+	if (secondCall.callee.type === 'MemberExpression' && isClassList(secondCall.callee.object)) {
+		return secondCall.arguments.some(argument => !isValidClassListToken(argument, context));
+	}
+
+	return secondCall.arguments.some(argument => hasSideEffect(argument, context.sourceCode));
 }
 
 const cases = [

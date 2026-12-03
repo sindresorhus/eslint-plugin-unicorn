@@ -65,7 +65,7 @@ importScripts(
 
 For reported `push()` and `unshift()` calls whose receiver is not known to be an array, merging is offered as a suggestion. This avoids changing custom methods with `--fix`.
 
-Known arrays are auto-fixed only when every argument has a statically known value and no side effects.
+Autofix requires static, side-effect-free array arguments. For `classList`, the later call must use known, valid tokens because the merged call validates every token before mutating.
 
 ## Options
 
