@@ -1,6 +1,6 @@
 import toLocation from './utils/to-location.js';
-import {isEscapedCharacter} from './utils/index.js';
-import {isStringLiteral, isMethodCall} from './ast/index.js';
+import {getStaticValueForControlFlow, isEscapedCharacter, unwrapTypeScriptExpression} from './utils/index.js';
+import {getStaticStringValue, isStringLiteral, isMethodCall} from './ast/index.js';
 
 const MESSAGE_ID = 'no-console-spaces';
 const messages = {
@@ -13,6 +13,17 @@ const hasLeadingSpace = value => value.length > 1 && value.charAt(0) === ' ' && 
 // Find exactly one trailing space, allow exactly one space
 // A space escaped by a backslash belongs to an escape sequence, removing it would break the literal
 const hasTrailingSpace = value => value.length > 1 && value.at(-1) === ' ' && value.at(-2) !== ' ' && !isEscapedCharacter(value, value.length - 1);
+
+// A format specifier substitutes an argument without inserting a space. `%%` only escapes a percent sign.
+function hasFormatSubstitution(node, context) {
+	node = unwrapTypeScriptExpression(node);
+	const value = getStaticStringValue(node) ?? getStaticValueForControlFlow(node, context)?.value;
+
+	// An interpolation can itself supply part of a format specifier.
+	return typeof value === 'string'
+		? value.matchAll(/%[%Ocdfijos]/g).some(match => match[0] !== '%%')
+		: node.type === 'TemplateLiteral';
+}
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -45,7 +56,7 @@ const create = context => {
 					'warn',
 					'error',
 				],
-				minimumArguments: 1,
+				minimumArguments: 2,
 				optionalCall: false,
 				optionalMember: false,
 			})
@@ -55,6 +66,10 @@ const create = context => {
 
 		const method = node.callee.property.name;
 		const {arguments: messages} = node;
+		if (hasFormatSubstitution(messages[0], context)) {
+			return;
+		}
+
 		const {length} = messages;
 		for (const [index, node] of messages.entries()) {
 			if (!isStringLiteral(node) && node.type !== 'TemplateLiteral') {

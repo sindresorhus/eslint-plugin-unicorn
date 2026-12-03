@@ -12,6 +12,32 @@ function buildError({method, position}) {
 
 test({
 	valid: [
+		'console.log("%s", " value");',
+		'console.warn("Name: %s ", "value");',
+		'const format = "Name: %s"; console.log(format, " value");',
+		'console.log("Name: " + "%s", " value");',
+		/* eslint-disable no-template-curly-in-string -- These strings contain JavaScript source. */
+		'console.log(`user ${id}: %s`, " value");',
+		'console.log(`hello %${"s"}`, " value");',
+		/* eslint-enable no-template-curly-in-string */
+		'console.debug(`%c%s`, "color: red", " value");',
+	],
+	invalid: [
+		{
+			code: 'console.log("%%s", " value");',
+			output: 'console.log("%%s", "value");',
+			errors: [buildError({method: 'log', position: 'leading'})],
+		},
+		{
+			code: 'const format = "%%s"; console.log(format, " value");',
+			output: 'const format = "%%s"; console.log(format, "value");',
+			errors: [buildError({method: 'log', position: 'leading'})],
+		},
+	],
+});
+
+test({
+	valid: [
 		'console.log("abc");',
 		'console.log("abc", "def");',
 		'console.log(\'abc\', "def");',
