@@ -26,6 +26,15 @@ const typescriptDecoratorsLanguageOptions = {
 	},
 };
 
+test({
+	valid: [
+		'const CustomError = message => new Error(message); throw CustomError("message");',
+		'async function CustomError() { return new Error("message"); } await CustomError();',
+		'function * CustomError() { yield new Error("message"); } CustomError().next();',
+	],
+	invalid: [],
+});
+
 // A call inside a constructor's receiver must keep its argument list.
 test({
 	valid: [],

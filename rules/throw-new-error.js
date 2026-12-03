@@ -1,5 +1,10 @@
 import {isMemberExpression} from './ast/index.js';
-import {getOutermostTypeScriptExpression, hasOptionalChainElement, withTypeInformation} from './utils/index.js';
+import {
+	getFunctionFromIdentifier,
+	getOutermostTypeScriptExpression,
+	hasOptionalChainElement,
+	withTypeInformation,
+} from './utils/index.js';
 import {switchCallExpressionToNewExpression} from './fix/index.js';
 
 const messageId = 'throw-new-error';
@@ -43,6 +48,11 @@ const create = context => {
 				&& customError.test(callee.property.name)
 			)
 		)) {
+			return;
+		}
+
+		const functionNode = getFunctionFromIdentifier(callee, context);
+		if (functionNode && (functionNode.type === 'ArrowFunctionExpression' || functionNode.async || functionNode.generator)) {
 			return;
 		}
 
