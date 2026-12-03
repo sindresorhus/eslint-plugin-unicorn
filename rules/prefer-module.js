@@ -1,3 +1,4 @@
+import {isCommaToken} from '@eslint-community/eslint-utils';
 import assertToken from './utils/assert-token.js';
 import {
 	escapeString,
@@ -93,6 +94,16 @@ function fixRequireCall(node, context) {
 	const isJson = sourceValue.endsWith('.json');
 	const quote = sourceText.charAt(0);
 	const importAttributes = isJson ? ` with {type: ${quote}json${quote}}` : '';
+	const {openingParenthesisToken, closingParenthesisToken} = getCallExpressionTokens(requireCall, context);
+
+	function * fixCallEnd(fixer) {
+		const lastArgumentToken = context.sourceCode.getTokenBefore(closingParenthesisToken);
+		if (isCommaToken(lastArgumentToken)) {
+			yield fixer.remove(lastArgumentToken);
+		}
+
+		yield fixer.replaceText(closingParenthesisToken, importAttributes);
+	}
 
 	// `require("foo")`
 	if (parent.type === 'ExpressionStatement' && parent.parent.type === 'Program') {
@@ -100,12 +111,8 @@ function fixRequireCall(node, context) {
 			yield fixer.replaceText(source, sourceText);
 			yield fixer.replaceText(callee, 'import');
 
-			const {
-				openingParenthesisToken,
-				closingParenthesisToken,
-			} = getCallExpressionTokens(requireCall, context);
 			yield fixer.replaceText(openingParenthesisToken, ' ');
-			yield fixer.replaceText(closingParenthesisToken, importAttributes);
+			yield fixCallEnd(fixer);
 
 			for (const node of [callee, requireCall, source]) {
 				yield removeParentheses(node, fixer, context);
@@ -167,12 +174,8 @@ function fixRequireCall(node, context) {
 
 		yield fixer.remove(callee);
 
-		const {
-			openingParenthesisToken,
-			closingParenthesisToken,
-		} = getCallExpressionTokens(requireCall, context);
 		yield fixer.remove(openingParenthesisToken);
-		yield fixer.replaceText(closingParenthesisToken, importAttributes);
+		yield fixCallEnd(fixer);
 
 		for (const node of [callee, requireCall, source]) {
 			yield removeParentheses(node, fixer, context);

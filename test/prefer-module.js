@@ -419,6 +419,8 @@ test({
 		},
 		...[
 			['require(`file`);', 'import \'file\';'],
+			['require("file",);', 'import "file";'],
+			['const file = require("./data.json",);', 'import file from "./data.json" with {type: "json"};'],
 			['const file = require(`./file.json`);', 'import file from \'./file.json\' with {type: \'json\'};'],
 			['const {foo: bar} = require(`file`);', 'import {foo as bar} from \'file\';'],
 			['const file = require(`./it\'s.js`);', String.raw`import file from './it\'s.js';`],
