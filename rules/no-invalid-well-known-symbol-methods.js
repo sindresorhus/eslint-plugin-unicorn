@@ -1,6 +1,6 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
-import {isMemberExpression} from './ast/index.js';
-import {isPromiseType} from './utils/index.js';
+import {getStaticStringValue, isMemberExpression} from './ast/index.js';
+import {escapeString, getStaticValueForControlFlow, isPromiseType} from './utils/index.js';
 
 const MESSAGE_ID_ASYNC_DISPOSE = 'no-invalid-well-known-symbol-methods/async-dispose';
 const MESSAGE_ID_DISPOSE_GENERATOR = 'no-invalid-well-known-symbol-methods/dispose-generator';
@@ -19,25 +19,39 @@ const messages = {
 const promiseTypeNames = new Set(['Promise', 'PromiseLike']);
 const checkedSymbolNames = new Set(['dispose', 'iterator', 'asyncIterator']);
 
-function getWellKnownSymbolName(member) {
-	if (
-		!member.computed
-		|| member.key.type !== 'MemberExpression'
-		|| member.key.computed
-		|| member.key.object.type !== 'Identifier'
-		|| member.key.object.name !== 'Symbol'
-		|| member.key.property.type !== 'Identifier'
-	) {
-		return;
-	}
+function getWellKnownSymbolName({computed, key}) {
+	if (computed && isMemberExpression(key, {object: 'Symbol', optional: false})) {
+		if (key.computed) {
+			return getStaticStringValue(key.property);
+		}
 
-	return member.key.property.name;
+		return key.property.type === 'Identifier' ? key.property.name : undefined;
+	}
 }
 
-// `[Symbol.asyncDispose]`, `[Symbol['asyncDispose']]`, and `[Symbol[\`asyncDispose\`]]` are the same key
-const isAsyncDisposeKey = (key, context) =>
-	isMemberExpression(key, {object: 'Symbol'})
-	&& getPropertyName(key, context.sourceCode.getScope(key)) === 'asyncDispose';
+// Dot and bracket spelling of the same symbol name resolve to the same key.
+function couldMatchSymbolKey(key, names, context) {
+	if (isMemberExpression(key, {object: 'Symbol'})) {
+		const propertyName = getPropertyName(key, context.sourceCode.getScope(key));
+		return typeof propertyName !== 'string' || names.includes(propertyName);
+	}
+
+	// An unknown computed key can already hold the same symbol.
+	const result = getStaticValueForControlFlow(key, context);
+	return !result || names.some(name => result.value === Symbol[name]);
+}
+
+function hasPossibleSymbolCollision(member, names, context) {
+	const {parent} = member;
+	const siblings = parent.type === 'ClassBody' ? parent.body : parent.properties;
+	// A spread or computed member can share either key. Renaming could expose a previously overridden member.
+	return siblings.some(node =>
+		node !== member
+		&& (
+			node.type === 'SpreadElement'
+			|| (node.computed && node.static === member.static && couldMatchSymbolKey(node.key, names, context))
+		));
+}
 
 function getFunctionNode(member) {
 	if (member.kind === 'get' || member.kind === 'set') {
@@ -90,11 +104,13 @@ const hasPromiseReturnType = (functionNode, context) =>
 	hasPromiseReturnTypeAnnotation(functionNode)
 	|| hasPromiseReturnTypeInformation(functionNode, context);
 
+const replaceSymbolName = (fixer, {key}, name) => fixer.replaceText(key.property, key.computed ? escapeString(name) : name);
+
 function getReplacementSuggestion(member, replacement) {
 	return {
 		messageId: MESSAGE_ID_SUGGESTION,
 		data: {replacement},
-		fix: fixer => fixer.replaceText(member.key.property, replacement),
+		fix: fixer => replaceSymbolName(fixer, member, replacement),
 	};
 }
 
@@ -130,18 +146,8 @@ function getProblem(member, context) {
 			messageId: MESSAGE_ID_ASYNC_DISPOSE,
 		};
 
-		const {parent} = member;
-		const siblings = parent.type === 'ClassBody' ? parent.body : parent.properties;
-		// A second `[Symbol.asyncDispose]` would shadow this one, the later member wins. A spread after this member can also supply `Symbol.asyncDispose` and win, which the renamed method would then not do. `Symbol.asyncDispose` and `Symbol['asyncDispose']` are the same key.
-		const mayShadowAsyncDispose = siblings.some(node =>
-			node !== member
-			&& (
-				(node.computed && isAsyncDisposeKey(node.key, context) && node.static === member.static)
-				|| (node.type === 'SpreadElement' && siblings.indexOf(node) > siblings.indexOf(member))
-			));
-
-		if (!mayShadowAsyncDispose) {
-			problem.fix = fixer => fixer.replaceText(member.key.property, 'asyncDispose');
+		if (!hasPossibleSymbolCollision(member, [symbolName, 'asyncDispose'], context)) {
+			problem.fix = fixer => replaceSymbolName(fixer, member, 'asyncDispose');
 		}
 
 		return problem;
@@ -156,7 +162,7 @@ function getProblem(member, context) {
 			messageId: MESSAGE_ID_SYNC_ITERATOR,
 		};
 
-		if (functionNode.generator) {
+		if (functionNode.generator && !hasPossibleSymbolCollision(member, [symbolName, 'asyncIterator'], context)) {
 			problem.suggest = [
 				getReplacementSuggestion(member, 'asyncIterator'),
 			];

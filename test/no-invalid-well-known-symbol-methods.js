@@ -17,6 +17,14 @@ const typeAware = code => ({
 	},
 });
 
+test({
+	valid: [],
+	invalid: [
+		'class A { async *[Symbol.iterator]() {} [Symbol["asyncIterator"]]() {} }',
+		'const object = { async *[Symbol.iterator]() {}, ...other };',
+	].map(code => ({code, errors: [{messageId: 'no-invalid-well-known-symbol-methods/sync-iterator', suggestions: []}]})),
+});
+
 test.snapshot({
 	valid: [
 		outdent`
@@ -372,10 +380,13 @@ test({
 			code: 'class C {\n\tasync [Symbol.dispose]() {}\n\tget [Symbol.asyncDispose]() {}\n}',
 			errors: 1,
 		},
-		// A spread is not a keyed member
+		// A spread can supply the replacement key before or after the renamed member.
 		{
 			code: 'const object = {\n\t...other,\n\tasync [Symbol.dispose]() {},\n};',
-			output: 'const object = {\n\t...other,\n\tasync [Symbol.asyncDispose]() {},\n};',
+			errors: 1,
+		},
+		{
+			code: 'const o = {...{[Symbol.asyncDispose]() { release(); }}, async [Symbol["dispose"]]() { fallback(); }};',
 			errors: 1,
 		},
 	],
@@ -394,10 +405,18 @@ test({
 			code: 'const name = \'asyncDispose\'; class A { async [Symbol.dispose]() {} [Symbol[name]]() {} }',
 			errors: 1,
 		},
-		// A dynamic key is not known to be `Symbol.asyncDispose`, so it is still fixed
+		// Unknown computed keys may already refer to the replacement symbol.
 		{
 			code: 'const o = { async [Symbol.dispose]() {}, [Symbol[name]]() {} };',
-			output: 'const o = { async [Symbol.asyncDispose]() {}, [Symbol[name]]() {} };',
+			errors: 1,
+		},
+		{
+			code: 'const key = Symbol.asyncDispose; class A { [key]() {} async [Symbol["dispose"]]() {} }',
+			errors: 1,
+		},
+		{
+			code: 'const o = { async [Symbol.dispose]() {}, ["other"]() {}, [Symbol.iterator]() {} };',
+			output: 'const o = { async [Symbol.asyncDispose]() {}, ["other"]() {}, [Symbol.iterator]() {} };',
 			errors: 1,
 		},
 		// A spread after the method can supply `Symbol.asyncDispose` and win, so renaming would drop the method
@@ -406,4 +425,32 @@ test({
 			errors: 1,
 		},
 	],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'class BracketResource { async [Symbol["dispose"]]() {} }',
+		output: 'class BracketResource { async [Symbol[\'asyncDispose\']]() {} }',
+		errors: [{messageId: 'no-invalid-well-known-symbol-methods/async-dispose'}],
+	}, {
+		code: 'class BracketIterator { async [Symbol[`asyncIterator`]]() {} }',
+		errors: [{messageId: 'no-invalid-well-known-symbol-methods/async-iterator'}],
+	}],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'const resource = { async [Symbol["dispose"]]() { fallback(); }, [Symbol.dispose]() { release(); } };',
+		'class Resource { [Symbol.dispose]() { fallback(); } async [Symbol["dispose"]]() { release(); } }',
+	].map(code => ({code, errors: [{messageId: 'no-invalid-well-known-symbol-methods/async-dispose'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'const source = { async *[Symbol["iterator"]]() {}, *[Symbol.iterator]() {} };',
+		errors: [{messageId: 'no-invalid-well-known-symbol-methods/sync-iterator', suggestions: []}],
+	}],
 });
