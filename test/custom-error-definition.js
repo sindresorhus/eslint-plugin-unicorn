@@ -22,6 +22,30 @@ const invalidExportError = {
 	messageId: 'invalidExport',
 };
 
+ruleTest({
+	valid: [
+		'class CustomError extends Error { get name() { return "CustomError"; } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } set name(value) {} }',
+		'class CustomError extends Error { name() {} get name() { return "CustomError"; } }',
+		'class CustomError extends Error { get ["name"]() { return "CustomError"; } constructor(message, options) { super(message, options); } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } static { Object.defineProperty(this.prototype, "name", {enumerable: true}); } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } static { Object.defineProperty(this.prototype, "name", {set(value) { consume(value); }}); } }',
+		'class CustomError extends Error { static { Object.defineProperty(this.prototype, "name", {get() { return "CustomError"; }}); } }',
+		'class CustomError extends Error { static { Object.defineProperty(this.prototype, "name", {get: () => "CustomError"}); Object.defineProperty(this.prototype, "name", {set: consume}); } }',
+	],
+	invalid: [
+		'class CustomError extends Error { get name() { return getName(); } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } name() {} }',
+		'class CustomError extends Error { get name() { return "CustomError"; } name() {} set name(value) {} }',
+		'class CustomError extends Error { static { Object.defineProperty(this.prototype, "name", {get: () => "OtherError"}); } get name() { return "CustomError"; } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } static { Object.defineProperties(this.prototype, {name: {get: () => "OtherError"}}); } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } static { delete this.prototype.name; } }',
+		'class CustomError extends Error { get name() { return "CustomError"; } static { Object.defineProperty(this.prototype, "name", {writable: true}); } }',
+		'class CustomError extends Error { static { this.prototype.name = "CustomError"; Object.defineProperty(this.prototype, "name", {set: consume}); } }',
+		'class CustomError extends Error { static { Object.defineProperty(this.prototype, "name", {get: async () => "CustomError"}); } }',
+	].map(code => ({code, errors: [invalidNameError('CustomError')]})),
+});
+
 const tests = {
 	valid: [
 		// `options` is already forwarded inline, so a dedicated parameter is not needed

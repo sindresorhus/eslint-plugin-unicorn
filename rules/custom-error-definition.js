@@ -1,6 +1,7 @@
 import {getPropertyName, isCommentToken} from '@eslint-community/eslint-utils';
 import {
 	upperFirst,
+	getFunctionReturnExpression,
 	getIndentUnit,
 	getLinebreak,
 	getLineIndent,
@@ -16,6 +17,7 @@ import {
 } from './utils/index.js';
 import {
 	getStaticStringValue,
+	isFunction,
 	isMemberExpression,
 	isMethodCall,
 	isUndefined,
@@ -105,11 +107,14 @@ const isNameKey = (key, computed) =>
 	(!computed && key.type === 'Identifier' && key.name === 'name')
 	|| getStaticStringValue(unwrapTypeScriptExpression(key)) === 'name';
 
+const isNameMember = (node, objectPath) =>
+	node.type === 'MemberExpression'
+	&& isNodeMatchesNameOrPath(node.object, objectPath)
+	&& isNameKey(node.property, node.computed);
+
 const isNameAssignment = (node, objectPath) =>
 	isAssignmentStatement(node)
-	&& node.expression.left.type === 'MemberExpression'
-	&& isNodeMatchesNameOrPath(node.expression.left.object, objectPath)
-	&& isNameKey(node.expression.left.property, node.expression.left.computed);
+	&& isNameMember(node.expression.left, objectPath);
 
 const getInvalidNameProblem = (value, fallbackNode, name) => {
 	if (getStaticStringValue(unwrapTypeScriptExpression(value)) !== name) {
@@ -155,36 +160,72 @@ const getPrototypeNameDescriptor = node => {
 	}
 };
 
-const getDefinedPrototypeNameValue = node => {
+const nameDescriptorKeys = new Set(['value', 'writable', 'enumerable', 'configurable', 'get', 'set']);
+
+const getDefinedPrototypeName = (node, previous) => {
 	const descriptor = getPrototypeNameDescriptor(node);
-	if (
-		descriptor?.type !== 'ObjectExpression'
-		|| descriptor.properties.some(property =>
-			property.type !== 'Property'
-			|| property.kind !== 'init'
-			|| property.method
-			|| !['value', 'writable', 'enumerable', 'configurable'].includes(getPropertyName(property)),
-		)
-	) {
+	if (!descriptor) {
+		return previous;
+	}
+
+	// An unrecognized descriptor can replace the existing name or its getter.
+	if (descriptor.type !== 'ObjectExpression') {
 		return;
 	}
 
-	return descriptor.properties.findLast(property => getPropertyName(property) === 'value')?.value;
+	const fields = new Map();
+	for (const property of descriptor.properties) {
+		if (property.type !== 'Property' || property.kind !== 'init') {
+			return;
+		}
+
+		const key = getPropertyName(property);
+		if (!nameDescriptorKeys.has(key)) {
+			return;
+		}
+
+		fields.set(key, property.value);
+	}
+
+	const getter = fields.get('get');
+	const hasSetter = fields.has('set');
+	const value = fields.get('value');
+	if (value || fields.has('writable')) {
+		if (getter || hasSetter) {
+			return;
+		}
+
+		// Converting an accessor to a data property drops the getter even without a new value.
+		return value ? {value} : previous?.value && previous;
+	}
+
+	// Updating only the setter preserves an existing getter, but drops a data value.
+	if (getter) {
+		return {getter};
+	}
+
+	return !hasSetter || previous?.getter ? previous : undefined;
 };
 
-function getPrototypeNameValue(staticBlocks) {
-	let nameValue;
+function getPrototypeNameValue(staticBlocks, getter) {
+	let definition = getter && {getter};
 	for (const {body} of staticBlocks) {
 		for (const statement of body) {
 			if (isNameAssignment(statement, 'this.prototype')) {
-				nameValue = statement.expression.right;
+				definition = {value: statement.expression.right};
 			} else if (statement.type === 'ExpressionStatement') {
-				nameValue = getDefinedPrototypeNameValue(statement.expression) ?? nameValue;
+				const {expression} = statement;
+				definition = expression.type === 'UnaryExpression' && expression.operator === 'delete' && isNameMember(expression.argument, 'this.prototype')
+					? undefined
+					: getDefinedPrototypeName(expression, definition);
 			}
 		}
 	}
 
-	return nameValue;
+	const functionNode = unwrapTypeScriptExpression(definition?.getter);
+	return functionNode && isFunction(functionNode) && functionNode.body && !functionNode.async && !functionNode.generator
+		? getFunctionReturnExpression(functionNode)
+		: definition?.value;
 }
 
 const isMessageAccessor = (node, kind) =>
@@ -591,8 +632,16 @@ function * customErrorDefinition(context, node) {
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
 	const nameField = body.findLast(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
+	// Methods and auto-accessors replace earlier getters. A setter only adds the setter to the accessor pair.
+	const nameMember = body.findLast(member =>
+		(member.type === 'AccessorProperty' || (member.type === 'MethodDefinition' && member.kind !== 'set'))
+		&& !member.static
+		&& isNameKey(member.key, member.computed));
+	const nameGetter = nameMember?.kind === 'get' ? nameMember : undefined;
 	const staticBlocks = body.filter(member => member.type === 'StaticBlock');
-	const nameValue = nameField && !nameField.declare ? nameField.value : getPrototypeNameValue(staticBlocks);
+	const nameValue = nameField && !nameField.declare
+		? nameField.value
+		: getPrototypeNameValue(staticBlocks, nameGetter?.value);
 
 	if (!constructor) {
 		const problem = getInvalidNameProblem(nameValue, node, name);
@@ -600,8 +649,8 @@ function * customErrorDefinition(context, node) {
 			return;
 		}
 
-		// A static block may define a prototype name the rule cannot infer.
-		if (nameField ? !nameField.value : staticBlocks.length > 0) {
+		// A static block may define a prototype name the rule cannot infer. An added field would shadow an existing named member.
+		if (nameField ? !nameField.value : nameMember || staticBlocks.length > 0) {
 			yield problem;
 			return;
 		}
