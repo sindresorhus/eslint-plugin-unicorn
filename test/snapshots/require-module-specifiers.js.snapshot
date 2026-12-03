@@ -71,7 +71,7 @@ Message:
     |            ^^ export statement without specifiers is not allowed.
 
 Output:
-  1 |
+  1 | export {};
 
 `;
 
@@ -88,7 +88,7 @@ Message:
     |             ^^ export statement without specifiers is not allowed.
 
 Output:
-  1 |
+  1 | export {};
 
 `;
 
@@ -105,7 +105,7 @@ Message:
     |                     ^^ export statement without specifiers is not allowed.
 
 Output:
-  1 |
+  1 | export {};
 
 `;
 
@@ -577,7 +577,7 @@ Message:
     |             ^^ import statement without specifiers is not allowed.
 
 Output:
-  1 |
+  1 | export {};
 
 `;
 
@@ -634,6 +634,6 @@ Message:
     |            ^^ import statement without specifiers is not allowed.
 
 Output:
-  1 |
+  1 | export {};
 
 `;

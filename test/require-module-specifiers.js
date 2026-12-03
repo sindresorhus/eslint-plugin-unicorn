@@ -162,13 +162,22 @@ test.snapshot({
 	],
 });
 
+test({
+	valid: [],
+	invalid: ['index.d.ts', 'index.d.mts', 'index.d.cts'].map(filename => ({
+		...typescriptCode('import type {Foo} from "foo"; import type {} from "foo"; declare const value: Foo;'),
+		filename,
+		errors: 1,
+	})),
+});
+
 // Removing a declaration must not join the expressions around it.
 test({
 	valid: [],
 	invalid: [
 		{
-			...typescriptCode('log()\nimport type {} from "foo";\n[1].forEach(log);'),
-			output: 'log()\n;\n[1].forEach(log);',
+			...typescriptCode('export const value = 1;\nlog()\nimport type {} from "foo";\n[1].forEach(log);'),
+			output: 'export const value = 1;\nlog()\n;\n[1].forEach(log);',
 			errors: 1,
 		},
 		{
@@ -185,6 +194,70 @@ test({
 					{messageId: 'suggestion/to-side-effect-import', output: 'log()\nimport   "foo";\n[1].forEach(log);'},
 				],
 			}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			...typescriptCode('import type {} from "foo";\nawait setup();'),
+			output: 'export {};\nawait setup();',
+			errors: 1,
+		},
+		{
+			...typescriptCode('import type {} from "./dep";\n"use client";\nexport type Props = {title: string};'),
+			output: null,
+			errors: 1,
+		},
+		{
+			...typescriptCode('import type {} from "./dep";\n"use client" as const;'),
+			output: null,
+			errors: 1,
+		},
+		{
+			...typescriptCode('import type {} from "./dep";\n("use client" as string);'),
+			output: null,
+			errors: 1,
+		},
+		{
+			...typescriptCode('import {type Props} from "./props";\nimport type {} from "./dep";\n"use client";'),
+			output: null,
+			errors: 1,
+		},
+		{
+			code: 'export {};\n"use client";\nimport "setup";',
+			output: null,
+			errors: 1,
+		},
+		{
+			...typescriptCode('type Local = string;\nexport type {} from "./dep";\ninterface Props {title: Local}\n"use client";'),
+			output: null,
+			errors: 1,
+		},
+		{
+			...typescriptCode('declare const local: string;\nexport type {};'),
+			filename: 'local.d.ts',
+			output: 'declare const local: string;\nexport {};',
+			errors: 1,
+		},
+		{
+			...typescriptCode('import "setup";\ndeclare const local: string;\nexport type {};'),
+			filename: 'local.d.ts',
+			output: 'import "setup";\ndeclare const local: string;\nexport {};',
+			errors: 1,
+		},
+		{
+			...typescriptCode('declare module "library" { const local: string; export type {}; }'),
+			filename: 'local.d.ts',
+			output: 'declare module "library" { const local: string; export {}; }',
+			errors: 1,
+		},
+		{
+			...typescriptCode('import "setup";\nimport type {} from "foo";'),
+			output: 'import "setup";\n',
+			errors: 1,
 		},
 	],
 });

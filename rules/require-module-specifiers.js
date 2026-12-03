@@ -1,5 +1,10 @@
 import {isClosingBraceToken} from '@eslint-community/eslint-utils';
-import {isRuntimeImportSpecifier, isTypeScriptDeclarationFile, needsSemicolon} from './utils/index.js';
+import {canBeDirective} from './ast/index.js';
+import {
+	isRuntimeImportSpecifier,
+	isTypeScriptDeclarationFile,
+	needsSemicolon,
+} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'error';
 const MESSAGE_ID_SUGGESTION_REMOVE_DECLARATION = 'suggestion/remove-declaration';
@@ -12,10 +17,40 @@ const messages = {
 
 const isFromToken = token => token.type === 'Identifier' && token.value === 'from';
 
-const removeDeclaration = (node, fixer, context) => {
+// A standalone export suppresses implicit exports in ambient declaration scopes.
+const canHaveImplicitExports = (node, context) =>
+	node.parent.type === 'TSModuleBlock' || isTypeScriptDeclarationFile(context.filename);
+
+function hasPossibleDirectiveAfter(node, context) {
+	const {body} = node.parent;
+	return body.slice(body.indexOf(node) + 1).some(statement => canBeDirective(statement, context));
+}
+
+const getRemoveDeclarationFix = (node, context) => {
+	// Type-only declarations can establish module scope even though TypeScript erases them.
+	const needsModuleMarker = (node.exportKind === 'type' && canHaveImplicitExports(node, context))
+		|| (
+			(node.importKind === 'type' || node.exportKind === 'type')
+			&& node.parent.type === 'Program'
+			&& !hasConflictingModuleMarker(node)
+		);
+
+	// Adding or removing a module marker can change whether a later bare string is a directive.
+	if (
+		node.parent.type === 'Program'
+		&& (needsModuleMarker || isBareModuleMarker(node))
+		&& hasPossibleDirectiveAfter(node, context)
+	) {
+		return;
+	}
+
+	if (needsModuleMarker) {
+		return fixer => fixer.replaceText(node, 'export {};');
+	}
+
 	const {sourceCode} = context;
 	const tokenBefore = sourceCode.getTokenBefore(node);
-	return fixer.replaceText(node, needsSemicolon(tokenBefore, context) ? ';' : '');
+	return fixer => fixer.replaceText(node, needsSemicolon(tokenBefore, context) ? ';' : '');
 };
 
 const isRuntimeImportDeclaration = importDeclaration =>
@@ -114,8 +149,9 @@ const create = context => {
 		// If there is a `ImportDefaultSpecifier`, it has to be the first.
 		const importDefaultSpecifier = specifiers.length === 1 ? specifiers[0] : undefined;
 		if (importKind === 'type' && !importDefaultSpecifier) {
-			if (!hasComments) {
-				problem.fix = fixer => removeDeclaration(importDeclaration, fixer, context);
+			// Adding an export declaration can hide implicit exports in a declaration file.
+			if (!hasComments && !isTypeScriptDeclarationFile(context.filename)) {
+				problem.fix = getRemoveDeclarationFix(importDeclaration, context);
 			}
 
 			return problem;
@@ -142,7 +178,7 @@ const create = context => {
 				? []
 				: [{
 					messageId: MESSAGE_ID_SUGGESTION_REMOVE_DECLARATION,
-					fix: fixer => removeDeclaration(importDeclaration, fixer, context),
+					fix: getRemoveDeclarationFix(importDeclaration, context),
 				}]),
 			{
 				messageId: MESSAGE_ID_SUGGESTION_TO_SIDE_EFFECT_IMPORT,
@@ -165,9 +201,8 @@ const create = context => {
 		}
 
 		const {source, exportKind} = exportDeclaration;
-		// In a declaration file, a bare `export {}` is never useless: TypeScript exports every declaration in it without `export`, unless the file has an `export {}`.
-		const isDeclarationFile = isTypeScriptDeclarationFile(context.filename);
-		if (!source && exportKind !== 'type' && (isDeclarationFile || !hasConflictingModuleMarker(exportDeclaration))) {
+		// A bare `export {}` can keep ambient declarations private, even if something else establishes module scope.
+		if (!source && exportKind !== 'type' && (canHaveImplicitExports(exportDeclaration, context) || !hasConflictingModuleMarker(exportDeclaration))) {
 			return;
 		}
 
@@ -194,7 +229,7 @@ const create = context => {
 
 		if (!source || exportKind === 'type') {
 			if (!hasComments) {
-				problem.fix = fixer => removeDeclaration(exportDeclaration, fixer, context);
+				problem.fix = getRemoveDeclarationFix(exportDeclaration, context);
 			}
 
 			return problem;
@@ -205,7 +240,7 @@ const create = context => {
 				? []
 				: [{
 					messageId: MESSAGE_ID_SUGGESTION_REMOVE_DECLARATION,
-					fix: fixer => removeDeclaration(exportDeclaration, fixer, context),
+					fix: getRemoveDeclarationFix(exportDeclaration, context),
 				}]),
 			{
 				messageId: MESSAGE_ID_SUGGESTION_TO_SIDE_EFFECT_IMPORT,
