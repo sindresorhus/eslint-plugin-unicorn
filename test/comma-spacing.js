@@ -149,11 +149,16 @@ for (const language of [languages.jsonc, languages.json5]) {
 			plugins: {...language.plugins, unicorn},
 			rules: {'unicorn/comma-spacing': 'error'},
 		};
-		const result = linter.verifyAndFix('[1 /* before,  */ ,/* after,  */  2,// end,  \r\n3 // before comma,  \r\n\t,4]', config);
-		t.assert.strictEqual(result.fixed, true);
-		t.assert.strictEqual(result.output, '[1 /* before,  */, /* after,  */  2, // end,  \r\n3 // before comma,  \r\n\t, 4]');
-		t.assert.deepStrictEqual(result.messages, []);
-		t.assert.deepStrictEqual(linter.verifyAndFix(result.output, config), {...result, fixed: false});
+		for (const [code, output] of [
+			['[1 /* before,  */ ,/* after,  */  2,// end,  \r\n3 // before comma,  \r\n\t,4]', '[1 /* before,  */, /* after,  */  2, // end,  \r\n3 // before comma,  \r\n\t, 4]'],
+			['[1 /* first\r\nsecond\r\nthird */ ,/* next\r\ncomment */2]', '[1 /* first\r\nsecond\r\nthird */, /* next\r\ncomment */2]'],
+		]) {
+			const result = linter.verifyAndFix(code, config);
+			t.assert.strictEqual(result.fixed, true);
+			t.assert.strictEqual(result.output, output);
+			t.assert.deepStrictEqual(result.messages, []);
+			t.assert.deepStrictEqual(linter.verifyAndFix(result.output, config), {...result, fixed: false});
+		}
 	});
 }
 

@@ -1,3 +1,5 @@
+import {getCommentRange} from './utils/index.js';
+
 /**
 @import * as ESLint from 'eslint';
 */
@@ -39,14 +41,14 @@ const create = context => {
 			}
 
 			const [start, end] = sourceCode.getRange(token);
-			yield getProblem(token, [sourceCode.getRange(tokens[index - 1])[1], start], '', MESSAGE_ID_BEFORE);
+			yield getProblem(token, [getCommentRange(context, tokens[index - 1])[1], start], '', MESSAGE_ID_BEFORE);
 
 			const nextToken = tokens[index + 1];
 			if (nextToken.type === 'RBracket' || nextToken.type === 'RBrace' || (nextToken.type === 'Punctuator' && (nextToken.value === ']' || nextToken.value === '}'))) {
 				continue;
 			}
 
-			yield getProblem(token, [end, sourceCode.getRange(nextToken)[0]], ' ', MESSAGE_ID_AFTER);
+			yield getProblem(token, [end, getCommentRange(context, nextToken)[0]], ' ', MESSAGE_ID_AFTER);
 		}
 	});
 };
