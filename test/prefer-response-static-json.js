@@ -136,3 +136,15 @@ nodeTest('Response call conversions preserve constructor receivers', async t => 
 		t.assert.strictEqual(await actual.text(), await original.text());
 	}));
 });
+
+test({
+	valid: [],
+	invalid: [
+		'new Response(JSON.stringify(data), makeOptions());',
+		'new Response(JSON.stringify(data), {status: ++status});',
+		'new Response(JSON.stringify(data), {[getKey()]: 200});',
+		'new Response(JSON.stringify(data), {...options});',
+		'new Response(JSON.stringify(data), ...options);',
+		'new Response(JSON.stringify(data), {status: 200}, update());',
+	].map(code => ({code, output: null, errors: [{messageId: 'prefer-response-static-json'}]})),
+});

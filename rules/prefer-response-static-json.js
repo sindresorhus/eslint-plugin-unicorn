@@ -10,6 +10,7 @@ import {
 import {
 	getParenthesizedRange,
 	hasCommentInRange,
+	hasPossibleSideEffect,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
@@ -67,7 +68,11 @@ const create = context => {
 			return problem;
 		}
 
-		if (isNonJsonValue(unwrapTypeScriptExpression(dataNode))) {
+		// `Response.json()` stringifies after evaluating its arguments, unlike this call.
+		if (
+			isNonJsonValue(unwrapTypeScriptExpression(dataNode))
+			|| newExpression.arguments.slice(1).some(argument => hasPossibleSideEffect(argument, context))
+		) {
 			return problem;
 		}
 
