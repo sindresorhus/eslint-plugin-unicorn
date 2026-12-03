@@ -16,6 +16,14 @@ test({
 	],
 });
 
+test({
+	valid: [],
+	invalid: [{
+		code: 'let items = [1, 2, 3]; function start() { items = []; return 0; } const result = items.slice(start(), items.length);',
+		errors: 1,
+	}],
+});
+
 test.snapshot(createFixtures('slice'));
 
 // Unlike the `splice`/`toSpliced` rules, this rule must not skip known non-array receivers, because `String#slice()` and `TypedArray#slice()` are documented targets too.

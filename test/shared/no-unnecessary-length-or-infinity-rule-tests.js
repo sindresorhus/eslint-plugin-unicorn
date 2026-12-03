@@ -1,6 +1,6 @@
 import parsers from '../utils/parsers.js';
 
-// The first argument can reassign the receiver before `.length` is read, so the length is only removed when the first argument has no assignment or update. Calls cannot be followed, so they keep the fix.
+// The first argument can change the receiver or suspend evaluation before `.length` is read.
 function createArgumentEvaluationFixtures(method) {
 	return {
 		valid: [],
@@ -8,25 +8,19 @@ function createArgumentEvaluationFixtures(method) {
 			...[
 				`array.${method}((array = other, 0), array.length)`,
 				`arrays[index].${method}(index++, arrays[index].length)`,
+				`async function read(start) { return array.${method}(await start, array.length); }`,
+				`function * read() { return array.${method}(yield, array.length); }`,
+				`holder.array.${method}((delete holder.array, 0), holder.array.length)`,
+				`array?.${method}(start(), array?.length)`,
+				`array.${method}(start(), array.length)`,
 			].map(code => ({code, errors: 1})),
 			{
-				code: `array.${method}(start(), array.length)`,
-				output: `array.${method}(start())`,
-				errors: 1,
-			},
-			{
-				code: `array.${method}(array.indexOf(item) + 1, array.length)`,
-				output: `array.${method}(array.indexOf(item) + 1)`,
-				errors: 1,
-			},
-			{
-				code: `array?.${method}(start(), array?.length)`,
-				output: `array?.${method}(start())`,
+				code: `const array = []; array.${method}(array.indexOf(item) + 1, array.length)`,
+				output: `const array = []; array.${method}(array.indexOf(item) + 1)`,
 				errors: 1,
 			},
 			{
 				code: `array.${method}((start() as number), array.length)`,
-				output: `array.${method}((start() as number))`,
 				languageOptions: {parser: parsers.typescript},
 				errors: 1,
 			},

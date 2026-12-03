@@ -1,8 +1,14 @@
 import {isMethodCall, isMemberExpression} from '../ast/index.js';
-import {containsNode, isSameReference, shouldSkipKnownNonArrayReceiver} from '../utils/index.js';
+import {
+	getIdentifierReference,
+	hasPossibleSideEffect,
+	isSameReference,
+	shouldSkipKnownNonArrayReceiver,
+	unwrapTypeScriptExpression,
+} from '../utils/index.js';
 import {removeArgument} from '../fix/index.js';
 
-function getObjectLengthOrInfinityDescription(node, object) {
+function getInfinityDescription(node) {
 	// `Infinity`
 	if (node.type === 'Identifier' && node.name === 'Infinity') {
 		return 'Infinity';
@@ -17,7 +23,9 @@ function getObjectLengthOrInfinityDescription(node, object) {
 	})) {
 		return 'Number.POSITIVE_INFINITY';
 	}
+}
 
+function getObjectLengthDescription(node, object) {
 	// `object?.length`
 	const isOptional = node.type === 'ChainExpression';
 	if (isOptional) {
@@ -33,6 +41,16 @@ function getObjectLengthOrInfinityDescription(node, object) {
 	}
 
 	return `${object.type === 'Identifier' ? object.name : '…'}${isOptional ? '?.' : '.'}length`;
+}
+
+function hasConstantBinding(node, context) {
+	node = unwrapTypeScriptExpression(node);
+	if (node.type !== 'Identifier') {
+		return false;
+	}
+
+	const variable = getIdentifierReference(node, context.sourceCode.getScope(node))?.resolved;
+	return variable?.defs.length === 1 && variable.defs[0].parent?.kind === 'const';
 }
 
 /**
@@ -53,10 +71,11 @@ function listen(context, {methods, messageId, checkArrayReceiver = false}) {
 		}
 
 		const secondArgument = callExpression.arguments[1];
-		const description = getObjectLengthOrInfinityDescription(
+		const lengthDescription = getObjectLengthDescription(
 			secondArgument,
 			callExpression.callee.object,
 		);
+		const description = lengthDescription ?? getInfinityDescription(secondArgument);
 
 		if (
 			!description
@@ -84,10 +103,11 @@ function listen(context, {methods, messageId, checkArrayReceiver = false}) {
 			@param {import('eslint').Rule.RuleFixer} fixer
 			*/
 			fix(fixer) {
-				// The first argument can reassign the receiver before `.length` is read.
+				// The first argument can change the receiver or pause evaluation before `.length` is read.
 				if (
-					description.endsWith('length')
-					&& containsNode(callExpression.arguments[0], context, node => node.type === 'AssignmentExpression' || node.type === 'UpdateExpression')
+					lengthDescription
+					&& hasPossibleSideEffect(callExpression.arguments[0], context)
+					&& !hasConstantBinding(callExpression.callee.object, context)
 				) {
 					return;
 				}
