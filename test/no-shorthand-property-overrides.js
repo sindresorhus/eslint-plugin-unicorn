@@ -52,6 +52,7 @@ test.snapshot({
 		// A later normal longhand does not beat the earlier `!important` one
 		'a { padding-left: 10px !important; padding-left: 5px; padding: 20px; }',
 		'a { padding: 1px !important; padding-left: 2px; padding: 3px; }',
+		'a { padding: 10px !important; padding-left: 20px; padding: 30px !important; }',
 		'a { padding: 1px !important; padding-left: 2px; padding-left: 3px; padding: 4px; }',
 		'a { border: 1px solid !important; border-image-source: url(border.png); border: 2px solid; }',
 		'a { -webkit-transition: opacity 1s !important; -webkit-transition-property: color; -webkit-transition: color 2s; }',
@@ -59,7 +60,6 @@ test.snapshot({
 	invalid: [
 		'a { padding-left: 10px !important; padding: 20px !important; }',
 		'a { padding-left: 10px; padding: 20px !important; padding: 30px; }',
-		'a { padding: 10px !important; padding-left: 20px; padding: 30px !important; }',
 	].map(code => ({code, language: languages.css})),
 });
 
@@ -244,4 +244,33 @@ test.snapshot({
 		'a { background-position-y: 1px; background-position: 0 0; }',
 		'a { background-position-x: 1px; background: none; }',
 	].map(code => ({code, language: languages.css})),
+});
+
+test({
+	valid: [
+		'a { padding: 1px !important; padding-left: 2px; padding: 3px !important; }',
+		'a { -webkit-transition: opacity 1s !important; -webkit-transition-property: color; -webkit-transition: color 2s !important; }',
+	].map(code => ({code, ...languages.css})),
+	invalid: [
+		['a { padding-left: 1px; padding: 2px; padding: 3px; }', ['padding-left']],
+		['a { padding-left: 1px !important; padding: 2px; padding: 3px !important; padding: 4px !important; }', ['padding-left']],
+		['a { padding-left: 1px; padding: 2px; padding-top: 3px; padding: 4px; }', ['padding-left', 'padding-top']],
+		['a { padding-left: 1px; padding: 2px; padding-left: 3px; padding: 4px; }', ['padding-left', 'padding-left']],
+	].map(([code, longhands]) => ({
+		code,
+		...languages.css,
+		errors: longhands.map(longhand => ({messageId: 'no-shorthand-property-overrides', data: {longhand, shorthand: 'padding'}})),
+	})),
+});
+
+test({
+	testerOptions: {languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
+	valid: [],
+	invalid: [{
+		code: '<div style={{backgroundPositionX: "1px", backgroundPosition: "0 0", background: "none"}} />;',
+		errors: [
+			{messageId: 'no-shorthand-property-overrides', data: {longhand: 'backgroundPositionX', shorthand: 'backgroundPosition'}},
+			{messageId: 'no-shorthand-property-overrides', data: {longhand: 'backgroundPosition', shorthand: 'background'}},
+		],
+	}],
 });

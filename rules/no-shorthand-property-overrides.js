@@ -56,7 +56,9 @@ function * getJsxStyleProblems(attribute) {
 		const longhandProperties = shorthandToAffectedProperties.get(property.slice(vendorPrefix.length));
 		declarations.set(property, name);
 		for (const longhand of longhandProperties ?? []) {
-			const original = declarations.get(vendorPrefix + longhand);
+			const property = vendorPrefix + longhand;
+			const original = declarations.get(property);
+			declarations.delete(property);
 			if (original) {
 				yield {
 					node: node.key,
@@ -75,8 +77,10 @@ const create = context => {
 	context.on('JSXAttribute', getJsxStyleProblems);
 
 	context.on('Block', function * (block) {
+		/**
+		@type {Map<string, {name?: string, important: boolean}>}
+		*/
 		const declarations = new Map();
-		const importantDeclarations = new Set();
 
 		for (const declaration of block.children) {
 			if (declaration.type !== 'Declaration') {
@@ -85,36 +89,35 @@ const create = context => {
 
 			const property = declaration.property.toLowerCase();
 			const vendorPrefix = getVendorPrefix(property);
-			const unprefixedProperty = property.slice(vendorPrefix.length);
-			const longhandProperties = shorthandToAffectedProperties.get(unprefixedProperty);
+			const longhandProperties = shorthandToAffectedProperties.get(property.slice(vendorPrefix.length));
+			const important = Boolean(declaration.important);
 
-			declarations.set(property, declaration.property);
-			// A later normal declaration does not beat an `!important` one, including longhands set by an important shorthand.
-			if (declaration.important) {
-				importantDeclarations.add(property);
-				for (const longhand of longhandProperties ?? []) {
-					importantDeclarations.add(vendorPrefix + longhand);
+			if (important || !declarations.get(property)?.important) {
+				declarations.set(property, {name: declaration.property, important});
+			}
+
+			for (const longhand of longhandProperties ?? []) {
+				const name = vendorPrefix + longhand;
+				const previous = declarations.get(name);
+				// An `!important` declaration beats any normal one, whatever the source order is.
+				if (previous?.important && !important) {
+					continue;
 				}
-			}
 
-			if (!longhandProperties) {
-				continue;
-			}
+				// A later shorthand can override a new explicit longhand, but cannot reset this one a second time.
+				if (important) {
+					declarations.set(name, {important: true});
+				} else {
+					declarations.delete(name);
+				}
 
-			for (const longhand of longhandProperties) {
-				const original = declarations.get(vendorPrefix + longhand);
-
-				// An `!important` declaration beats any normal one, whatever the source order is, so a normal shorthand does not override an `!important` longhand
-				if (
-					original
-					&& (declaration.important || !importantDeclarations.has(vendorPrefix + longhand))
-				) {
+				if (previous?.name) {
 					yield {
 						node: declaration,
 						messageId: MESSAGE_ID,
 						data: {
 							shorthand: declaration.property,
-							longhand: original,
+							longhand: previous.name,
 						},
 					};
 				}

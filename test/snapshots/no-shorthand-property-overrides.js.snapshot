@@ -188,20 +188,6 @@ Message:
 
 `;
 
-exports[`no-shorthand-property-overrides > invalid(3): a { padding: 10px !important; padding-left: 20px; padding: 30px !important; } 1`] = `
-
-  1 | a { padding: 10px !important; padding-left: 20px; padding: 30px !important; }
-
-`;
-
-exports[`no-shorthand-property-overrides > invalid(3): a { padding: 10px !important; padding-left: 20px; padding: 30px !important; } 2`] = `
-
-Message:
-> 1 | a { padding: 10px !important; padding-left: 20px; padding: 30px !important; }
-    |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^ The shorthand property \`padding\` overrides the previously declared \`padding-left\` property.
-
-`;
-
 exports[`no-shorthand-property-overrides > invalid(4): a { -webkit-transition-behavior: allow-discrete; -webkit-transition: opacity 1s; } 1`] = `
 
   1 | a { -webkit-transition-behavior: allow-discrete; -webkit-transition: opacity 1s; }
