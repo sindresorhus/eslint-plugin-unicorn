@@ -393,3 +393,17 @@ test('a static field is not moved across a static block', t => {
 		t.assert.strictEqual(Boolean(problem?.suggestions?.length), hasSuggestion, `suggestion for \`${code}\``);
 	}
 });
+
+ruleTest({
+	valid: [],
+	invalid: [{
+		code: 'class Ordered {\n\tin() {}\n\tvalue = source\n}',
+		errors: [{
+			messageId: 'consistent-class-member-order',
+			suggestions: [{
+				messageId: 'consistent-class-member-order-suggestion',
+				output: 'class Ordered {\n\tvalue = source;\n\n\tin() {}\n}',
+			}],
+		}],
+	}],
+});

@@ -1,4 +1,4 @@
-import {getPropertyName} from '@eslint-community/eslint-utils';
+import {getPropertyName, isSemicolonToken} from '@eslint-community/eslint-utils';
 import {getLinebreak} from './utils/index.js';
 
 const MESSAGE_ID = 'consistent-class-member-order';
@@ -163,6 +163,18 @@ const getMemberText = (member, sourceCode) => {
 	return sourceCode.text.slice(getMemberStart(member, sourceCode), end);
 };
 
+const getReorderedMemberText = (member, nextMember, sourceCode) => {
+	const text = getMemberText(member, sourceCode);
+	const nextToken = nextMember && sourceCode.getFirstToken(nextMember);
+
+	// These method names can continue a field initializer as a binary expression.
+	if (fieldTypes.has(member.type) && member.value && (nextToken?.value === 'in' || nextToken?.value === 'instanceof') && !isSemicolonToken(sourceCode.getLastToken(member))) {
+		return `${text};`;
+	}
+
+	return text;
+};
+
 const getSuggestion = (classBody, order, sourceCode, context) => {
 	if (
 		classBody.body.length === 0
@@ -183,7 +195,7 @@ const getSuggestion = (classBody, order, sourceCode, context) => {
 	const start = getMemberStart(firstMember, sourceCode);
 	const [, end] = sourceCode.getRange(lastMember);
 	const replacement = reorderedMembers
-		.map(({member}) => getMemberText(member, sourceCode))
+		.map(({member}, index) => getReorderedMemberText(member, reorderedMembers[index + 1]?.member, sourceCode))
 		.join(`${linebreak}${linebreak}`);
 
 	return [
