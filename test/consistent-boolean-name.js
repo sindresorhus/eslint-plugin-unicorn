@@ -1,4 +1,3 @@
-import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
@@ -16,8 +15,7 @@ const typescript = testCase => typeof testCase === 'string'
 		},
 	};
 
-// Type information needs the raw TypeScript parser because the shared `parsers.typescript`
-// helper injects `project: []`, which conflicts with `projectService`.
+// Use the TypeScript project service for type information about virtual test files.
 const typeAware = testCase => {
 	testCase = typeof testCase === 'string' ? {code: testCase} : testCase;
 
@@ -26,7 +24,7 @@ const typeAware = testCase => {
 		filename: 'file.ts',
 		languageOptions: {
 			...testCase.languageOptions,
-			parser: typescriptEslintParser,
+			parser: parsers.typescript,
 			parserOptions: {
 				...testCase.languageOptions?.parserOptions,
 				projectService: {allowDefaultProject: ['*.js', '*.ts']},

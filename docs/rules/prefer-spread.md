@@ -20,7 +20,7 @@ Enforces the use of [the spread operator (`...`)](https://developer.mozilla.org/
 	This rule adds on to the built-in [prefer-spread](https://eslint.org/docs/rules/prefer-spread) rule, which only flags uses of `.apply()`. Does not enforce for `TypedArray.from()`.
 	Multi-spread array literals like `Array.from([...foo, ...bar])` are handled by [`prefer-iterator-concat`](./prefer-iterator-concat.md).
 
-	`Array.from()` also accepts an array-like, which the spread operator does not, so the argument has to be iterable for the rewrite to work. The rule skips object literals, non-string literals, and `ArrayBuffer` and `DataView` constructions, including when a `const` variable holds one of these values:
+	Spread requires an iterable. The rule skips object literals, non-string literals, and `ArrayBuffer` or `DataView` instances, including `const` references. It also checks TypeScript types for non-iterable array-like values.
 
 	```js
 	const arrayLike = {0: 'a', length: 1};

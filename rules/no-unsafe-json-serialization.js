@@ -1,6 +1,7 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
 import {isFunction, isMethodCall} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getCallArgumentText,
 	getConstVariableInitializer,
 	getParenthesizedRange,
@@ -56,7 +57,7 @@ function isFunctionSyntax(node, context) {
 	const variable = findVariable(context.sourceCode.getScope(node), node);
 	return variable?.defs.length === 1
 		&& ['FunctionName', 'ClassName'].includes(variable.defs[0].type)
-		&& variable.references.every(reference => !(reference.isWrite() && !reference.init));
+		&& !hasWriteAfterInitialization(variable);
 }
 
 const {isTarget: isFunctionValue} = createTypeCheckers({
@@ -194,7 +195,7 @@ function * getProblems(node, context, {propertyNames, allowUndefined, visitedNod
 		}
 
 		const initializer = getConstVariableInitializer(node, context);
-		if (initializer?.parent.id.type === 'Identifier') {
+		if (initializer) {
 			// Report at the serialization site, and do not suggest changing a shared initializer.
 			const [problem] = getProblems(initializer, context, {propertyNames, allowUndefined, visitedNodes});
 			if (problem) {

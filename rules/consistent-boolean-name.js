@@ -11,6 +11,7 @@ import {
 	target,
 } from './utils/type-helpers.js';
 import {
+	hasWriteAfterInitialization,
 	containsNode,
 	getAvailableVariableName,
 	getScopes,
@@ -305,9 +306,6 @@ function isParameterPropertyDefinition(definition) {
 			&& isSameNode(getParameterPropertyNameNode(parameter), definition.name),
 		);
 }
-
-const hasWriteAfterInitialization = variable =>
-	variable.references.some(reference => !reference.init && reference.isWrite());
 
 const hasBooleanReturnType = (node, context) =>
 	getPromisedReturnTypeBooleanState(node.returnType, context, context.sourceCode.getScope(node)) === boolean
@@ -660,12 +658,7 @@ function getTypeInformationBooleanState(node, context, functionTypesAreBoolean =
 			return unknown;
 		}
 
-		return getTypeBooleanState(
-			type,
-			checker,
-			new Set(),
-			functionTypesAreBoolean,
-		);
+		return getTypeBooleanState(type, checker, {functionTypesAreBoolean});
 	}) ?? unknown;
 }
 
@@ -733,7 +726,7 @@ function getPossiblyPromisedTypeBooleanState(type, checker, allowNullish) {
 
 	const nonNullableType = checker.getNonNullableType(awaitedType);
 	return allowNullish || nonNullableType === awaitedType
-		? getTypeBooleanState(nonNullableType, checker, new Set(), false)
+		? getTypeBooleanState(nonNullableType, checker, {functionTypesAreBoolean: false})
 		: unknown;
 }
 
@@ -1796,7 +1789,7 @@ function getFunctionReturnTypeInformationBooleanState(node, context, allowNullis
 			}
 
 			if (checker.getAwaitedType(nonNullableReturnType) === nonNullableReturnType) {
-				return getTypeBooleanState(nonNullableReturnType, checker, new Set(), false);
+				return getTypeBooleanState(nonNullableReturnType, checker, {functionTypesAreBoolean: false});
 			}
 
 			return hasUnresolvedTypeParameterReference(node.returnType, context, getTypeState(), context.sourceCode.getScope(node), false)
@@ -2286,7 +2279,7 @@ function getTypeScriptNameParts(node) {
 	return [...getTypeScriptNameParts(node.left), ...getTypeScriptNameParts(node.right)];
 }
 
-function getTypeScriptIdentityPrefix(node) {
+function getTypeScriptModuleKind(node) {
 	if (node.global) {
 		return 'global';
 	}
@@ -2298,35 +2291,19 @@ function getTypeScriptIdentityPrefix(node) {
 	return 'namespace';
 }
 
-function getTypeScriptModuleIdentity(node) {
-	const namespaceNames = [];
-	const namespaceIdentityParts = [];
-	let isAmbient = false;
-	let isExternalModule = false;
-	let isGlobal = false;
+function getTypeScriptModulePath(node) {
+	const path = [];
 	for (let current = node; current; current = current.parent) {
 		if (current.type !== 'TSModuleDeclaration') {
 			continue;
 		}
 
-		isAmbient ||= current.declare || current.global || current.id.type === 'Literal';
-		isExternalModule ||= current.id.type === 'Literal';
-		isGlobal ||= current.global;
-
-		const names = getTypeScriptNameParts(current.id);
-		const identityPrefix = getTypeScriptIdentityPrefix(current);
-
-		namespaceNames.unshift(...names);
-		namespaceIdentityParts.unshift(...names.map(name => `${identityPrefix}:${name}`));
+		const kind = getTypeScriptModuleKind(current);
+		const {declare: isDeclared} = current;
+		path.unshift(...getTypeScriptNameParts(current.id).map(name => ({name, kind, isDeclared})));
 	}
 
-	return {
-		namespaceNames,
-		namespaceIdentityParts,
-		isAmbient,
-		isExternalModule,
-		isGlobal,
-	};
+	return path;
 }
 
 function getMemberReportIdentity(node, sourceCode) {
@@ -2334,30 +2311,19 @@ function getMemberReportIdentity(node, sourceCode) {
 		const interfaceNode = node.parent?.parent;
 		const interfaceName = interfaceNode?.type === 'TSInterfaceDeclaration' ? interfaceNode.id.name : undefined;
 		if (interfaceName) {
-			const {
-				namespaceNames,
-				namespaceIdentityParts,
-				isAmbient,
-				isExternalModule,
-				isGlobal,
-			} = getTypeScriptModuleIdentity(interfaceNode.parent);
+			const path = getTypeScriptModulePath(interfaceNode.parent);
 
 			const isExportedInterface = interfaceNode.parent?.type === 'ExportNamedDeclaration';
-			if (namespaceNames.length > 0 && !isAmbient && !isExportedInterface) {
+			if (path.length > 0 && !isExportedInterface && path.every(({kind, isDeclared}) => kind === 'namespace' && !isDeclared)) {
 				return {owner: interfaceNode.parent, name: interfaceName};
 			}
 
-			const ownerName = namespaceNames[0] ?? interfaceName;
-			const namespaceIdentity = namespaceIdentityParts.join('/');
-			let owner = isExternalModule || isGlobal
-				? namespaceIdentity
-				: findVariable(sourceCode.getScope(node), ownerName);
-			if (!owner && namespaceNames.length > 0) {
-				owner = namespaceIdentity;
-			}
+			const ownerName = path[0]?.name ?? interfaceName;
+			const lexicalOwner = path.some(({kind}) => kind !== 'namespace') ? undefined : findVariable(sourceCode.getScope(node), ownerName);
+			const owner = lexicalOwner ?? (path.length > 0 ? path.map(({kind, name}) => `${kind}:${name}`).join('/') : undefined);
 
 			if (owner) {
-				return {owner, name: [...namespaceNames, interfaceName].join('.')};
+				return {owner, name: [...path.map(({name}) => name), interfaceName].join('.')};
 			}
 		}
 	}
@@ -2415,7 +2381,7 @@ function getGetterBooleanState(node, context) {
 	const stateFromTypeInformation = withTypeInformation(node, context, ({checker}) => {
 		const typeScriptNode = context.sourceCode.parserServices.esTreeNodeToTSNodeMap.get(node);
 		const signature = checker.getSignatureFromDeclaration(typeScriptNode);
-		return signature ? getTypeBooleanState(checker.getReturnTypeOfSignature(signature), checker, new Set(), false) : unknown;
+		return signature ? getTypeBooleanState(checker.getReturnTypeOfSignature(signature), checker, {functionTypesAreBoolean: false}) : unknown;
 	}) ?? unknown;
 	if (stateFromTypeInformation !== unknown) {
 		return stateFromTypeInformation;

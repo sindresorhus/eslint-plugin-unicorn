@@ -5,6 +5,7 @@ import {
 } from '@eslint-community/eslint-utils';
 import {getStaticStringValue, isCallOrNewExpression} from '../ast/index.js';
 import isGlobalIdentifier from './is-global-identifier.js';
+import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
 import {getEvaluatedChildNodes} from './get-visitor-child-nodes.js';
 import unwrapTypeScriptExpression from './unwrap-typescript-expression.js';
 
@@ -79,17 +80,14 @@ const getConstVariableDefinition = (node, context) => {
 	}
 
 	const variable = findVariable(context.sourceCode.getScope(node), node);
-	const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-	if (
-		definition?.type !== 'Variable'
-		|| definition.parent?.kind !== 'const'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-	) {
+	if (!variable || variable.defs.length !== 1) {
 		return;
 	}
 
-	return {variable, initializer: definition.node.init};
+	const initializer = getVariableInitializerFromDefinition(variable.defs[0], 'const');
+	if (initializer) {
+		return {variable, initializer};
+	}
 };
 
 const isRegExpValue = value => Object.prototype.toString.call(value) === '[object RegExp]';

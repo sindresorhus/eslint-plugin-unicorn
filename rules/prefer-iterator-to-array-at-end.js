@@ -8,7 +8,7 @@ import {
 	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
-import {isKnownNonIterator} from './shared/iterator-helpers.js';
+import {isKnownNonIterator, isToArrayCall} from './shared/iterator-helpers.js';
 import {isMethodCall} from './ast/index.js';
 
 const MESSAGE_ID = 'prefer-iterator-to-array-at-end';
@@ -22,13 +22,6 @@ const methods = [
 const messages = {
 	[MESSAGE_ID]: 'Move `.toArray()` after `.{{method}}(…)`.',
 };
-
-const isToArrayCall = node => isMethodCall(node, {
-	method: 'toArray',
-	argumentsLength: 0,
-	optionalCall: false,
-	optionalMember: false,
-});
 
 // Array callbacks receive the `array` as a 3rd parameter, Iterator callbacks do not pass it
 const canObserveArrayArgument = (node, context) => {

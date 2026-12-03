@@ -4,6 +4,11 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
+test({
+	valid: ['class Outer extends Error {constructor() {class Inner {[Error.captureStackTrace(this, new.target)]() {}}}}'],
+	invalid: [],
+});
+
 test.snapshot({
 	valid: [
 		'class MyError {constructor() {Error.captureStackTrace(this, MyError)}}',

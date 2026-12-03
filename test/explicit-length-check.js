@@ -347,6 +347,7 @@ test.snapshot({
 		`,
 		// A hoisted function can mutate the property before the read. The flow is unknown, so this is ignored.
 		'const foo = {length: 123}; mutate(); if (foo.length) {} function mutate() { Object.defineProperty(foo, \'length\', {get() { return \'x\'; }}); }',
+		'const box = {length: 1}; Object.defineProperty(box, "length", {get() {return "large";}, set(value) {}}); box.length = 1; if (box.length) use();',
 		// An uncalled function may still be called indirectly, so this is ignored.
 		'const foo = {length: -1}; function mutate() { foo.length = 123; } if (foo.length) {}',
 		// A nested function may mutate the property after the read, but flow analysis is intentionally best effort.

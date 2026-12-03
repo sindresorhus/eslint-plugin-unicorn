@@ -4,6 +4,7 @@ import {decodeHTML, decodeHTMLAttribute, encodeHTML} from 'entities';
 import {parse as parseHtml} from 'parse5';
 import {isStringLiteral} from './ast/index.js';
 import {getMarkdownImageResourceOffset, isStringLiteralRequired, toLocation} from './utils/index.js';
+import {defaultHtmlTemplateDelimiters, getHtmlTemplateDelimiters} from './shared/html-template-syntax.js';
 import {getNumericCharacterReferenceCodePoint, jsxNumericCharacterReferencePattern} from './shared/numeric-character-references.js';
 
 const MESSAGE_ID = 'prefer-named-character-references';
@@ -301,8 +302,7 @@ const create = context => {
 		// The HTML parser gives its first markup node an offset past any configured frontmatter.
 		const start = frontmatter ? sourceCode.getRange(firstChild)[0] : 0;
 		const markup = sourceCode.text.slice(start);
-		const configuredDelimiters = Array.isArray(templateEngineSyntax) ? templateEngineSyntax.map(({open}) => open) : Object.keys(templateEngineSyntax ?? {});
-		const templateDelimiters = ['{{', '{%', '<%', '${', ...configuredDelimiters];
+		const templateDelimiters = [...defaultHtmlTemplateDelimiters, ...getHtmlTemplateDelimiters(templateEngineSyntax)];
 		// A template expression can contain markup that the secondary HTML parser sees as real elements.
 		if (templateDelimiters.some(delimiter => markup.includes(delimiter))) {
 			return;

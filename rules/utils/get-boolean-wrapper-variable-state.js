@@ -1,4 +1,5 @@
 import {combineBooleanStates, getPromisedTypeBooleanState, getTypeBooleanState} from './get-type-boolean-state.js';
+import {hasWriteAfterInitialization} from './scope.js';
 import {getBaseTypes, isTypeParameterType, withTypeInformation} from './types.js';
 
 const boolean = 'boolean';
@@ -70,7 +71,7 @@ function getConfiguredMemberName(type, checker, wrappers, visitedTypes = new Set
 
 function getBooleanValueState(type, checker) {
 	const nonNullableType = checker.getNonNullableType(type);
-	const typeState = getTypeBooleanState(nonNullableType, checker, new Set(), false);
+	const typeState = getTypeBooleanState(nonNullableType, checker, {functionTypesAreBoolean: false});
 	const promisedTypeState = getPromisedTypeBooleanState(nonNullableType, checker);
 
 	if (typeState === boolean || promisedTypeState === boolean) {
@@ -115,7 +116,7 @@ function getBooleanWrapperVariableState({variable, definition, context, wrappers
 		wrappers.size === 0
 		|| !definition
 		|| !['Variable', 'Parameter'].includes(definition.type)
-		|| variable.references.some(reference => !reference.init && reference.isWrite())
+		|| hasWriteAfterInitialization(variable)
 	) {
 		return unknown;
 	}

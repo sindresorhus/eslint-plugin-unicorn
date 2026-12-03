@@ -384,9 +384,10 @@ export function isKnownNonCollectionLengthOrSize(memberExpression, context) {
 
 	const nonInitializationReferences = variable.references.filter(reference => !reference.init);
 	const enclosingExecutionContext = getEnclosingExecutionContext(memberExpression);
-	let hasUnknownEffect = false;
-	let hasKnownNumericMutation = false;
-	let hasAccessorDefinition = false;
+	/**
+	@type {'numeric' | 'unknown' | undefined}
+	*/
+	let propertyEffect;
 	for (const reference of nonInitializationReferences) {
 		const isInUnknownExecutionContext = getEnclosingExecutionContext(reference.identifier) !== enclosingExecutionContext
 			|| isConditionallyExecuted(reference.identifier, context);
@@ -395,33 +396,29 @@ export function isKnownNonCollectionLengthOrSize(memberExpression, context) {
 		}
 
 		if (isForInPropertyMutation(reference, propertyName, context)) {
-			hasUnknownEffect = true;
+			propertyEffect = 'unknown';
 			continue;
 		}
 
 		if (isPropertyMutation(reference, propertyName, context)) {
 			if (!isInUnknownExecutionContext && isKnownNumericPropertyMutation(reference, propertyName, context)) {
-				hasKnownNumericMutation = true;
+				propertyEffect ??= 'numeric';
 			} else {
-				hasUnknownEffect = true;
+				propertyEffect = 'unknown';
 			}
 
 			continue;
 		}
 
 		if (isAccessorDefinition(reference, propertyName, context)) {
-			if (isInUnknownExecutionContext) {
-				hasUnknownEffect = true;
-				continue;
-			}
-
-			hasAccessorDefinition = true;
+			// A later numeric assignment can call the setter without changing what the getter returns.
+			propertyEffect = 'unknown';
 			continue;
 		}
 
 		if (!isPropertyRead(reference, propertyName, context)) {
 			if (isInUnknownExecutionContext) {
-				hasUnknownEffect = true;
+				propertyEffect = 'unknown';
 				continue;
 			}
 
@@ -430,16 +427,8 @@ export function isKnownNonCollectionLengthOrSize(memberExpression, context) {
 	}
 
 	// Conditionally executed code may run before or after the read, and unknown mutations may change the value.
-	if (hasUnknownEffect) {
-		return true;
-	}
-
-	if (hasKnownNumericMutation) {
-		return false;
-	}
-
-	if (hasAccessorDefinition) {
-		return true;
+	if (propertyEffect) {
+		return propertyEffect === 'unknown';
 	}
 
 	const staticObject = getStaticValueIfNoSideEffects(definition.node.init, context)?.value;

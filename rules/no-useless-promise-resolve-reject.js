@@ -2,12 +2,15 @@ import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getCallArgumentText,
 	getConciseArrowBodyText,
+	getEnclosingFunction,
 	getParenthesizedRange,
+	hasUsingDeclaration,
 	isGlobalNameAvailable,
+	isUsingDeclaration,
 	shouldAddParenthesesToAwaitExpressionArgument,
 	wouldRemoveComments,
 } from './utils/index.js';
-import {isFunction, isMethodCall} from './ast/index.js';
+import {isMethodCall} from './ast/index.js';
 
 const MESSAGE_ID_RESOLVE = 'resolve';
 const MESSAGE_ID_REJECT = 'reject';
@@ -16,24 +19,20 @@ const messages = {
 	[MESSAGE_ID_REJECT]: 'Prefer `throw error` over `{{type}} Promise.reject(error)`.',
 };
 
-function getFunctionNode(node) {
-	let isInTryStatement = false;
-	let functionNode;
-	for (; node; node = node.parent) {
-		if (isFunction(node)) {
-			functionNode = node;
-			break;
-		}
-
-		if (node.type === 'TryStatement') {
-			isInTryStatement = true;
+function hasRejectionBoundary(node, functionNode) {
+	for (let current = node.parent; current !== functionNode; current = current.parent) {
+		// A throw can change what a handler, iterator's `return()`, or resource disposer observes.
+		if (
+			current.type === 'TryStatement'
+			|| current.type === 'ForOfStatement'
+			|| (current.type === 'ForStatement' && isUsingDeclaration(current.init))
+			|| (current.type === 'BlockStatement' && hasUsingDeclaration(current.body))
+		) {
+			return true;
 		}
 	}
 
-	return {
-		functionNode,
-		isInTryStatement,
-	};
+	return false;
 }
 
 function isPromiseCallback(node) {
@@ -70,39 +69,6 @@ function isPromiseCallback(node) {
 	}
 
 	return false;
-}
-
-function getCallExpressionInfo(callExpression) {
-	if (
-		callExpression.parent.type === 'AwaitExpression'
-		&& callExpression.parent.argument === callExpression
-	) {
-		return {
-			expression: callExpression.parent,
-			parent: callExpression.parent.parent,
-			isAwaited: true,
-		};
-	}
-
-	return {
-		expression: callExpression,
-		parent: callExpression.parent,
-		isAwaited: false,
-	};
-}
-
-function createProblem(callExpression, fix) {
-	const {callee} = callExpression;
-	const method = callee.property.name;
-	const {parent} = getCallExpressionInfo(callExpression);
-	const type = parent.type === 'YieldExpression' ? 'yield' : 'return';
-
-	return {
-		node: callee,
-		messageId: method,
-		data: {type},
-		fix,
-	};
 }
 
 const getUndefinedText = (node, context) => isGlobalNameAvailable('undefined', node, context) ? 'undefined' : 'void 0';
@@ -143,13 +109,14 @@ function getFixTarget({
 	return parent;
 }
 
-function fix(callExpression, isInTryStatement, context) {
+function getFix(callExpression, expression, functionNode, context) {
 	if (callExpression.arguments.length > 1) {
 		return;
 	}
 
 	const {callee, arguments: callArguments} = callExpression;
-	const {expression, parent, isAwaited} = getCallExpressionInfo(callExpression);
+	const {parent} = expression;
+	const isAwaited = expression !== callExpression;
 	const [errorOrValue] = callArguments;
 
 	if (errorOrValue?.type === 'SpreadElement') {
@@ -161,7 +128,7 @@ function fix(callExpression, isInTryStatement, context) {
 	if (
 		isReject
 		&& (
-			isInTryStatement
+			hasRejectionBoundary(callExpression, functionNode)
 			|| (isYieldExpression && parent.parent.type !== 'ExpressionStatement')
 		)
 	) {
@@ -191,21 +158,14 @@ function fix(callExpression, isInTryStatement, context) {
 			text = `throw ${text}`;
 
 			if (isYieldExpression) {
-				return fixer.replaceTextRange(
-					getParenthesizedRange(parent, context),
-					text,
-				);
+				return fixer.replaceTextRange(fixTarget, text);
 			}
 
 			text += ';';
 
 			// `=> Promise.reject(error)` -> `=> { throw error; }`
 			if (isArrowFunctionBody) {
-				text = `{ ${text} }`;
-				return fixer.replaceTextRange(
-					getParenthesizedRange(expression, context),
-					text,
-				);
+				return fixer.replaceTextRange(fixTarget, `{ ${text} }`);
 			}
 		} else {
 			if (isAwaited) {
@@ -244,43 +204,48 @@ function fix(callExpression, isInTryStatement, context) {
 */
 const create = context => {
 	context.on('CallExpression', callExpression => {
-		const {expression, parent} = getCallExpressionInfo(callExpression);
+		if (!isMethodCall(callExpression, {
+			object: 'Promise',
+			methods: ['resolve', 'reject'],
+			optionalCall: false,
+			optionalMember: false,
+		})) {
+			return;
+		}
 
+		const expression = callExpression.parent.type === 'AwaitExpression' && callExpression.parent.argument === callExpression
+			? callExpression.parent
+			: callExpression;
+		const {parent} = expression;
 		if (!(
-			isMethodCall(callExpression, {
-				object: 'Promise',
-				methods: ['resolve', 'reject'],
-				optionalCall: false,
-				optionalMember: false,
-			})
-			&& (
-				(
-					parent.type === 'ArrowFunctionExpression'
-					&& parent.body === expression
-				)
-				|| (
-					parent.type === 'ReturnStatement'
-					&& parent.argument === expression
-				)
-				|| (
-					parent.type === 'YieldExpression'
-					&& !parent.delegate && parent.argument === expression
-				)
+			(
+				parent.type === 'ArrowFunctionExpression'
+				&& parent.body === expression
+			)
+			|| (
+				parent.type === 'ReturnStatement'
+				&& parent.argument === expression
+			)
+			|| (
+				parent.type === 'YieldExpression'
+				&& !parent.delegate && parent.argument === expression
 			)
 		)) {
 			return;
 		}
 
-		const {functionNode, isInTryStatement} = getFunctionNode(callExpression);
+		const functionNode = getEnclosingFunction(callExpression);
 		// A synchronous generator callback returns an iterator, whose yielded and returned values are not adopted by the promise.
 		if (!functionNode || !(functionNode.async || (!functionNode.generator && isPromiseCallback(functionNode)))) {
 			return;
 		}
 
-		return createProblem(
-			callExpression,
-			fix(callExpression, isInTryStatement, context),
-		);
+		return {
+			node: callExpression.callee,
+			messageId: callExpression.callee.property.name,
+			data: {type: parent.type === 'YieldExpression' ? 'yield' : 'return'},
+			fix: getFix(callExpression, expression, functionNode, context),
+		};
 	});
 };
 

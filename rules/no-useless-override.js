@@ -1,6 +1,7 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
 import {replaceNodeOrTokenAndSpacesBefore} from './fix/index.js';
 import {
+	getFunctionReturnExpression,
 	getNextNode,
 	getPreviousNode,
 	getStaticValueForControlFlow,
@@ -18,17 +19,24 @@ const messages = {
 
 const nonPublicModifiers = new Set(['private', 'protected']);
 
+/**
+@typedef {import('typescript').SignatureDeclaration & {
+	modifiers?: readonly import('typescript').ModifierLike[],
+	jsDoc?: readonly import('typescript').JSDoc[],
+}} InheritedSignatureDeclaration
+*/
+
 // Even without annotations, a TypeScript forwarding method can expose a different signature or make a protected method public.
 function hasEquivalentPublicSignature(methodDefinition, callee, context) {
 	const {parserServices} = context.sourceCode;
 	return withTypeInformation(callee, context, ({type, checker}) => {
 		const [inheritedSignature, additionalSignature] = type.getCallSignatures();
-		const inheritedDeclaration = inheritedSignature?.getDeclaration();
+		const inheritedDeclaration = /** @type {InheritedSignatureDeclaration | undefined} */ (inheritedSignature?.getDeclaration());
 		const inheritedMember = parserServices.getSymbolAtLocation(callee.property);
 		if (
 			!inheritedDeclaration
 			|| additionalSignature
-			|| inheritedSignature.typeParameters?.length > 0
+			|| inheritedSignature.typeParameters?.length
 			|| inheritedSignature.thisParameter
 			|| checker.getTypePredicateOfSignature(inheritedSignature)
 			|| !inheritedMember?.declarations?.includes(inheritedDeclaration)
@@ -41,6 +49,10 @@ function hasEquivalentPublicSignature(methodDefinition, callee, context) {
 
 		const declaration = parserServices.esTreeNodeToTSNodeMap.get(methodDefinition);
 		const signature = checker.getSignatureFromDeclaration(declaration);
+		if (!signature) {
+			return false;
+		}
+
 		const [inheritedParameter, additionalParameter] = inheritedSignature.getParameters();
 		const [parameter] = signature.getParameters();
 		return !additionalParameter
@@ -96,13 +108,7 @@ function getForwardedSuperCall(methodDefinition, context) {
 	}
 
 	// The body must be exactly one `return super.method(…)` statement to preserve the return value.
-	if (value.body.body.length !== 1) {
-		return;
-	}
-
-	const [statement] = value.body.body;
-
-	const callExpression = statement.type === 'ReturnStatement' ? statement.argument : undefined;
+	const callExpression = getFunctionReturnExpression(value);
 	if (callExpression?.type !== 'CallExpression' || callExpression.optional || hasTypeArguments(callExpression)) {
 		return;
 	}

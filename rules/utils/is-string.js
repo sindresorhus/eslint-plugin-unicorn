@@ -9,6 +9,7 @@ import {isFunctionCall, isStaticProperties} from './type-check.js';
 import {isIndexedCollection} from './is-array.js';
 import {isRegExp} from './is-reg-exp.js';
 import {getStaticValueForControlFlow} from './get-static-value.js';
+import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
 import {
 	createBuiltinTypeCheckers,
 	createTypeCheckers,
@@ -16,6 +17,7 @@ import {
 	target,
 	unknown,
 } from './type-helpers.js';
+import {hasWriteAfterInitialization} from './scope.js';
 
 // `String(…)`
 const isStringCall = node => isFunctionCall(node, 'String');
@@ -97,18 +99,14 @@ const getUnmodifiedLetInitializer = (node, context) => {
 	}
 
 	const variable = findVariable(context.sourceCode.getScope(node), node);
-	const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-	if (
-		definition?.type !== 'Variable'
-		|| definition.parent?.kind !== 'let'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-		|| variable.references.some(reference => reference.isWrite() && !reference.init)
-	) {
+	if (!variable || variable.defs.length !== 1) {
 		return;
 	}
 
-	return definition.node.init;
+	const initializer = getVariableInitializerFromDefinition(variable.defs[0], 'let');
+	if (initializer && !hasWriteAfterInitialization(variable)) {
+		return initializer;
+	}
 };
 
 const isStringNode = (node, context, isTarget) => {

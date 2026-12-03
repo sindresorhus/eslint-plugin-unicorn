@@ -14,55 +14,31 @@ const controlFlowNodeTypes = new Set([
 
 const getKeyword = node => node.type === 'BreakStatement' ? 'break' : 'continue';
 const isControlFlowNode = node => controlFlowNodeTypes.has(node.type);
-const isTargetNode = (node, ancestor) =>
-	node.type === 'BreakStatement'
-		? isControlFlowNode(ancestor)
-		: isLoop(ancestor);
 
-function isNestedControlFlowStatement(node, sourceCode) {
+function getNestedControlFlowMessageId(node, sourceCode) {
 	if (node.label) {
-		return false;
+		return;
 	}
 
-	const ancestors = sourceCode.getAncestors(node).toReversed();
-	let hasInnerControlFlowNode = false;
-	let hasTargetNode = false;
-
-	for (const ancestor of ancestors) {
+	let innermost;
+	for (const ancestor of sourceCode.getAncestors(node).toReversed()) {
 		if (isFunction(ancestor)) {
-			return false;
+			return;
 		}
 
-		// A loop that encloses the target is what makes this `break` or `continue` nested, whatever sits between the two, like a `switch`.
-		if (hasTargetNode && isLoop(ancestor)) {
-			return true;
-		}
-
-		if (hasTargetNode) {
+		if (!isControlFlowNode(ancestor)) {
 			continue;
 		}
 
-		if (isTargetNode(node, ancestor)) {
-			if (hasInnerControlFlowNode && isLoop(ancestor)) {
-				return true;
-			}
-
-			hasTargetNode = true;
-			continue;
+		// A loop enclosing the innermost loop or switch makes the `break` or `continue` nested.
+		if (innermost && isLoop(ancestor)) {
+			// An unlabeled `continue` from a switch targets the enclosing loop.
+			return node.type === 'ContinueStatement' && innermost.type === 'SwitchStatement' ? SWITCH_CONTINUE_MESSAGE_ID : MESSAGE_ID;
 		}
 
-		if (isControlFlowNode(ancestor)) {
-			hasInnerControlFlowNode = true;
-		}
+		innermost ??= ancestor;
 	}
-
-	return false;
 }
-
-// Only called after `isNestedControlFlowStatement`, which already checked that the statement is unlabeled and that a loop encloses it within the same function
-const isContinueInSwitchInsideLoop = (node, sourceCode) =>
-	node.type === 'ContinueStatement'
-	&& sourceCode.getAncestors(node).findLast(ancestor => isLoop(ancestor) || ancestor.type === 'SwitchStatement').type === 'SwitchStatement';
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -79,23 +55,15 @@ const create = context => {
 			return;
 		}
 
-		if (!isNestedControlFlowStatement(node, sourceCode)) {
+		const messageId = getNestedControlFlowMessageId(node, sourceCode);
+		if (!messageId) {
 			return;
-		}
-
-		if (isContinueInSwitchInsideLoop(node, sourceCode)) {
-			return {
-				node,
-				messageId: SWITCH_CONTINUE_MESSAGE_ID,
-			};
 		}
 
 		return {
 			node,
-			messageId: MESSAGE_ID,
-			data: {
-				keyword: getKeyword(node),
-			},
+			messageId,
+			data: messageId === MESSAGE_ID ? {keyword: getKeyword(node)} : undefined,
 		};
 	});
 };

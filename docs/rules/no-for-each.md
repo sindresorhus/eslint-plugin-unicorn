@@ -20,6 +20,8 @@ Additionally, using `for…of` has great benefits if you are using TypeScript, b
 
 A receiver known not to be an array, such as a `Map` or a `Set`, is ignored. A typed array is reported, since `for…of` iterates it the same way `TypedArray#forEach()` does.
 
+The rule autofixes array literals and direct array references when the callback does not reference the array. Check for length changes through aliases or other functions.
+
 ## Examples
 
 ```js

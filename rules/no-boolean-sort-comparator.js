@@ -8,6 +8,7 @@ import {
 	isKnownBooleanFunctionReference,
 	isKnownNonIndexedCollection,
 	isSameReference,
+	isTypeScriptAnnotatedExpression,
 	isTypeScriptExpressionWrapper,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
@@ -59,7 +60,7 @@ const getOrderingComparison = node => {
 const hasBooleanFunctionTypeAssertion = (node, context) => {
 	while (isTypeScriptExpressionWrapper(node)) {
 		if (
-			node.typeAnnotation
+			isTypeScriptAnnotatedExpression(node)
 			&& isBooleanFunctionTypeAnnotation(node.typeAnnotation, context, context.sourceCode.getScope(node))
 		) {
 			return true;

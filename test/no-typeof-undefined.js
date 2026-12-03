@@ -56,7 +56,7 @@ test({
 	],
 });
 
-const ambientVariableComparisons = [
+const ambientBindingComparisons = [
 	outdent`
 		declare const COMPILE_TIME_FLAG: boolean | undefined;
 		if (typeof COMPILE_TIME_FLAG !== 'undefined' && COMPILE_TIME_FLAG) {
@@ -86,6 +86,10 @@ const ambientVariableComparisons = [
 		class Foo {}
 	`,
 	'interface Foo {} declare const Foo: unknown; typeof Foo === "undefined";',
+	'declare function feature(): void; typeof feature === "undefined";',
+	'declare class Feature {} typeof Feature === "undefined";',
+	'declare enum Feature { Available } typeof Feature === "undefined";',
+	'declare namespace Feature { function start(): void; } typeof Feature === "undefined";',
 ];
 
 const unresolvedValueWithTypeOnlyShadow = outdent`
@@ -100,7 +104,7 @@ test.snapshot({
 		languageOptions: {parser: parsers.typescript},
 	},
 	valid: [
-		...ambientVariableComparisons.flatMap(code => [code, {code, options: [{checkGlobalVariables: true}]}]),
+		...ambientBindingComparisons.flatMap(code => [code, {code, options: [{checkGlobalVariables: true}]}]),
 		'typeof (undefinedVariableIdentifier as unknown) === "undefined";',
 		'typeof undefinedVariableIdentifier<string> === "undefined";',
 		unresolvedValueWithTypeOnlyShadow,
@@ -127,6 +131,16 @@ test.snapshot({
 			options: [{checkGlobalVariables: true}],
 		},
 	],
+});
+
+test({
+	testerOptions: {languageOptions: {parser: parsers.typescript}},
+	valid: [],
+	invalid: [{
+		code: 'function feature(): void; function feature() {} typeof feature === "undefined";',
+		output: 'function feature(): void; function feature() {} feature === undefined;',
+		errors: [{messageId: 'no-typeof-undefined/error', suggestions: 0}],
+	}],
 });
 
 test.snapshot({

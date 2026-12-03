@@ -12,7 +12,9 @@ import {
 	getParenthesizedText,
 	isBigInt,
 	isSameReference,
+	isTypeScriptAnnotatedExpression,
 	unwrapTypeScriptExpression,
+	unwrapTypeScriptNonNullExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 
@@ -59,19 +61,9 @@ function isBigIntTypeAnnotation(typeAnnotation) {
 		);
 }
 
-function getTypeAnnotation(node) {
-	if (node.type === 'TSNonNullExpression') {
-		return getTypeAnnotation(node.expression);
-	}
-
-	if (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion'].includes(node.type)) {
-		return node.typeAnnotation;
-	}
-}
-
 function hasBigIntTypeAnnotation(node) {
-	const typeAnnotation = getTypeAnnotation(node);
-	return typeAnnotation && isBigIntTypeAnnotation(typeAnnotation);
+	node = unwrapTypeScriptNonNullExpression(node);
+	return isTypeScriptAnnotatedExpression(node) && isBigIntTypeAnnotation(node.typeAnnotation);
 }
 
 function isBigIntExpression(node, context) {

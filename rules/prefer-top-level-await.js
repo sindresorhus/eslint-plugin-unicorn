@@ -71,16 +71,9 @@ const isUnsupportedSchemaProperty = (propertyName, isCalled) =>
 	|| propertyName.endsWith('Async')
 	|| (isCalled && zodNamespaceProperties.has(propertyName));
 
-const isSchemaCatchObject = node => {
-	let expression = node;
-	let hasCallExpression = false;
-	let hasMemberExpression = false;
-	let isCurrentMemberCalled = false;
-	let hasUncalledMemberExpression = false;
-	let hasCalledMemberExpressionAfterUncalledMemberExpression = false;
-	const methodNames = [];
-	const uncalledMemberNames = [];
-
+function getSchemaCatchChain(expression) {
+	const members = [];
+	let called = false;
 	while (true) {
 		if (expression.type === 'ChainExpression') {
 			expression = expression.expression;
@@ -88,56 +81,43 @@ const isSchemaCatchObject = node => {
 		}
 
 		if (expression.type === 'CallExpression') {
-			hasCallExpression = true;
 			expression = expression.callee;
-			isCurrentMemberCalled = true;
+			called = true;
 			continue;
 		}
 
-		if (expression.type === 'MemberExpression') {
-			if (
-				expression.computed
-				|| expression.property.type !== 'Identifier'
-			) {
-				return false;
-			}
-
-			const propertyName = expression.property.name;
-			if (isUnsupportedSchemaProperty(propertyName, isCurrentMemberCalled)) {
-				return false;
-			}
-
-			hasMemberExpression = true;
-			if (!isCurrentMemberCalled) {
-				hasUncalledMemberExpression = true;
-				uncalledMemberNames.push(propertyName);
-			} else if (hasUncalledMemberExpression) {
-				hasCalledMemberExpressionAfterUncalledMemberExpression = true;
-			}
-
-			methodNames.push(propertyName);
-			expression = expression.object;
-			isCurrentMemberCalled = false;
-			continue;
+		if (expression.type !== 'MemberExpression') {
+			return {root: expression, rootCalled: called, members};
 		}
 
-		break;
+		if (expression.computed || expression.property.type !== 'Identifier' || isUnsupportedSchemaProperty(expression.property.name, called)) {
+			return;
+		}
+
+		members.push({name: expression.property.name, called});
+		expression = expression.object;
+		called = false;
+	}
+}
+
+const isSchemaCatchObject = node => {
+	const chain = getSchemaCatchChain(node);
+	if (!chain) {
+		return false;
 	}
 
-	if (
-		isSchemaIdentifier(expression)
-		&& !hasUncalledMemberExpression
-		&& methodNames.every(methodName => allowedSchemaIdentifierMethods.has(methodName))
-	) {
-		return true;
+	const {root, rootCalled, members} = chain;
+	if (isSchemaIdentifier(root)) {
+		return members.every(({name, called}) => called && allowedSchemaIdentifierMethods.has(name));
 	}
 
-	return expression.type === 'Identifier'
-		&& expression.name === 'z'
-		&& hasCallExpression
-		&& hasMemberExpression
-		&& !hasCalledMemberExpressionAfterUncalledMemberExpression
-		&& uncalledMemberNames.every(propertyName => zodNamespaceProperties.has(propertyName));
+	if (root.type !== 'Identifier' || root.name !== 'z' || members.length === 0 || !(rootCalled || members.some(member => member.called))) {
+		return false;
+	}
+
+	// Uncalled namespace properties must be next to the root, before any method calls.
+	const firstUncalledMember = members.findIndex(member => !member.called);
+	return firstUncalledMember === -1 || members.slice(firstUncalledMember).every(({name, called}) => !called && zodNamespaceProperties.has(name));
 };
 
 const isNonPromiseCatchObject = node =>

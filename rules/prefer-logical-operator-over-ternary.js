@@ -21,6 +21,7 @@ import {
 	shouldAddParenthesesToLogicalExpressionChild,
 	isTypeScriptFile,
 	isTypeScriptConstAssertion,
+	isTypeScriptTypeAssertion,
 	getOutermostTypeScriptExpression,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
@@ -144,7 +145,7 @@ function getBooleanConstantValue(node, context) {
 			continue;
 		}
 
-		if (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') {
+		if (isTypeScriptTypeAssertion(node)) {
 			if (!isTypeScriptConstAssertion(node)) {
 				literalTypeAnnotations.push(node.typeAnnotation);
 			}

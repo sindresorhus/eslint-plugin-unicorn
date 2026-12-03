@@ -1,10 +1,11 @@
 import {createRequire} from 'node:module';
 import {getPropertyName, isCommaToken} from '@eslint-community/eslint-utils';
-import {isDirectEvalCall} from './ast/index.js';
 import {getArgumentRemovalRange, removeObjectProperty} from './fix/index.js';
 import {getNumericCharacterReferenceCodePoint, jsxNumericCharacterReferencePattern} from './shared/numeric-character-references.js';
 import {
+	hasWriteAfterInitialization,
 	containsNode,
+	isTypeScriptTypeAssertion,
 	getCommentSafeProblem,
 	getFunctionFromDefinition,
 	getIdentifierReference,
@@ -18,6 +19,7 @@ import {
 	isTypeOnlyDefinition,
 	isTypeScriptFile,
 	linebreakPattern,
+	trackDynamicScope,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
@@ -435,7 +437,7 @@ function getImportedParameters(callee, context, typescript, cache) {
 function getParameters(callee, context, typescript, cache) {
 	// Parameter initializers can resolve outside the function body's scope.
 	const variable = getIdentifierReference(callee, context.sourceCode.getScope(callee))?.resolved;
-	if (!variable || variable.references.some(reference => !reference.init && reference.isWrite())) {
+	if (!variable || hasWriteAfterInitialization(variable)) {
 		return;
 	}
 
@@ -473,7 +475,8 @@ function getParameters(callee, context, typescript, cache) {
 			return;
 		}
 
-		if (functionNode.typeParameters?.params.length > 0 && (definition.name.typeAnnotation || definition.node.init !== functionNode)) {
+		const {typeParameters} = /** @type {typeof functionNode & {typeParameters?: import('@typescript-eslint/types').TSESTree.TSTypeParameterDeclaration}} */ (functionNode);
+		if (typeParameters?.params.length && (definition.name.typeAnnotation || definition.node.init !== functionNode)) {
 			return;
 		}
 	}
@@ -569,7 +572,7 @@ function isTypeSafeToRemove(call, node, context, typescript) {
 			const firstIndex = call.arguments.indexOf(node);
 			return call.arguments.slice(firstIndex).every((argument, offset) => {
 				const parameter = signature?.parameters[firstIndex + offset]?.valueDeclaration;
-				return parameter && typescript.isParameter(parameter) && checker.isOptionalParameter(parameter);
+				return parameter && typescript.isParameter(parameter) && checker.isOptionalParameter(/** @type {import('typescript').ParameterDeclaration} */ (parameter));
 			});
 		}
 
@@ -588,7 +591,8 @@ function isTypeSafeToRemove(call, node, context, typescript) {
 			return false;
 		}
 
-		const property = objectType.getProperty(getPropertyName(node));
+		const propertyName = getPropertyName(node);
+		const property = typeof propertyName === 'string' ? objectType.getProperty(propertyName) : undefined;
 		return Boolean(property && isOptionalSymbol(property));
 	}) ?? false;
 }
@@ -602,7 +606,7 @@ const create = context => {
 	const cache = new WeakMap();
 	const calls = [];
 	const jsxElements = [];
-	let hasDynamicScope = false;
+	const hasDynamicScope = trackDynamicScope(context);
 	const needsTypeReview = isTypeScriptFile(context.filename)
 		|| Boolean(sourceCode.parserServices.esTreeNodeToTSNodeMap)
 		|| hasJavaScriptTypeAnnotations(context);
@@ -649,24 +653,11 @@ const create = context => {
 		}
 	};
 
-	context.on('WithStatement', () => {
-		hasDynamicScope = true;
-	});
-	context.on('FunctionDeclaration', node => {
-		const scope = sourceCode.getScope(node.parent);
-		if (!scope.isStrict && scope !== scope.variableScope) {
-			hasDynamicScope = true;
-		}
-	});
 	context.on('CallExpression', node => {
-		if (isDirectEvalCall(node)) {
-			hasDynamicScope = true;
-		}
-
 		const callee = unwrapTypeScriptExpression(node.callee);
 		if (
 			callee.type === 'Identifier'
-			&& !containsNode(node.callee, context, child => child.type === 'TSAsExpression' || child.type === 'TSTypeAssertion')
+			&& !containsNode(node.callee, context, isTypeScriptTypeAssertion)
 			&& (
 				getPrimitiveLiteralValue(node.arguments.at(-1)) !== undefined
 				|| node.arguments.some(argument => unwrapTypeScriptExpression(argument).type === 'ObjectExpression')
@@ -682,7 +673,7 @@ const create = context => {
 	});
 
 	context.onExit('Program', function * () {
-		if (hasDynamicScope) {
+		if (hasDynamicScope()) {
 			return;
 		}
 

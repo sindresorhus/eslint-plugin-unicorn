@@ -1,6 +1,8 @@
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {getParenthesizedRange} from '../../rules/utils/index.js';
+import {isIdentifierNamed} from '../../rules/ast/index.js';
+import {removeParentheses} from '../../rules/fix/index.js';
+import {getFunctionBodyReturnStatements, getLinebreak, getParenthesizedRange} from '../../rules/utils/index.js';
 
 const messageId = path.basename(fileURLToPath(import.meta.url), '.js');
 
@@ -29,134 +31,122 @@ function isRuleCreate(functionNode) {
 	);
 }
 
-function * removeProperty(property, context, fixer) {
-	yield fixer.remove(property);
-	const commaToken = context.sourceCode.getTokenAfter(property);
-	if (commaToken.value === ',') {
-		yield fixer.remove(commaToken);
-	}
-}
+const printComments = (comments, linebreak) => comments.map(({text}) => `\t${text}${linebreak}`).join('');
 
-function printComments(comments) {
-	if (comments.length === 0) {
-		return '';
+function canMigrateVisitors(functionNode, listeners) {
+	if (
+		!isIdentifierNamed(functionNode.params[0], 'context')
+		|| listeners.type !== 'ObjectExpression'
+		|| (listeners.parent.type === 'ReturnStatement' && !['BlockStatement', 'SwitchCase'].includes(listeners.parent.parent.type))
+	) {
+		return false;
 	}
 
-	const text = comments.map(({text}) => `\t${text}`).join('\n');
-	return `${text}${text && !text.endsWith('*/') ? '\n' : ''}`;
+	const selectors = new Set();
+	for (const property of listeners.properties) {
+		if (property.type !== 'Property' || property.shorthand || property.computed || property.kind !== 'init' || property.value.async) {
+			return false;
+		}
+
+		const selector = property.key.name ?? property.key.value;
+		if (typeof selector !== 'string' || selectors.has(selector)) {
+			return false;
+		}
+
+		selectors.add(selector);
+	}
+
+	return true;
 }
 
-function check(context, functionNode, listeners) {
+function * migrateListeners(context, listeners, fixer) {
+	const {sourceCode} = context;
+	const linebreak = getLinebreak(context);
+	const isArrowFunctionBody = listeners.parent.type === 'ArrowFunctionExpression';
+
+	const range = getParenthesizedRange(isArrowFunctionBody ? listeners : listeners.parent, context);
+
+	if (isArrowFunctionBody) {
+		yield fixer.insertTextBeforeRange(range, `{${linebreak}`);
+		yield fixer.insertTextAfterRange(range, '}');
+	}
+
+	const commentsInObjectExpression = sourceCode.getCommentsInside(listeners).map(comment => {
+		const [start, end] = sourceCode.getRange(comment);
+		const text = sourceCode.getText(comment);
+		return {
+			text,
+			start,
+			end,
+			isType: text.startsWith('/**'),
+		};
+	});
+
+	let previousEnd = sourceCode.getRange(sourceCode.getFirstToken(listeners))[1];
+	for (const {key, value, method: isMethod} of listeners.properties) {
+		const selector = key.type === 'Identifier'
+			? `'${key.name}'`
+			: sourceCode.getText(key);
+		const [valueStart, valueEnd] = getParenthesizedRange(value, context);
+		const listener = `${isMethod ? `function${value.generator ? ' * ' : ''}` : ''}${sourceCode.text.slice(valueStart, valueEnd)}`;
+		const comments = commentsInObjectExpression.filter(({start, end}) => start >= previousEnd && end <= valueStart);
+		previousEnd = valueEnd;
+
+		const commentsBefore = [];
+		const commentsForListener = [];
+
+		for (const comment of comments) {
+			if (comment.isType) {
+				commentsForListener.push(comment);
+			} else {
+				commentsBefore.push(comment);
+			}
+		}
+
+		yield fixer.insertTextBeforeRange(
+			range,
+			`${printComments(commentsBefore, linebreak)}\tcontext.on(${selector}, ${printComments(commentsForListener, linebreak)} ${listener});${linebreak}${linebreak}`,
+		);
+	}
+
+	const trailingComments = commentsInObjectExpression.filter(({start}) => start >= previousEnd);
+	if (trailingComments.length > 0) {
+		yield fixer.insertTextBeforeRange(range, printComments(trailingComments, linebreak));
+	}
+
+	yield * removeParentheses(listeners, fixer, context);
+	yield fixer.remove(listeners);
+}
+
+function check(context, functionNode) {
 	if (!isRuleCreate(functionNode)) {
 		return;
 	}
 
-	const problem = {
-		node: listeners,
-		messageId,
-	};
+	const {body} = functionNode;
+	const visitorExpressions = body.type === 'BlockStatement'
+		? getFunctionBodyReturnStatements(body, context.sourceCode.visitorKeys).map(({argument}) => argument).filter(Boolean).toArray()
+		: [body];
 
-	if (listeners.type !== 'ObjectExpression') {
-		context.report(problem);
-		return;
-	}
-
-	problem.fix = function * (fixer) {
-		const {sourceCode} = context;
-		const isArrowFunctionBody = functionNode.type === 'ArrowFunctionExpression'
-			&& functionNode.body === listeners;
-
-		const range = getParenthesizedRange(isArrowFunctionBody ? listeners : listeners.parent, context);
-
-		if (isArrowFunctionBody) {
-			yield fixer.insertTextBeforeRange(range, '{\n');
-			yield fixer.insertTextAfterRange(range, '}');
-		}
-
-		const propertiesCanRemove = [];
-		for (const property of listeners.properties) {
-			if (property.shorthand || property.type !== 'Property') {
-				break;
-			}
-
-			propertiesCanRemove.push(property);
-		}
-
-		const shouldKeepObjectExpression = propertiesCanRemove.length !== listeners.properties.length;
-		const commentsInObjectExpression = sourceCode.getCommentsInside(listeners).map(comment => {
-			const [start, end] = sourceCode.getRange(comment);
-			const text = sourceCode.getText(comment);
-			return {
-				text,
-				start,
-				end,
-				isType: text.startsWith('/**'),
-			};
-		});
-
-		for (const [index, property] of propertiesCanRemove.entries()) {
-			const {key, value, method: isMethod} = property;
-			const selector = key.type === 'Identifier'
-				? `'${key.name}'`
-				: sourceCode.getText(property.key);
-			const listener = `${isMethod ? `function${value.generator ? ' * ' : ''}` : ''}${sourceCode.getText(value)}`;
-			const commentStart = sourceCode.getRange(index === 0 ? sourceCode.getFirstToken(listeners) : propertiesCanRemove[index - 1])[1];
-			const commentEnd = sourceCode.getRange(property)[0];
-			const comments = commentsInObjectExpression.filter(({start, end}) => start >= commentStart && end <= commentEnd);
-
-			const commentsBefore = [];
-			const commentsForListener = [];
-
-			for (const comment of comments) {
-				if (comment.isType) {
-					commentsForListener.push(comment);
-				} else {
-					commentsBefore.push(comment);
+	// The Unicorn adapter rejects a `create` that still returns listeners after registration. Migrate only synchronous listeners with unique static selectors in a statement list or a concise arrow body.
+	const canMigrate = visitorExpressions.every(listeners => canMigrateVisitors(functionNode, listeners));
+	for (const [index, listeners] of visitorExpressions.entries()) {
+		const problem = {node: listeners, messageId};
+		if (index === 0 && canMigrate) {
+			problem.fix = function * (fixer) {
+				for (const listeners of visitorExpressions) {
+					yield * migrateListeners(context, listeners, fixer);
 				}
-			}
-
-			yield fixer.insertTextBeforeRange(
-				range,
-				`${printComments(commentsBefore)}\tcontext.on(${selector}, ${printComments(commentsForListener)} ${listener});\n\n`,
-			);
-
-			if (shouldKeepObjectExpression) {
-				yield * removeProperty(property, context, fixer);
-			}
+			};
 		}
 
-		if (shouldKeepObjectExpression && isArrowFunctionBody) {
-			yield fixer.insertTestBefore(functionNode.body, '\n\treturn ');
-			return;
-		}
-
-		if (listeners.parent === functionNode) {
-			yield fixer.removeRange(range);
-			return;
-		}
-
-		yield fixer.remove(listeners);
-	};
-
-	context.report(problem);
+		context.report(problem);
+	}
 }
 
 const config = {
 	create: context => ({
-		ArrowFunctionExpression(functionNode) {
-			if (functionNode.body.type !== 'BlockStatement') {
-				check(context, functionNode, functionNode.body);
-			}
-		},
-		'ReturnStatement'(returnStatement) {
-			if (!returnStatement.argument) {
-				return;
-			}
-
-			const scope = context.sourceCode.getScope(returnStatement).variableScope;
-			const functionNode = scope.block;
-			check(context, functionNode, returnStatement.argument);
-		},
+		':function:exit': node => check(context, node),
 	}),
 	meta: {
 		fixable: 'code',

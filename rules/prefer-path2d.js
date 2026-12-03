@@ -1,6 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {functionTypes, getStaticStringValue} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getBaseTypes,
 	getTypeSymbol,
 	isDefaultLibrarySymbol,
@@ -265,8 +266,6 @@ const getTypeScriptType = (type, checker, program, visitedTypes = new Set()) => 
 
 const getTypeFromTypeInformation = (node, context) =>
 	withTypeInformation(node, context, ({type, checker, program}) => getTypeScriptType(type, checker, program)) ?? unknown;
-
-const hasWriteAfterInitialization = variable => variable.references.some(reference => reference.isWrite() && !reference.init);
 
 const isMutableVariableWithWrite = (definition, variable) =>
 	definition.type === 'Variable'
@@ -703,9 +702,8 @@ function * getProblems(rootInfo, functionInfos) {
 const create = context => {
 	const rootInfo = createCodePathInfo();
 	const functionInfos = [];
-	const infoStack = [rootInfo];
-	const loopRegionStack = [];
-	const loopRegionStackStack = [];
+	const frames = [{info: rootInfo, loopRegions: []}];
+	const currentFrame = () => frames.at(-1);
 	let nextLoopRegionId = 0;
 
 	context.on(functionTypes, node => {
@@ -713,33 +711,29 @@ const create = context => {
 		info.variables = getFunctionVariables(node, context);
 		info.repeated = isRepeatedCallbackFunction(node, context);
 		functionInfos.push(info);
-		infoStack.push(info);
-		loopRegionStackStack.push([...loopRegionStack]);
-		loopRegionStack.length = 0;
+		frames.push({info, loopRegions: []});
 	});
 
 	context.onExit(functionTypes, () => {
-		infoStack.pop();
-		loopRegionStack.length = 0;
-		loopRegionStack.push(...loopRegionStackStack.pop());
+		frames.pop();
 	});
 
 	context.on(loopNodeTypes, () => {
-		loopRegionStack.push(nextLoopRegionId++);
+		currentFrame().loopRegions.push(nextLoopRegionId++);
 	});
 
 	context.onExit(loopNodeTypes, () => {
-		loopRegionStack.pop();
+		currentFrame().loopRegions.pop();
 	});
 
 	context.on('CallExpression', node => {
-		const info = infoStack.at(-1);
+		const {info, loopRegions} = currentFrame();
 		const variable = getCallExpressionVariable(node, context);
 
 		if (variable) {
 			info.calls.push({
 				variable,
-				repeated: loopRegionStack.length > 0 || isRepeatedSchedulerCall(node, context),
+				repeated: loopRegions.length > 0 || isRepeatedSchedulerCall(node, context),
 			});
 		}
 
@@ -756,7 +750,7 @@ const create = context => {
 			}
 		}
 
-		const pathCall = getPathCall(node, context, loopRegionStack.at(-1));
+		const pathCall = getPathCall(node, context, loopRegions.at(-1));
 
 		if (pathCall) {
 			info.pathCalls.push(pathCall);

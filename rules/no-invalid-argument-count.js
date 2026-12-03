@@ -1,9 +1,10 @@
 import {isFunction} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getFunctionFromDefinition,
 	getIdentifierReference,
 	isGlobalIdentifier,
-	isTypeScriptExpressionWrapper,
+	getTypeScriptTypeAssertion,
 	memoizeByOptions,
 	unwrapChainAndTypeScriptExpression,
 } from './utils/index.js';
@@ -932,24 +933,23 @@ const isThisParameter = parameter =>
 	&& parameter.name === 'this';
 
 const getAssertedType = (node, callee) => {
-	while (node?.type === 'ChainExpression' || isTypeScriptExpressionWrapper(node)) {
-		if (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') {
-			const {typeAnnotation} = node;
-			// A self-referencing `typeof` assertion uses the callee's type before any call-site assertions.
-			if (
-				typeAnnotation.type === 'TSTypeQuery'
-				&& callee?.type === 'Identifier'
-				&& typeAnnotation.exprName.type === 'Identifier'
-				&& typeAnnotation.exprName.name === callee.name
-			) {
-				return;
-			}
-
-			return typeAnnotation;
-		}
-
-		node = node.expression;
+	const assertion = getTypeScriptTypeAssertion(node, {allowOptionalChain: true});
+	if (!assertion) {
+		return;
 	}
+
+	const {typeAnnotation} = assertion;
+	// A self-referencing `typeof` assertion uses the callee's type before any call-site assertions.
+	if (
+		typeAnnotation.type === 'TSTypeQuery'
+		&& callee?.type === 'Identifier'
+		&& typeAnnotation.exprName.type === 'Identifier'
+		&& typeAnnotation.exprName.name === callee.name
+	) {
+		return;
+	}
+
+	return typeAnnotation;
 };
 
 const getFunctionParameters = (callExpression, context) => {
@@ -961,7 +961,7 @@ const getFunctionParameters = (callExpression, context) => {
 		// A parameter initializer does not see bindings from the function body.
 		const variable = getIdentifierReference(callee, context.sourceCode.getScope(callee))?.resolved;
 		// Overload signatures can accept more arguments than the implementation declares.
-		if (variable?.defs.length !== 1 || variable.references.some(reference => reference.isWrite() && !reference.init)) {
+		if (variable?.defs.length !== 1 || hasWriteAfterInitialization(variable)) {
 			return;
 		}
 

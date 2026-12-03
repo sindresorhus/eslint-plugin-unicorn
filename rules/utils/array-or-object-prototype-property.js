@@ -7,11 +7,11 @@ import {
 @param {
 	{
 		object?: string,
-		method?: string,
-		methods?: string[],
+		property?: string,
+		properties?: string[],
 	}
 } [options]
-@returns {string}
+@returns {boolean | undefined}
 */
 function isPrototypeProperty(node, options) {
 	const {

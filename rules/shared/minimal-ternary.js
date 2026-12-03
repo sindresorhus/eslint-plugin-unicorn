@@ -518,7 +518,7 @@ export function getTypeSafetyToMinimize(consequent, alternate, context) {
 
 			const restParameter = consequentSignature.declaration.parameters.at(-1);
 			// Rest parameters checked as a group can correlate argument types that lose their relationship when combined.
-			if (restParameter?.dotDotDotToken) {
+			if (restParameter && 'dotDotDotToken' in restParameter && restParameter.dotDotDotToken) {
 				return consequentSignature === alternateSignature
 					&& canMinimizeRestCall(consequent, alternate, consequentSignature, {checker, parserServices});
 			}

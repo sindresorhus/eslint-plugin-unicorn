@@ -4,7 +4,7 @@ import isSameReference from './utils/is-same-reference.js';
 import {
 	getIndentString,
 	getLinebreak,
-	getLogicalExpressionOperands,
+	getLogicalEqualityComparisons,
 	hasPossibleSideEffect,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -18,11 +18,6 @@ const isSame = (nodeA, nodeB) => nodeA === nodeB || isSameReference(nodeA, nodeB
 const isConstant = node => node.type === 'Literal' || getStaticStringValue(node) !== undefined || isUndefined(node);
 
 const getDiscriminantCandidates = ({left, right}) => [left, right].filter(node => !isConstant(node));
-
-function getEqualityComparisons(node) {
-	const comparisons = getLogicalExpressionOperands(node, '||');
-	return comparisons.every(comparison => comparison.type === 'BinaryExpression' && comparison.operator === '===') ? comparisons : [];
-}
 
 function getCommonReferences(expressions, candidates) {
 	for (const {left, right} of expressions) {
@@ -41,7 +36,7 @@ function getStatements(statement) {
 	const ifStatements = [];
 	for (; statement && statement.type === 'IfStatement'; statement = statement.alternate) {
 		const {test} = statement;
-		const compareExpressions = getEqualityComparisons(test);
+		const compareExpressions = getLogicalEqualityComparisons(test, '||', ['===']);
 
 		if (compareExpressions.length === 0) {
 			break;

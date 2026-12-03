@@ -1,5 +1,4 @@
 import {
-	isCommaToken,
 	isSemicolonToken,
 	isClosingParenToken,
 	findVariable,
@@ -12,11 +11,14 @@ import {
 } from './fix/index.js';
 import {
 	isArrowFunctionBody,
+	isFunction,
 	isMethodCall,
 	isReferenceIdentifier,
-	functionTypes,
 } from './ast/index.js';
+import hasDirectEval from './shared/has-direct-eval.js';
 import {
+	containsNode,
+	hasWriteAfterInitialization,
 	hasCommentInRange,
 	needsSemicolon,
 	shouldAddParenthesesToExpressionStatementExpression,
@@ -25,11 +27,16 @@ import {
 	isArray,
 	isParenthesized,
 	getParentheses,
+	getListEndTokens,
+	getFunctionBodyReturnStatements,
 	getParenthesizedRange,
 	isFunctionSelfUsedInside,
 	isNodeMatches,
+	isSameBinding,
+	isSameReference,
 	assertToken,
 	getVisitorChildNodes,
+	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'no-for-each/error';
@@ -87,12 +94,11 @@ function shouldSwitchReturnStatementToBlockStatement(returnStatement) {
 	}
 }
 
-function getFixFunction(callExpression, functionInfo, context) {
+function getFixFunction(callExpression, returnStatements, context) {
 	const {sourceCode} = context;
 	const [callback] = callExpression.arguments;
 	const parameters = callback.params;
 	const iterableObject = callExpression.callee.object;
-	const {returnStatements} = functionInfo.get(callback);
 	const isOptionalObject = callExpression.callee.optional;
 	const ancestor = stripChainExpression(callExpression).parent;
 	const objectText = sourceCode.getText(iterableObject);
@@ -229,26 +235,23 @@ function getFixFunction(callExpression, functionInfo, context) {
 		//                         ^^
 		yield removeCallbackParentheses(fixer);
 
-		const [
-			penultimateToken,
-			lastToken,
-		] = sourceCode.getLastTokens(callExpression, 2);
+		const {closingToken, trailingCommaToken} = getListEndTokens(callExpression, context);
 
 		// The possible trailing comma token of `Array#forEach()` CallExpression
 		// foo.forEach(bar => {},)
 		//                      ^
-		if (isCommaToken(penultimateToken)) {
-			yield fixer.remove(penultimateToken);
+		if (trailingCommaToken) {
+			yield fixer.remove(trailingCommaToken);
 		}
 
 		// The closing parenthesis token of `Array#forEach()` CallExpression
 		// foo.forEach(bar => {})
 		//                      ^
-		yield fixer.remove(lastToken);
+		yield fixer.remove(closingToken);
 
 		// Close the parentheses added around a `class`/`function` loop body
 		if (shouldParenthesizeBody) {
-			yield fixer.insertTextAfter(lastToken, ')');
+			yield fixer.insertTextAfter(closingToken, ')');
 		}
 
 		for (const returnStatement of returnStatements) {
@@ -349,14 +352,29 @@ function isFunctionParametersSafeToFix(callbackFunction, {sourceCode, scope, cal
 function isFunctionParameterVariableReassigned(callbackFunction, sourceCode) {
 	return sourceCode.getDeclaredVariables(callbackFunction)
 		.filter(variable => variable.defs[0].type === 'Parameter')
-		.some(variable =>
-			variable.references.some(reference => !reference.init && reference.isWrite()));
+		.some(variable => hasWriteAfterInitialization(variable));
 }
 
-function isFixable(callExpression, {scope, functionInfo, sourceCode}) {
+function isFixableReceiver(callExpression, context) {
+	const receiver = unwrapTypeScriptExpression(callExpression.callee.object);
+	if (receiver.type === 'ArrayExpression') {
+		return true;
+	}
+
+	return (receiver.type === 'Identifier' || receiver.type === 'MemberExpression')
+		&& !containsNode(callExpression.arguments[0], context, node =>
+			node.type === receiver.type
+			&& (node.type === 'Identifier'
+				? isReferenceIdentifier(node, receiver.name) && isSameBinding(node, receiver, context)
+				: isSameReference(node, receiver)),
+		);
+}
+
+function getFixableReturnStatements(callExpression, scope, context) {
+	const {sourceCode} = context;
 	// Check `CallExpression`
 	if (callExpression.optional || callExpression.arguments.length !== 1) {
-		return false;
+		return;
 	}
 
 	// Check ancestors, we only fix `ExpressionStatement`
@@ -365,18 +383,19 @@ function isFixable(callExpression, {scope, functionInfo, sourceCode}) {
 		callOrChainExpression.parent.type !== 'ExpressionStatement'
 		&& !isArrowFunctionBody(callOrChainExpression)
 	) {
-		return false;
+		return;
 	}
 
 	// Check `CallExpression.arguments[0]`;
 	const [callback] = callExpression.arguments;
 	if (
 		// Leave non-function type to `no-array-callback-reference` rule
-		(callback.type !== 'FunctionExpression' && callback.type !== 'ArrowFunctionExpression')
+		!isFunction(callback)
 		|| callback.async
 		|| callback.generator
+		|| hasDirectEval(callback, context)
 	) {
-		return false;
+		return;
 	}
 
 	// Check `callback.params`
@@ -394,12 +413,25 @@ function isFixable(callExpression, {scope, functionInfo, sourceCode}) {
 			sourceCode,
 		})
 	) {
-		return false;
+		return;
+	}
+
+	const callbackScope = sourceCode.getScope(callback);
+	// A callback-local `var` would move into the enclosing function or script.
+	if (callbackScope.variables.some(variable => variable.defs.some(definition => definition.type === 'Variable' && definition.parent.kind === 'var'))) {
+		return;
 	}
 
 	// Check `ReturnStatement`s in `callback`
-	const {returnStatements} = functionInfo.get(callback);
-	return returnStatements.every(returnStatement => !isReturnStatementInContinueAbleNodes(returnStatement, callback)) && !isFunctionSelfUsedInside(callback, sourceCode.getScope(callback));
+	const returnStatements = [...getFunctionBodyReturnStatements(callback.body, sourceCode.visitorKeys)];
+	if (
+		returnStatements.some(returnStatement => isReturnStatementInContinueAbleNodes(returnStatement, callback))
+		|| isFunctionSelfUsedInside(callback, callbackScope, context)
+	) {
+		return;
+	}
+
+	return returnStatements;
 }
 
 const ignoredObjects = [
@@ -430,29 +462,7 @@ function isStrictCallbagBasicsNamespace(node, scope) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const functionStack = [];
-	const callExpressions = [];
-	const functionInfo = new Map();
 	const {sourceCode} = context;
-
-	context.on(functionTypes, node => {
-		functionStack.push(node);
-		functionInfo.set(node, {returnStatements: []});
-	});
-
-	context.onExit(functionTypes, () => {
-		functionStack.pop();
-	});
-
-	context.on('ReturnStatement', node => {
-		const currentFunction = functionStack.at(-1);
-		if (!currentFunction) {
-			return;
-		}
-
-		const {returnStatements} = functionInfo.get(currentFunction);
-		returnStatements.push(node);
-	});
 
 	context.on('CallExpression', node => {
 		// Check the cheap method-call shape before resolving scope, so the scope lookup
@@ -474,50 +484,33 @@ const create = context => {
 			return;
 		}
 
-		callExpressions.push({
-			node,
-			scope,
-			isKnownArrayReceiver: isArray(node.callee.object, context),
-		});
-	});
+		const iterable = node.callee;
+		const problem = {
+			node: iterable.property,
+			messageId: MESSAGE_ID_ERROR,
+		};
 
-	context.onExit('Program', function * () {
-		for (const {node, scope, isKnownArrayReceiver} of callExpressions) {
-			const iterable = node.callee;
-
-			const problem = {
-				node: iterable.property,
-				messageId: MESSAGE_ID_ERROR,
-			};
-
-			if (
-				!isKnownArrayReceiver
-				|| !isFixable(node, {
-					scope,
-					functionInfo,
-					sourceCode,
-				})
-			) {
-				yield problem;
-				continue;
-			}
-
-			const shouldUseSuggestion = iterable.optional && hasSideEffect(iterable, sourceCode);
-			const fix = getFixFunction(node, functionInfo, context);
-
-			if (shouldUseSuggestion) {
-				problem.suggest = [
-					{
-						messageId: MESSAGE_ID_SUGGESTION,
-						fix,
-					},
-				];
-			} else {
-				problem.fix = fix;
-			}
-
-			yield problem;
+		const returnStatements = isArray(iterable.object, context) && getFixableReturnStatements(node, scope, context);
+		// `forEach` captures the original length, while `for…of` can visit elements the callback adds.
+		if (!returnStatements || !isFixableReceiver(node, context)) {
+			return problem;
 		}
+
+		const shouldUseSuggestion = iterable.optional && hasSideEffect(iterable, sourceCode);
+		const fix = getFixFunction(node, returnStatements, context);
+
+		if (shouldUseSuggestion) {
+			problem.suggest = [
+				{
+					messageId: MESSAGE_ID_SUGGESTION,
+					fix,
+				},
+			];
+		} else {
+			problem.fix = fix;
+		}
+
+		return problem;
 	});
 };
 

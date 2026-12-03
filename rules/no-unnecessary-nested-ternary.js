@@ -1,7 +1,9 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {isFunction} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getConditionalExpressionChildText,
+	getFunctionReturnExpression,
 	getLogicalExpressionChildText,
 	getNegatedExpressionText,
 	getParenthesizedRange,
@@ -137,16 +139,7 @@ function getGuardExpression(functionNode) {
 		return;
 	}
 
-	let expression = functionNode.body;
-	if (expression.type === 'BlockStatement') {
-		if (expression.body.length !== 1 || expression.body[0].type !== 'ReturnStatement' || !expression.body[0].argument) {
-			return;
-		}
-
-		expression = expression.body[0].argument;
-	}
-
-	return expression;
+	return getFunctionReturnExpression(functionNode);
 }
 
 function getLocalGuard(node, context) {
@@ -163,7 +156,7 @@ function getLocalGuard(node, context) {
 
 	// This is a shallow proof of a comparison-returning local guard, not general interprocedural purity analysis.
 	const expression = getGuardExpression(functionNode);
-	if (!expression || (definition.type === 'Variable' && definition.parent.kind !== 'const') || variable.references.some(reference => !reference.init && reference.isWrite())) {
+	if (!expression || (definition.type === 'Variable' && definition.parent.kind !== 'const') || hasWriteAfterInitialization(variable)) {
 		return {unsupported: true};
 	}
 

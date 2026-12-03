@@ -389,20 +389,20 @@ Suggestion 1/1: Replace \`3.141\` with \`Math.PI\`.:
 
 `;
 
-exports[`prefer-math-constants > invalid(30): const x = 3.14 satisfies number; 1`] = `
+exports[`prefer-math-constants > invalid(30): const x = calculate(3.14) satisfies number; 1`] = `
 
-  1 | const x = 3.14 satisfies number;
+  1 | const x = calculate(3.14) satisfies number;
 
 `;
 
-exports[`prefer-math-constants > invalid(30): const x = 3.14 satisfies number; 2`] = `
+exports[`prefer-math-constants > invalid(30): const x = calculate(3.14) satisfies number; 2`] = `
 
 Message:
-> 1 | const x = 3.14 satisfies number;
-    |           ^^^^ Prefer \`Math.PI\` over the approximate value \`3.14\`.
+> 1 | const x = calculate(3.14) satisfies number;
+    |                     ^^^^ Prefer \`Math.PI\` over the approximate value \`3.14\`.
 
 Suggestion 1/1: Replace \`3.14\` with \`Math.PI\`.:
-  1 | const x = Math.PI satisfies number;
+  1 | const x = calculate(Math.PI) satisfies number;
 
 `;
 

@@ -22,6 +22,7 @@ nodeTest('URL and base sequences preserve return and assignment validation resul
 		['("http://[", "relative"), ("invalid", "https://example.com")', true],
 		['("https://example.com", "http://["), ("https://example.com", "invalid")', false],
 		['"https://example.com"', true],
+		['["https://example.com"]', true],
 		['"http://["', false],
 	]) {
 		for (const positive of [false, true]) {
@@ -78,6 +79,12 @@ const typescript = code => ({
 test({
 	valid: [
 		function_('const input = Symbol("url"); try { new URL(input); return true; } catch { return false; }'),
+		function_('const input = Symbol("url"); const alias = input; try { new URL(alias); return true; } catch { return false; }'),
+		function_('const input = Symbol("url"); try { new URL((0, input)); return true; } catch { return false; }'),
+		function_('const input = Symbol("url"); const alias = (0, input); try { new URL(alias); return true; } catch { return false; }'),
+		function_('const input = Symbol("url"); const parts = [input]; try { new URL(parts); return true; } catch { return false; }'),
+		function_('const parts = [Symbol("url")]; const alias = parts; try { new URL(value, alias); return true; } catch { return false; }'),
+		function_('const input = {toString: 1}; const alias = input; const base = alias; try { new URL(value, base); return true; } catch { return false; }'),
 		function_('const base = Symbol.iterator; try { new URL(value, base); return false; } catch { return true; }'),
 		'const input = Symbol.for("url"); let valid; try { new URL([input]); valid = true; } catch { valid = false; }',
 		typescript(function_('const input = Symbol.iterator as unknown as string; try { new URL(input!); return true; } catch { return false; }')),
@@ -88,8 +95,8 @@ test({
 		typescript('declare const input: string; function test() { try { new URL(input); return true; } catch { return false; } }'),
 	],
 	invalid: ['"https://example.com"', interpolatedTemplateLiteral].map(initializer => ({
-		code: function_(`const input = ${initializer}; try { new URL(input); return true; } catch { return false; }`),
-		output: function_(`const input = ${initializer}; return URL.canParse(input);`),
+		code: function_(`const input = ${initializer}; const alias = input; try { new URL(alias); return true; } catch { return false; }`),
+		output: function_(`const input = ${initializer}; const alias = input; return URL.canParse(alias);`),
 		errors: [{messageId: 'prefer-url-can-parse'}],
 	})),
 });

@@ -1,14 +1,12 @@
-import regjsparser from 'regjsparser';
 import {isMethodCall, getStaticStringValue, isRegexLiteral} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
+import {getSingleRegExpValue, parseRegExp} from './shared/regexp-ast.js';
 import {
 	getMemberExpressionObjectText,
 	getParenthesizedRange,
 	getParenthesizedText,
 	wouldRemoveComments,
 } from './utils/index.js';
-
-const {parse: parseRegExp} = regjsparser;
 
 const MESSAGE_ID = 'prefer-single-replace';
 const messages = {
@@ -55,21 +53,12 @@ function escapeCharacterClassCharacter(character, isFirst, isLast) {
 	return character;
 }
 
-// Returns the single literal character a regex node matches, or `undefined`.
-function getRegexCharacter(node) {
-	if (node.type === 'value') {
-		return String.fromCodePoint(node.codePoint);
-	}
+/**
+Get the single literal character a global regex matches.
 
-	if (
-		node.type === 'characterClass'
-		&& !node.negative
-		&& node.body.length === 1
-	) {
-		return getRegexCharacter(node.body[0]);
-	}
-}
-
+@param {{pattern: string, flags: string}} regex
+@returns {string | undefined}
+*/
 function getRegexLiteralCharacter({pattern, flags}) {
 	if (!flags.includes('g')) {
 		return;
@@ -81,15 +70,9 @@ function getRegexLiteralCharacter({pattern, flags}) {
 		}
 	}
 
-	let tree;
-	try {
-		tree = parseRegExp(pattern, flags, {namedGroups: true, lookbehind: true});
-	} catch {
-		// Invalid regular expression.
-		return;
-	}
-
-	return getRegexCharacter(tree);
+	const tree = parseRegExp(pattern, flags);
+	const value = tree && getSingleRegExpValue(tree);
+	return value ? String.fromCodePoint(value.codePoint) : undefined;
 }
 
 // Returns the single character a `replace`/`replaceAll` call globally replaces, or `undefined`.

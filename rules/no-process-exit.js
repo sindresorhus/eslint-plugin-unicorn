@@ -1,11 +1,21 @@
-import {getStaticStringValue, isCallExpression, isMethodCall} from './ast/index.js';
+import {isMethodCall} from './ast/index.js';
+import {isImportOf, isRequireOf} from './utils/index.js';
 
 const MESSAGE_ID = 'no-process-exit';
 const messages = {
 	[MESSAGE_ID]: 'Only use `process.exit()` in CLI apps. Throw an error instead.',
 };
 
-const isWorkerThreads = node => ['node:worker_threads', 'worker_threads'].includes(getStaticStringValue(node));
+const workerThreadsModules = new Set(['node:worker_threads', 'worker_threads']);
+
+// `addListener` is a documented alias of `on`, the `prepend*` ones register the same way.
+const isProcessEventHandler = node => isMethodCall(node, {
+	object: 'process',
+	methods: ['on', 'once', 'addListener', 'prependListener', 'prependOnceListener'],
+	minimumArguments: 1,
+	optionalCall: false,
+	optionalMember: false,
+});
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -17,76 +27,44 @@ const create = context => {
 		return;
 	}
 
-	// Track how many `process.on`/`process.once` (and alias) handler calls we're currently inside.
-	// A counter (not a single node) is needed so a nested/sibling handler doesn't end the enclosing context.
-	let processEventHandlerDepth = 0;
-
-	// Only report if it's outside a worker thread context. See #328.
-	let isRequiredWorkerThreadsModule = false;
-	const problemNodes = [];
-
-	// `addListener` is a documented alias of `on`, the `prepend*` ones register the same way
-	const isProcessEventHandler = node => isMethodCall(node, {
-		object: 'process',
-		methods: ['on', 'once', 'addListener', 'prependListener', 'prependOnceListener'],
-		minimumArguments: 1,
-		optionalCall: false,
-		optionalMember: false,
-	});
-
-	// `require('worker_threads')`
-	context.on('CallExpression', callExpression => {
-		if (
-			isCallExpression(callExpression, {name: 'require', argumentsLength: 1, optional: false})
-			&& isWorkerThreads(callExpression.arguments[0])
-		) {
-			isRequiredWorkerThreadsModule = true;
+	// An import or require of `worker_threads` discards pending reports for the whole file. See #328.
+	/**
+	@type {import('estree').CallExpression[] | undefined}
+	*/
+	let pending = [];
+	context.on('ImportDeclaration', node => {
+		if (isImportOf(node, workerThreadsModules)) {
+			pending = undefined;
 		}
 	});
 
-	// `import workerThreads from 'worker_threads'`
-	context.on('ImportDeclaration', importDeclaration => {
-		if (
-			importDeclaration.source.type === 'Literal'
-			&& isWorkerThreads(importDeclaration.source)
-		) {
-			isRequiredWorkerThreadsModule = true;
-		}
-	});
-
-	// Check `process.on` / `process.once` (and alias) call
 	context.on('CallExpression', node => {
-		if (isProcessEventHandler(node)) {
-			processEventHandlerDepth++;
+		if (!pending) {
+			return;
 		}
-	});
-	context.onExit('CallExpression', node => {
-		if (isProcessEventHandler(node)) {
-			processEventHandlerDepth--;
-		}
-	});
 
-	// Check `process.exit` call
-	context.on('CallExpression', node => {
+		if (isRequireOf(node, workerThreadsModules)) {
+			pending = undefined;
+			return;
+		}
+
+		// Check `process.exit()` calls outside any enclosing event registration.
 		if (
-			processEventHandlerDepth === 0
-			&& isMethodCall(node, {
+			isMethodCall(node, {
 				object: 'process',
 				method: 'exit',
 				optionalCall: false,
 				optionalMember: false,
 			})
+			// Check each enclosing registration so nested or sibling handlers cannot end the exemption.
+			&& context.sourceCode.getAncestors(node).every(ancestor => !isProcessEventHandler(ancestor))
 		) {
-			problemNodes.push(node);
+			pending.push(node);
 		}
 	});
 
 	context.onExit('Program', function * () {
-		if (isRequiredWorkerThreadsModule) {
-			return;
-		}
-
-		for (const node of problemNodes) {
+		for (const node of pending ?? []) {
 			yield {
 				node,
 				messageId: MESSAGE_ID,

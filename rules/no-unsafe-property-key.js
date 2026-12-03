@@ -8,6 +8,7 @@ import {
 } from './utils/type-helpers.js';
 import {
 	getStaticValueIfNoSideEffects,
+	getVariableInitializerFromDefinition,
 	isArray,
 	isGlobalIdentifier,
 	withTypeInformation,
@@ -363,17 +364,7 @@ function getConstantIdentifierValueNode(variable, visitedVariables) {
 		return;
 	}
 
-	const [definition] = variable.defs;
-	if (
-		definition.type !== 'Variable'
-		|| definition.parent.kind !== 'const'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-	) {
-		return;
-	}
-
-	return definition.node.init;
+	return getVariableInitializerFromDefinition(variable.defs[0], 'const');
 }
 
 function getIdentifierStaticPropertyKeyType(node, context, visitedVariables) {

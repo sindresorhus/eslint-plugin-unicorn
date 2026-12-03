@@ -5,11 +5,13 @@ import {
 	isEmptyObjectExpression,
 	isFunction,
 	isLoop,
+	isReturnOrThrowStatement,
 } from '../ast/index.js';
 import isGlobalIdentifier from './is-global-identifier.js';
 import {getStaticValueForControlFlow, isSafeStaticPassThroughCall} from './get-static-value.js';
 import unwrapTypeScriptExpression, {isTypeScriptExpressionWrapper} from './unwrap-typescript-expression.js';
 import getVisitorChildNodes from './get-visitor-child-nodes.js';
+import {isUsingDeclaration} from './using-declarations.js';
 
 /**
 @import * as ESLint from 'eslint';
@@ -30,7 +32,6 @@ export const isProcessExitCall = (node, context) => {
 		&& isGlobalIdentifier(callee.object, context);
 };
 
-const isReturnOrThrowStatement = node => node.type === 'ReturnStatement' || node.type === 'ThrowStatement';
 const isThrowStatement = node => node.type === 'ThrowStatement';
 const isNeverExiting = () => false;
 
@@ -190,8 +191,6 @@ export const isDefinitelyNotThrowingReference = (node, context) => {
 
 	return isDefinitelyNotThrowingExpression(node, context);
 };
-
-const isUsingDeclaration = node => node.kind === 'using' || node.kind === 'await using';
 
 const isDefinitelyNotThrowingStatement = (node, context) => {
 	if (node.type === 'ExpressionStatement') {
@@ -1357,7 +1356,7 @@ export function isProcessExitBranchAtStart(branch, context, checkTryStatements =
 		return isProcessExitVariableDeclarationAtStart(branch, context);
 	}
 
-	if (branch.type === 'ReturnStatement' || branch.type === 'ThrowStatement') {
+	if (isReturnOrThrowStatement(branch)) {
 		return Boolean(branch.argument && isProcessExitExpressionAtStart(branch.argument, context));
 	}
 
@@ -1429,7 +1428,7 @@ export function isProcessExitBranch(branch, context, checkTryStatements = true, 
 	}
 
 	if (
-		(branch.type === 'ReturnStatement' || branch.type === 'ThrowStatement')
+		isReturnOrThrowStatement(branch)
 		&& branch.argument
 		&& isProcessExitExpression(branch.argument, context)
 	) {

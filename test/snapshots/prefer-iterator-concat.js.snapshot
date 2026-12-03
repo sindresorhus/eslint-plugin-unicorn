@@ -10,7 +10,7 @@ Message:
 > 1 | new Set([...foo, ...bar])
     |         ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(Iterator.concat(foo, bar))
 
 `;
@@ -112,7 +112,7 @@ Message:
 > 1 | Uint8Array.from([...foo, ...bar])
     |                 ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Uint8Array.from(Iterator.concat(foo, bar))
 
 `;
@@ -305,7 +305,7 @@ Message:
 > 1 | new Set([...(foo ? bar : baz), ...(qux)])
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(Iterator.concat((foo ? bar : baz), (qux)))
 
 `;
@@ -322,7 +322,7 @@ Message:
 > 1 | new Set((([...foo, ...bar])))
     |           ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(((Iterator.concat(foo, bar))))
 
 `;
@@ -348,7 +348,7 @@ Message:
 > 4 | ])
     | ^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(Iterator.concat(foo, bar))
 
 `;
@@ -365,7 +365,7 @@ Message:
 > 1 | Array.from([...(first, foo), ...(second, bar)])
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Array.from(Iterator.concat((first, foo), (second, bar)))
 
 `;
@@ -382,7 +382,7 @@ Message:
 > 1 | const result = <div>{Array.from([...foo, ...bar])}</div>;
     |                                 ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | const result = <div>{Array.from(Iterator.concat(foo, bar))}</div>;
 
 `;
@@ -450,7 +450,7 @@ Message:
 > 1 | Array.from([...(foo as number[]), ...(bar satisfies number[])]);
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Array.from(Iterator.concat((foo as number[]), (bar satisfies number[])));
 
 `;
@@ -467,7 +467,7 @@ Message:
 > 1 | new Set([...foo!, ...(<number[]>bar)]);
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(Iterator.concat(foo!, (<number[]>bar)));
 
 `;
@@ -535,7 +535,7 @@ Message:
 > 1 | new Set([...foo(), ...bar])
     |         ^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Set(Iterator.concat(foo(), bar))
 
 `;
@@ -631,7 +631,7 @@ Message:
 > 1 | function collect(text: String, values: string[]) { return Array.from([...text, ...values]); }
     |                                                                      ^^^^^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | function collect(text: String, values: string[]) { return Array.from(Iterator.concat(text, values)); }
 
 `;
@@ -648,7 +648,7 @@ Message:
 > 1 | new Int8Array([...foo, ...bar])
     |               ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Int8Array(Iterator.concat(foo, bar))
 
 `;
@@ -665,7 +665,7 @@ Message:
 > 1 | new Uint8Array([...foo, ...bar])
     |                ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Uint8Array(Iterator.concat(foo, bar))
 
 `;
@@ -682,7 +682,7 @@ Message:
 > 1 | new Float64Array([...foo, ...bar])
     |                  ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | new Float64Array(Iterator.concat(foo, bar))
 
 `;
@@ -699,7 +699,7 @@ Message:
 > 1 | Array.from([...foo, ...bar])
     |            ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Array.from(Iterator.concat(foo, bar))
 
 `;
@@ -716,7 +716,7 @@ Message:
 > 1 | Array.from([...foo, ...bar], )
     |            ^^^^^^^^^^^^^^^^ Use \`Iterator.concat(…)\` instead of creating a temporary array from spreads.
 
-Output:
+Suggestion 1/1: Use \`Iterator.concat(…)\`.:
   1 | Array.from(Iterator.concat(foo, bar), )
 
 `;

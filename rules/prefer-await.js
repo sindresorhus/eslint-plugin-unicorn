@@ -1,6 +1,7 @@
 import {getPropertyName} from '@eslint-community/eslint-utils';
 import {isDirectEvalCall, isDirective} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getIndentString,
 	getIndentUnit,
 	getLinebreak,
@@ -216,7 +217,7 @@ function getSuggestion(callExpression, context) {
 			return;
 		}
 
-		const kind = parameterVariable.references.some(reference => !reference.init && reference.isWrite()) ? 'let' : 'const';
+		const kind = hasWriteAfterInitialization(parameterVariable) ? 'let' : 'const';
 		initialStatement = `${kind} ${context.sourceCode.getText(parameter)} = await ${awaitArgumentText};`;
 	} else {
 		initialStatement = `await ${awaitArgumentText};`;

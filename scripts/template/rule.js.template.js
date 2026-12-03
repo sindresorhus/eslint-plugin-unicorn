@@ -1,5 +1,6 @@
 import {outdent} from 'outdent';
 import indentString from 'indent-string';
+import escapeString from '../../rules/utils/escape-string.js';
 
 const indent = (string, count) => indentString(string, count, {indent: '\t'});
 
@@ -80,7 +81,7 @@ const createConfig = data => outdent`
 		meta: {
 			type: '${data.type}',
 			docs: {
-				description: '${data.description}',
+				description: ${escapeString(data.description)},
 				recommended: 'unopinionated',
 			},
 			${data.fixableType ? `fixable: '${data.fixableType}',` : ''}

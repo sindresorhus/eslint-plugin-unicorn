@@ -1,6 +1,6 @@
 import {isNumericLiteral} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
-import {getAncestor, isTypeScriptConstAssertion} from './utils/index.js';
+import {getAncestor, isInTypeScriptLiteralContext} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'prefer-math-constants/error';
 const MESSAGE_ID_SUGGESTION = 'prefer-math-constants/suggestion';
@@ -45,9 +45,10 @@ const isNonReplaceable = node => {
 };
 
 function requiresTypeScriptConstant(node) {
-	const expression = node.parent.type === 'UnaryExpression' ? node.parent : node;
+	const {parent} = node;
+	const expression = parent.type === 'UnaryExpression' && (parent.operator === '-' || parent.operator === '+') ? parent : node;
 	// Implicitly numbered members and other enums, including imports in other files, can depend on a constant initializer.
-	return isTypeScriptConstAssertion(expression.parent) || Boolean(getAncestor(node, 'TSEnumMember'));
+	return isInTypeScriptLiteralContext(expression) || Boolean(getAncestor(node, 'TSEnumMember'));
 }
 
 /**

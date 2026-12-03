@@ -2,30 +2,28 @@ import isMemberExpression from './is-member-expression.js';
 import matchesNameConstraint from './matches-name-constraint.js';
 import {isCallExpression} from './call-or-new-expression.js';
 
+/**
+@typedef {(
+	// `isCallExpression` options
+	Pick<import('./call-or-new-expression.js').CallOptions, 'argumentsLength' | 'minimumArguments' | 'maximumArguments' | 'allowSpreadElement'>
+	// `isMemberExpression` options
+	& Pick<import('./is-member-expression.js').MemberOptions, 'object' | 'objects' | 'computed'>
+	& {method?: string, methods?: string[], optionalCall?: boolean, optionalMember?: boolean}
+)} MethodOptions
+*/
+
+/**
+@type {MethodOptions}
+*/
 const noOptions = {};
 
 /**
-@param {
-	{
-		// `isCallExpression` options
-		argumentsLength?: number,
-		minimumArguments?: number,
-		maximumArguments?: number,
-		optionalCall?: boolean,
-		allowSpreadElement?: boolean,
-
-		// `isMemberExpression` options
-		method?: string,
-		methods?: string[],
-		object?: string,
-		objects?: string[],
-		optionalMember?: boolean,
-		computed?: boolean
-	} | string | string[]
-} [options]
-@returns {string}
+@param {unknown} value
+@param {MethodOptions | string | string[]} [options]
+@returns {boolean}
 */
-export default function isMethodCall(node, options) {
+export default function isMethodCall(value, options) {
+	const node = /** @type {import('./ast-node.js').AstNode | undefined} */ (value);
 	// This is the most used AST check in the plugin, bail out on the node shape before touching the options.
 	if (node?.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') {
 		return false;

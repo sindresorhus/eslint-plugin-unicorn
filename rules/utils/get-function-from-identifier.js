@@ -1,23 +1,32 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {isFunction} from '../ast/index.js';
+import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
+import {hasWriteAfterInitialization} from './scope.js';
 import unwrapTypeScriptExpression from './unwrap-typescript-expression.js';
 
-function getFunctionFromDefinition(definition) {
-	if (definition.type === 'FunctionName') {
-		return isFunction(definition.node) ? definition.node : undefined;
-	}
+/**
+Get the function or class from a named definition or a direct variable initializer.
 
-	if (
-		definition.type === 'Variable'
-		&& definition.node.id === definition.name
-		// `init` is `null` for `let foo;` and `declare const foo`
-		&& definition.node.init
-	) {
-		const initializer = unwrapTypeScriptExpression(definition.node.init);
-		if (isFunction(initializer)) {
-			return initializer;
-		}
+@param {import('./get-const-variable-initializer.js').ScopeDefinition} definition
+*/
+export function getFunctionOrClassFromDefinition(definition) {
+	// A declaration such as `let foo;` or `declare const foo` has no initializer.
+	const node = definition.type === 'FunctionName' || definition.type === 'ClassName'
+		? definition.node
+		: unwrapTypeScriptExpression(getVariableInitializerFromDefinition(definition));
+	if (node && (isFunction(node) || node.type === 'ClassDeclaration' || node.type === 'ClassExpression')) {
+		return node;
 	}
+}
+
+/**
+Get a runtime function from a scope definition.
+
+@param {import('./get-const-variable-initializer.js').ScopeDefinition} definition
+*/
+export function getFunctionFromDefinition(definition) {
+	const node = getFunctionOrClassFromDefinition(definition);
+	return node && isFunction(node) ? node : undefined;
 }
 
 /**
@@ -27,7 +36,6 @@ This is a `function` declaration, or a variable (not destructured) initialized w
 
 @param {import('estree').Node} node - The identifier. Any other node returns `undefined`.
 @param {import('eslint').Rule.RuleContext} context
-@returns {import('estree').Function | undefined}
 
 @example
 ```
@@ -42,10 +50,7 @@ export default function getFunctionFromIdentifier(node, context) {
 	}
 
 	const variable = findVariable(context.sourceCode.getScope(node), node);
-	if (
-		!variable
-		|| variable.references.some(reference => reference.isWrite() && !reference.init)
-	) {
+	if (!variable || hasWriteAfterInitialization(variable)) {
 		return;
 	}
 
@@ -57,5 +62,3 @@ export default function getFunctionFromIdentifier(node, context) {
 
 	return getFunctionFromDefinition(definitions[0]);
 }
-
-export {getFunctionFromDefinition};

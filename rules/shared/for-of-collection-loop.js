@@ -1,5 +1,5 @@
 import {isEmptyArrayExpression} from '../ast/index.js';
-import {getVariableIdentifiers} from '../utils/index.js';
+import {getVariableIdentifiers, hasWriteAfterInitialization} from '../utils/index.js';
 
 /**
 Check if the node is an array pattern of two identifiers, like `[key, value]`.
@@ -87,8 +87,7 @@ Check whether a `for…of` declaration has a write to a `const` loop binding aft
 */
 export const hasWritesToConstForOfBindings = (node, context) =>
 	node.kind === 'const'
-	&& context.sourceCode.getDeclaredVariables(node).some(variable =>
-		variable.references.some(reference => !reference.init && reference.isWrite()));
+	&& context.sourceCode.getDeclaredVariables(node).some(variable => hasWriteAfterInitialization(variable));
 
 /**
 Check if any identifier of the variable is inside the node.

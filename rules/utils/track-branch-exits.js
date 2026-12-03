@@ -6,6 +6,10 @@ import {isProcessExitCallAlwaysEvaluated} from './is-branch-exit.js';
 @import * as ESTree from 'estree';
 */
 
+/**
+@typedef {{activeSegments: Set<ESLint.Rule.CodePathSegment>, terminatedSegments: WeakSet<ESLint.Rule.CodePathSegment>}} CodePathState
+*/
+
 const isInTryBlockWithFinallyAsLastStatement = node => {
 	let child = node;
 	let {parent} = node;
@@ -44,40 +48,39 @@ The returned predicate must only be queried after the branch's `IfStatement` has
 @returns {(branch: ESTree.Node | null | undefined) => boolean}
 */
 export default function trackBranchExits(context, isExitBranch) {
-	// One set of active segments per code path, so nested functions don't pollute the enclosing path.
-	const segmentSetStack = [];
-	const terminatedSegmentSetStack = [];
-	const currentSegments = () => segmentSetStack.at(-1);
-	const currentTerminatedSegments = () => terminatedSegmentSetStack.at(-1);
+	// Each code path owns its active and terminated segments, so nested functions don't pollute the enclosing path.
+	/**
+	@type {CodePathState[]}
+	*/
+	const codePaths = [];
+	const currentCodePath = () => /** @type {CodePathState} */ (codePaths.at(-1));
 	const branchTerminalSegments = new WeakMap();
 	const branchAlwaysExits = new WeakMap();
 	const reachableIfStatements = new WeakSet();
 
 	context.on('onCodePathStart', () => {
-		segmentSetStack.push(new Set());
-		terminatedSegmentSetStack.push(new WeakSet());
+		codePaths.push({activeSegments: new Set(), terminatedSegments: new WeakSet()});
 	});
 	context.on('onCodePathEnd', () => {
-		segmentSetStack.pop();
-		terminatedSegmentSetStack.pop();
+		codePaths.pop();
 	});
+	/**
+	@param {ESLint.Rule.CodePathSegment} segment
+	*/
 	const startSegment = segment => {
-		currentSegments().add(segment);
+		const {activeSegments, terminatedSegments} = currentCodePath();
+		activeSegments.add(segment);
 		if (
 			segment.prevSegments.length > 0
-			&& segment.prevSegments.every(previous => !previous.reachable || currentTerminatedSegments().has(previous))
+			&& segment.prevSegments.every(previous => !previous.reachable || terminatedSegments.has(previous))
 		) {
-			currentTerminatedSegments().add(segment);
+			terminatedSegments.add(segment);
 		}
 	};
 
-	context.on('onCodePathSegmentStart', startSegment);
-	context.on('onCodePathSegmentEnd', segment => {
-		currentSegments().delete(segment);
-	});
-	context.on('onUnreachableCodePathSegmentStart', startSegment);
-	context.on('onUnreachableCodePathSegmentEnd', segment => {
-		currentSegments().delete(segment);
+	context.on(['onCodePathSegmentStart', 'onUnreachableCodePathSegmentStart'], startSegment);
+	context.on(['onCodePathSegmentEnd', 'onUnreachableCodePathSegmentEnd'], segment => {
+		currentCodePath().activeSegments.delete(segment);
 	});
 
 	context.onExit('CallExpression', node => {
@@ -85,9 +88,10 @@ export default function trackBranchExits(context, isExitBranch) {
 			return;
 		}
 
-		for (const segment of currentSegments()) {
+		const {activeSegments, terminatedSegments} = currentCodePath();
+		for (const segment of activeSegments) {
 			if (segment.reachable) {
-				currentTerminatedSegments().add(segment);
+				terminatedSegments.add(segment);
 			}
 		}
 	});
@@ -96,18 +100,19 @@ export default function trackBranchExits(context, isExitBranch) {
 	// unreachable and the post-`if` merge point has no predecessors, which would otherwise make
 	// every branch look like it always exits. We don't analyze dead code, so skip those.
 	context.on('IfStatement', ifStatement => {
-		if ([...currentSegments()].some(segment => segment.reachable && !currentTerminatedSegments().has(segment))) {
+		const {activeSegments, terminatedSegments} = currentCodePath();
+		if ([...activeSegments].some(segment => segment.reachable && !terminatedSegments.has(segment))) {
 			reachableIfStatements.add(ifStatement);
 		}
 	});
 
 	// Snapshot each branch's terminal segments before the next branch or the code after the `if` starts.
 	context.onExit(['IfStatement > .consequent', 'IfStatement > .alternate'], branch => {
-		branchTerminalSegments.set(branch, new Set(currentSegments()));
+		branchTerminalSegments.set(branch, new Set(currentCodePath().activeSegments));
 	});
 
 	context.onExit('IfStatement', ifStatement => {
-		const postIfSegments = currentSegments();
+		const {activeSegments: postIfSegments} = currentCodePath();
 		for (const branch of [ifStatement.consequent, ifStatement.alternate]) {
 			if (!branch) {
 				continue;

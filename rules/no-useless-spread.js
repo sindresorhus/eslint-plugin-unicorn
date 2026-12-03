@@ -10,6 +10,7 @@ import {
 	getUnparenthesizedKeywordArgumentParent,
 	getParenthesizedRange,
 	getParenthesizedText,
+	getListEndTokens,
 	getNegatedExpressionText,
 	getIndentUnit,
 	getLinebreak,
@@ -27,6 +28,7 @@ import {
 	isCallOrNewExpression,
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
+	isReturnOrThrowStatement,
 	getStaticStringValue,
 } from './ast/index.js';
 
@@ -188,7 +190,7 @@ function * unwrapSingleArraySpread(fixer, arrayExpression, context) {
 	```
 	*/
 	if (
-		(keywordParent?.type === 'ReturnStatement' || keywordParent?.type === 'ThrowStatement')
+		isReturnOrThrowStatement(keywordParent)
 		&& !isOnSameLine(openingBracketToken, thirdToken, context)
 	) {
 		yield addParenthesesToReturnOrThrowExpression(fixer, keywordParent, context);
@@ -477,19 +479,16 @@ const create = context => {
 				const firstToken = sourceCode.getFirstToken(spreadObject);
 				yield fixer.remove(firstToken);
 
-				const [
-					penultimateToken,
-					lastToken,
-				] = sourceCode.getLastTokens(spreadObject, 2);
+				const {closingToken, trailingCommaToken} = getListEndTokens(spreadObject, context);
 
 				// `[...[foo]]`
 				//          ^
-				yield fixer.remove(lastToken);
+				yield fixer.remove(closingToken);
 
 				// `[...[foo,]]`
 				//          ^
-				if (isCommaToken(penultimateToken)) {
-					yield fixer.remove(penultimateToken);
+				if (trailingCommaToken) {
+					yield fixer.remove(trailingCommaToken);
 				}
 
 				// `[...[], 1]`

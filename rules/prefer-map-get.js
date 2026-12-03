@@ -28,11 +28,11 @@ const mapTypeNames = new Set(['Map', 'ReadonlyMap', 'WeakMap']);
 
 const hasSupportedMapValues = (receiver, allowNull, context) => withTypeInformation(receiver, context, ({type, checker, program}) => {
 	const symbol = getTypeSymbol(type);
-	if (!hasStrictNullChecks(program) || !mapTypeNames.has(symbol?.getName()) || !isDefaultLibrarySymbol(symbol, program)) {
+	if (!hasStrictNullChecks(program) || !symbol || !mapTypeNames.has(symbol.getName()) || !isDefaultLibrarySymbol(symbol, program)) {
 		return false;
 	}
 
-	const [, valueType] = checker.getTypeArguments(type);
+	const [, valueType] = checker.getTypeArguments(/** @type {import('typescript').TypeReference} */ (type));
 	if (!valueType || isUnknownType(valueType)) {
 		return false;
 	}

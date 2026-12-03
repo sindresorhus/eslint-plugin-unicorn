@@ -129,15 +129,15 @@ const combineTypeCallabilities = results => {
 	return results.every(result => result === callable) ? callable : nonCallable;
 };
 
-const getUnionTypeCallability = (type, checker, program, visitedTypes) =>
+const getUnionTypeCallability = (type, classify) =>
 	combineTypeCallabilities(
 		type.types
 			.filter(type => !isNullishType(type))
-			.map(type => getTypeCallability(type, checker, program, visitedTypes)),
+			.map(type => classify(type)),
 	);
 
-const getIntersectionTypeCallability = (type, checker, program, visitedTypes) => {
-	const results = new Set(type.types.map(type => getTypeCallability(type, checker, program, visitedTypes)));
+const getIntersectionTypeCallability = (type, classify) => {
+	const results = new Set(type.types.map(type => classify(type)));
 	if (results.has(callable)) {
 		return callable;
 	}
@@ -148,51 +148,47 @@ const getIntersectionTypeCallability = (type, checker, program, visitedTypes) =>
 const isInDeclaredModule = (node, sourceCode) =>
 	sourceCode.getAncestors(node).some(ancestor => ancestor.type === 'TSModuleDeclaration' && ancestor.declare);
 
-function getTypeCallability(type, checker, program, visitedTypes = new Set()) {
-	if (isIgnoredType(type)) {
-		return unknown;
+function getTypeCallability(type, checker, program) {
+	const activeTypes = new Set();
+
+	function classify(type) {
+		if (isIgnoredType(type)) {
+			return unknown;
+		}
+
+		// Defensive: TypeScript resolves circular constraints to no constraint, so a type does not reach itself. This guards against infinite recursion.
+		/* node:coverage ignore next 3 */
+		if (activeTypes.has(type)) {
+			return unknown;
+		}
+
+		activeTypes.add(type);
+		try {
+			if (type.isTypeParameter?.()) {
+				const constraint = type.getConstraint();
+				return constraint ? classify(constraint) : unknown;
+			}
+
+			if (type.isUnion()) {
+				return getUnionTypeCallability(type, classify);
+			}
+
+			if (isCallableType(type, program)) {
+				return callable;
+			}
+
+			if (type.isIntersection()) {
+				return getIntersectionTypeCallability(type, classify);
+			}
+
+			const constraint = checker.getBaseConstraintOfType(type);
+			return constraint && constraint !== type ? classify(constraint) : nonCallable;
+		} finally {
+			activeTypes.delete(type);
+		}
 	}
 
-	// Defensive: TypeScript resolves circular constraints to no constraint, so a type does not reach itself. This guards against infinite recursion.
-	/* node:coverage ignore next 3 */
-	if (visitedTypes.has(type)) {
-		return unknown;
-	}
-
-	visitedTypes.add(type);
-
-	if (type.isTypeParameter?.()) {
-		const constraint = type.getConstraint();
-		visitedTypes.delete(type);
-		return constraint ? getTypeCallability(constraint, checker, program, visitedTypes) : unknown;
-	}
-
-	if (type.isUnion()) {
-		const result = getUnionTypeCallability(type, checker, program, visitedTypes);
-		visitedTypes.delete(type);
-		return result;
-	}
-
-	if (isCallableType(type, program)) {
-		visitedTypes.delete(type);
-		return callable;
-	}
-
-	if (type.isIntersection()) {
-		const result = getIntersectionTypeCallability(type, checker, program, visitedTypes);
-		visitedTypes.delete(type);
-		return result;
-	}
-
-	const constraint = checker.getBaseConstraintOfType(type);
-	if (constraint && constraint !== type) {
-		const result = getTypeCallability(constraint, checker, program, visitedTypes);
-		visitedTypes.delete(type);
-		return result;
-	}
-
-	visitedTypes.delete(type);
-	return nonCallable;
+	return classify(type);
 }
 
 function getProblem(identifier, context, options, typeNode = identifier) {

@@ -1,3 +1,4 @@
+import {isNonArrowFunction} from '../ast/index.js';
 import getVisitorChildNodes from './get-visitor-child-nodes.js';
 
 /**
@@ -19,10 +20,7 @@ const isNodeContainsLexicalThis = (node, visitorKeys) => {
 		return true;
 	}
 
-	if (
-		node.type === 'FunctionDeclaration'
-		|| node.type === 'FunctionExpression'
-	) {
+	if (isNonArrowFunction(node)) {
 		// `this` inside non-arrow functions is rebound and does not affect outer arrows.
 		return false;
 	}

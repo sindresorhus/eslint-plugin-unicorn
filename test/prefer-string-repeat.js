@@ -2,9 +2,33 @@ import {test as nodeTest} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
+import checkedJavaScript from './utils/checked-javascript.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
+
+test({
+	valid: [],
+	invalid: [{
+		...checkedJavaScript('export const prefix = "    ";'),
+		errors: [{
+			messageId: 'prefer-string-repeat',
+			suggestions: [{messageId: 'replace', output: 'export const prefix = \' \'.repeat(4);'}],
+		}],
+	}],
+});
+
+test.typescript({
+	valid: [],
+	invalid: [
+		['const prefix = "    "; const literal: "    " = prefix;', 'const prefix = \' \'.repeat(4); const literal: "    " = prefix;'],
+		['declare function input(value: "    "): void; input("    ");', 'declare function input(value: "    "): void; input(\' \'.repeat(4));'],
+	].map(([code, output]) => ({
+		code,
+		filename: 'file.ts',
+		errors: [{messageId: 'prefer-string-repeat', suggestions: [{messageId: 'replace', output}]}],
+	})),
+});
 
 test.snapshot({
 	valid: [
@@ -133,7 +157,7 @@ test.typescript({
 	invalid: [
 		['declare function read(value: string): string; const options = [read("   ")] as const;', 'declare function read(value: string): string; const options = [read(\' \'.repeat(3))] as const;'],
 		['const options = {...{prefix: "   "}} as const;', 'const options = {...{prefix: \' \'.repeat(3)}} as const;'],
-	].map(([code, output]) => ({code, output, errors: [{messageId: 'prefer-string-repeat'}]})),
+	].map(([code, output]) => ({code, errors: [{messageId: 'prefer-string-repeat', suggestions: [{messageId: 'replace', output}]}]})),
 });
 
 test.snapshot({

@@ -48,7 +48,7 @@ element.addEventListener('click', event => {
 
 - Any event-control call inside a nested function is flagged, even when the function runs synchronously (for example, `array.map(() => event.preventDefault())`). Call it in the outer handler to make the synchronous timing explicit.
 - Any event-control call inside a generator handler is flagged, because calling the generator creates an iterator instead of running the handler body during event dispatch.
-- The check is not flow-sensitive. An event-control call is flagged whenever an `await` or `yield` appears earlier in source, even when they are in mutually exclusive branches that can never both run.
+- The check follows source order across `await`, `yield`, and `await using` cleanup, including across mutually exclusive branches.
 - Passing the whole `event` object to another function cannot be detected, so a late event-control call in that function is not reported:
 
 ```js

@@ -1,7 +1,7 @@
-import {isCommaToken} from '@eslint-community/eslint-utils';
 import {isExpressionStatement, isLiteral, isMethodCall} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
+	getListEndTokens,
 	getParenthesizedRange,
 	getParenthesizedText,
 	isLeftHandSide,
@@ -81,7 +81,7 @@ const unwrapNonAwaitedCallExpression = (callExpression, context) => function * (
 	yield fixer.replaceText(callExpression, text);
 };
 
-const switchToPromiseResolve = (callExpression, sourceCode) => function * (fixer) {
+const switchToPromiseResolve = (callExpression, context) => function * (fixer) {
 	/*
 	```
 	Promise.race([promise,])
@@ -98,24 +98,21 @@ const switchToPromiseResolve = (callExpression, sourceCode) => function * (fixer
 	//           ^ openingBracketToken
 	```
 	*/
-	const openingBracketToken = sourceCode.getFirstToken(arrayExpression);
+	const openingBracketToken = context.sourceCode.getFirstToken(arrayExpression);
 	/*
 	```
 	Promise.race([promise,])
-	//                   ^ penultimateToken
+	//                   ^ trailingCommaToken
 	//                    ^ closingBracketToken
 	```
 	*/
-	const [
-		penultimateToken,
-		closingBracketToken,
-	] = sourceCode.getLastTokens(arrayExpression, 2);
+	const {closingToken: closingBracketToken, trailingCommaToken} = getListEndTokens(arrayExpression, context);
 
 	yield fixer.remove(openingBracketToken);
 	yield fixer.remove(closingBracketToken);
 
-	if (isCommaToken(penultimateToken)) {
-		yield fixer.remove(penultimateToken);
+	if (trailingCommaToken) {
+		yield fixer.remove(trailingCommaToken);
 	}
 };
 
@@ -224,7 +221,6 @@ const create = context => {
 			},
 		};
 
-		const {sourceCode} = context;
 		// The unwrapped call is rebuilt from the promise node alone, so comments outside its copied range would be lost
 		const canUnwrap = !isLeftHandSide(callExpression)
 			&& !wouldRemoveComments(context, callExpression, [getParenthesizedRange(callExpression.arguments[0].elements[0], context)]);
@@ -261,7 +257,7 @@ const create = context => {
 			},
 			{
 				messageId: MESSAGE_ID_SUGGESTION_SWITCH_TO_PROMISE_RESOLVE,
-				fix: switchToPromiseResolve(callExpression, sourceCode),
+				fix: switchToPromiseResolve(callExpression, context),
 			},
 		].filter(Boolean);
 

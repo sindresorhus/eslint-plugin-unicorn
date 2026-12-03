@@ -13,7 +13,35 @@ test({
 		'class Holder { static make() {} } new Holder();',
 		'const Holder = class { static make() {} }; instance instanceof Holder;',
 		'new (class { static make() {} })();',
+		'class Holder { static make() {} } const Constructor = Holder; new Constructor();',
+		'class Holder { static make() {} } Reflect.construct(Holder, []);',
+		'class Holder { static make() {} } Reflect.construct(Other, [], Holder);',
+		'class Holder { static make() {} } Holder = replacement;',
+		'class Holder { static make() {} } Object.create(Holder.prototype);',
+		'class Holder { static make() {} } Holder.name;',
+		'class Holder { static make() {} } use(Holder);',
+		'class Holder { static make() {} } Holder.make = replacement;',
+		'let index = 0; class C { static value = ++index; static [++index] = true; } C.value;',
+		'class C { static value = 1; static value() {} } typeof C.value;',
+		'function describe() { return typeof this; } class Holder { static describe = describe; } Holder.describe();',
+		'function describe() { return typeof this; } class Holder { static describe = describe; static run() { return this.describe(); } } Holder.run();',
+		'function describe() { return typeof this; } class Holder { static describe = describe; } Holder.describe`text`;',
+		'const value = (class { static make() {} }).name;',
+		'function create() { return class { static make() {} }; }',
+		'const Holder = class { static make() {} }; Object.create(Holder["prototype"]);',
+		'export class Holder { static make() {} }',
+		'export default class { static make() {} }',
+		'export const Holder = class { static make() {} };',
+		'class Holder { static make() {} } export {Holder};',
+		'class Holder { static make() {} } export default Holder;',
+		'class Holder { static describe() { return this.name; } }',
+		'class Holder { static describe() { return this["name"]; } }',
+		'class Holder { static describe() { return typeof this; } }',
+		'class Holder { static describe() { return this.length; } }',
+		{code: 'class Holder { static make(value: string): string; static make(value: string) { return value; } }', languageOptions: {parser: parsers.typescript}},
 		{code: 'const Holder = class { static make() {} }; new (Holder as typeof Holder)();', languageOptions: {parser: parsers.typescript}},
+		{code: 'class Holder { static make() {} } function install(holder: Holder) {}', languageOptions: {parser: parsers.typescript}},
+		{code: 'class Holder { static make() {} } let holder: InstanceType<typeof Holder>;', languageOptions: {parser: parsers.typescript}},
 	].map(input => ({...(typeof input === 'string' ? {code: input} : input), errors: [{messageId: 'no-static-only-class'}]})),
 });
 
@@ -121,20 +149,20 @@ test.typescript({
 				class A {
 					static a
 					static b = 1
-					static [c] = 2
-					static [d]
+					static ["c"] = 2
+					static ["d"]
 					static e() {}
-					static [f]() {}
+					static ["f"]() {}
 				}
 			`,
 			output: outdent`
 				const A = {
 					a: undefined,
 					b : 1,
-					[c] : 2,
-					[d]: undefined,
+					["c"] : 2,
+					["d"]: undefined,
 					e() {},
-					[f]() {},
+					["f"]() {},
 				};
 			`,
 			errors: 1,
@@ -144,20 +172,20 @@ test.typescript({
 				class A {
 					static a;
 					static b = 1;
-					static [((c))] = ((2));
-					static [d];
+					static [(("c"))] = ((2));
+					static ["d"];
 					static e() {};
-					static [f]() {};
+					static ["f"]() {};
 				}
 			`,
 			output: outdent`
 				const A = {
 					a: undefined,
 					b : 1,
-					[((c))] : ((2)),
-					[d]: undefined,
+					[(("c"))] : ((2)),
+					["d"]: undefined,
 					e() {},
-					[f]() {},
+					["f"]() {},
 				};
 			`,
 			errors: 1,
@@ -169,10 +197,10 @@ test.typescript({
 				class /* */ A /* */ {
 					/* */ static /* */ a /* */; /* */
 					/* */ static /* */ b /* */ = /* */ 1 /* */; /* */
-					/* */ static /* */ [ /* */ c /* */ ] /* */ = /* */ 2 /* */;  /* */
-					/* */ static /* */ [/* */ d /* */] /* */;  /* */
+					/* */ static /* */ [ /* */ "c" /* */ ] /* */ = /* */ 2 /* */;  /* */
+					/* */ static /* */ [/* */ "d" /* */] /* */;  /* */
 					/* */ static /* */ /* */ e /* */ ( /* */ ) {/* */}/* */;  /* */
-					/* */ static /* */ [/* */ f /* */ ] /* */ ( /* */ ) {/* */ }/* */ ;  /* */
+					/* */ static /* */ [/* */ "f" /* */ ] /* */ ( /* */ ) {/* */ }/* */ ;  /* */
 				}
 				/* */
 			`,
@@ -181,10 +209,10 @@ test.typescript({
 				const /* */ A /* */ = {
 					/* */ /* */ a /* */: undefined, /* */
 					/* */ /* */ b /* */ : /* */ 1 /* */, /* */
-					/* */ /* */ [ /* */ c /* */ ] /* */ : /* */ 2 /* */,  /* */
-					/* */ /* */ [/* */ d /* */] /* */: undefined,  /* */
+					/* */ /* */ [ /* */ "c" /* */ ] /* */ : /* */ 2 /* */,  /* */
+					/* */ /* */ [/* */ "d" /* */] /* */: undefined,  /* */
 					/* */ /* */ /* */ e /* */ ( /* */ ) {/* */}/* */,  /* */
-					/* */ /* */ [/* */ f /* */ ] /* */ ( /* */ ) {/* */ }/* */ ,  /* */
+					/* */ /* */ [/* */ "f" /* */ ] /* */ ( /* */ ) {/* */ }/* */ ,  /* */
 				};
 				/* */
 			`,
@@ -197,12 +225,8 @@ test.typescript({
 				static b = this.a;
 			}
 		`),
-		// `this` in `key` should fixable
-		{
-			code: 'class A {static [this.a] = 1}',
-			output: 'const A = {[this.a] : 1,};',
-			errors: 1,
-		},
+		// `this` in a computed key does not give a known property name
+		noFixingCase('class A {static [this.a] = 1}'),
 		// This case should be fixable, but we simply check code of value includes `this`
 		noFixingCase(outdent`
 			class A {
@@ -237,6 +261,29 @@ test({
 		{
 			code: 'class A { static a() {} }',
 			output: 'const A = { a() {}, };',
+			errors: 1,
+		},
+		{
+			code: 'class A { static a() { return this.b(); } static b() { return "super"; } }',
+			output: 'const A = { a() { return this.b(); }, b() { return "super"; }, };',
+			errors: 1,
+		},
+		{
+			code: 'class A { static a() {} } A.a();',
+			output: 'const A = { a() {}, }; A.a();',
+			errors: 1,
+		},
+		{
+			code: 'let A = class { static a() {} }; A.a();',
+			output: 'let A = { a() {}, }; A.a();',
+			errors: 1,
+		},
+		{
+			code: 'class A { static run() { return super.call.call(() => 42); } } A.run();',
+			errors: 1,
+		},
+		{
+			code: 'class A { static get bindMethod() { return super["bind"]; } } A.bindMethod;',
 			errors: 1,
 		},
 		// A static field initializer can reference the class binding, which a `const` cannot
@@ -299,16 +346,18 @@ test({
 	valid: [],
 	invalid: [
 		...[
-			['const a = () => class {\n\tstatic x = 1;\n};', 'const a = () => ({\n\tx : 1,\n});'],
-			['const a = () => class {\n\tstatic x = 1;\n}', 'const a = () => ({\n\tx : 1,\n})'],
+			'const a = () => class {\n\tstatic x = 1;\n};',
+			'const a = () => class {\n\tstatic x = 1;\n}',
+		].map(code => ({code, errors: 1})),
+		...[
 			// The class starts the concise body, but is only part of it
 			['const a = () => class {\n\tstatic x = 1;\n}.x;', 'const a = () => ({\n\tx : 1,\n}).x;'],
 			// Already parenthesized
 			['const a = () => (class {\n\tstatic x = 1;\n}).x;', 'const a = () => ({\n\tx : 1,\n}).x;'],
 		].map(([code, output]) => ({code, output, errors: 1})),
 		...[
-			['const a = () => class {\n\tstatic x = 1;\n} as Foo;', 'const a = () => ({\n\tx : 1,\n}) as Foo;'],
-			['const a = () => class {\n\tstatic x = 1;\n}!;', 'const a = () => ({\n\tx : 1,\n})!;'],
+			['const a = () => (class {\n\tstatic x = 1;\n} as Foo).x;', 'const a = () => ({\n\tx : 1,\n} as Foo).x;'],
+			['const a = () => class {\n\tstatic x = 1;\n}!.x;', 'const a = () => ({\n\tx : 1,\n})!.x;'],
 		].map(([code, output]) => ({
 			code,
 			output,
@@ -318,31 +367,29 @@ test({
 	],
 });
 
-// `export default {…}` is an expression, a following `(`, `[`, `` ` ``, `+`, `-` or `/` would continue it instead of starting a new statement
+// Leave the exported class declaration intact, including when a following expression could continue an object literal.
 test({
 	valid: [],
 	invalid: [
 		...[
-			['(function () {})();', 'export default {\n\tx : 1,\n};\n(function () {})();'],
-			['[1, 2].forEach(fn);', 'export default {\n\tx : 1,\n};\n[1, 2].forEach(fn);'],
-			['`x`;', 'export default {\n\tx : 1,\n};\n`x`;'],
-			['+1;', 'export default {\n\tx : 1,\n};\n+1;'],
-			['/foo/.test(x);', 'export default {\n\tx : 1,\n};\n/foo/.test(x);'],
-		].map(([next, output]) => ({
+			'(function () {})();',
+			'[1, 2].forEach(fn);',
+			'`x`;',
+			'+1;',
+			'/foo/.test(x);',
+		].map(next => ({
 			code: 'export default class {\n\tstatic x = 1;\n}\n' + next,
-			output,
 			errors: 1,
 		})),
-		// Nothing follows, no semicolon is needed
+		// The exported class value is preserved even if no statement follows.
 		{
 			code: 'export default class {\n\tstatic x = 1;\n}',
-			output: 'export default {\n\tx : 1,\n}',
 			errors: 1,
 		},
-		// A statement that cannot continue an expression does not need one either
+		// The following unexported class can still be converted.
 		{
 			code: 'export default class {\n\tstatic x = 1;\n}\nclass B {\n\tstatic y = 2;\n}',
-			output: 'export default {\n\tx : 1,\n}\nconst B = {\n\ty : 2,\n};',
+			output: 'export default class {\n\tstatic x = 1;\n}\nconst B = {\n\ty : 2,\n};',
 			errors: 2,
 		},
 	],
@@ -390,7 +437,6 @@ test({
 		},
 		{
 			code: 'function run() { return class /* keep\ncomment */ {static value=1;} as {value: number}; }',
-			output: 'function run() { return { /* keep\ncomment */ value:1,} as {value: number}; }',
 			languageOptions: {parser: parsers.typescript},
 			errors: 1,
 		},

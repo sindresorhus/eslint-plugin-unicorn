@@ -6,6 +6,7 @@ import {
 	isGlobalIdentifier,
 	isSet,
 	isTypeScriptExpressionWrapper,
+	isTypeScriptTypeAssertion,
 	isValueNotUsable,
 } from './utils/index.js';
 import {createTypeCheckers} from './utils/type-helpers.js';
@@ -55,6 +56,9 @@ const setMethods = new Set([
 	'isDisjointFrom',
 ]);
 
+/**
+@type {Array<[name: string, methods: string[]]>}
+*/
 const temporalTypes = [
 	['Instant', ['add', 'subtract', 'round']],
 	['ZonedDateTime', ['add', 'subtract', 'with', 'round']],
@@ -232,7 +236,7 @@ function resolveReceiver(node, context, isSupportedType, visitedNodes = new Set(
 		return uncertainValue;
 	}
 
-	if (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') {
+	if (isTypeScriptTypeAssertion(node)) {
 		return isSupportedType(node) ? node : uncertainValue;
 	}
 

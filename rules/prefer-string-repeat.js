@@ -2,20 +2,21 @@ import {isStringLiteral} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import isJestInlineSnapshot from './shared/is-jest-inline-snapshot.js';
 import {
+	hasJavaScriptTypeChecking,
 	isInUnparenthesizedNewExpressionCallee,
+	isInTypeScriptLiteralContext,
 	isStringLiteralRequired,
-	isTypeScriptConstAssertion,
-	isTypeScriptExpressionWrapper,
+	isTypeScriptSource,
 } from './utils/index.js';
 
 const MESSAGE_ID = 'prefer-string-repeat';
+const MESSAGE_ID_SUGGESTION = 'replace';
 const messages = {
 	[MESSAGE_ID]: 'Use `String#repeat()` for repeated whitespace.',
+	[MESSAGE_ID_SUGGESTION]: 'Replace the literal with `String#repeat()`.',
 };
 
 const singleWhitespace = /^\s$/u;
-const literalTypeContainerTypes = new Set(['ArrayExpression', 'ObjectExpression', 'Property']);
-
 const namedEscapes = new Map([
 	['\t', String.raw`\t`],
 	['\n', String.raw`\n`],
@@ -51,32 +52,14 @@ function getRepeatedWhitespace(value, minimumRepetitions) {
 	return {character, count: value.length};
 }
 
-function isInLiteralTypeContext(node) {
-	// A const assertion or `satisfies` expression can require literal types in nested arrays and properties.
-	for (let {parent} = node; parent; {parent} = parent) {
-		if (isTypeScriptConstAssertion(parent) || parent.type === 'TSSatisfiesExpression') {
-			return true;
-		}
-
-		if (
-			!literalTypeContainerTypes.has(parent.type)
-			&& !isTypeScriptExpressionWrapper(parent)
-			&& !(parent.type === 'SpreadElement' && parent.parent.type === 'ArrayExpression')
-		) {
-			break;
-		}
-	}
-
-	return false;
-}
-
-function getProblem(node, value, context, minimumRepetitions) {
+function getProblem(node, value, needsJavaScriptTypeReview, context) {
 	if (isStringLiteralRequired(node) || isJestInlineSnapshot(node)) {
 		return;
 	}
 
+	const {minimumRepetitions} = context.options[0];
 	const repeatedWhitespace = getRepeatedWhitespace(value, minimumRepetitions);
-	if (!repeatedWhitespace || isInLiteralTypeContext(node)) {
+	if (!repeatedWhitespace || isInTypeScriptLiteralContext(node)) {
 		return;
 	}
 
@@ -85,13 +68,16 @@ function getProblem(node, value, context, minimumRepetitions) {
 		replacement = `(${replacement})`;
 	}
 
+	const fix = function * (fixer) {
+		yield fixSpaceAroundKeyword(fixer, node, context);
+		yield fixer.replaceText(node, replacement);
+	};
+
+	const needsTypeReview = needsJavaScriptTypeReview || isTypeScriptSource(node, context);
 	return {
 		node,
 		messageId: MESSAGE_ID,
-		* fix(fixer) {
-			yield fixSpaceAroundKeyword(fixer, node, context);
-			yield fixer.replaceText(node, replacement);
-		},
+		...(needsTypeReview ? {suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]} : {fix}),
 	};
 }
 
@@ -99,14 +85,14 @@ function getProblem(node, value, context, minimumRepetitions) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const {minimumRepetitions} = context.options[0];
+	const needsJavaScriptTypeReview = hasJavaScriptTypeChecking(context);
 
 	context.on('Literal', node => {
 		if (!isStringLiteral(node)) {
 			return;
 		}
 
-		return getProblem(node, node.value, context, minimumRepetitions);
+		return getProblem(node, node.value, needsJavaScriptTypeReview, context);
 	});
 
 	context.on('TemplateLiteral', node => {
@@ -119,7 +105,7 @@ const create = context => {
 
 		// An invalid escape sequence is only allowed in a tagged template, so `cooked` is always a string here
 		const [{value}] = node.quasis;
-		return getProblem(node, value.cooked, context, minimumRepetitions);
+		return getProblem(node, value.cooked, needsJavaScriptTypeReview, context);
 	});
 };
 
@@ -149,6 +135,7 @@ const config = {
 			recommended: 'unopinionated',
 		},
 		fixable: 'code',
+		hasSuggestions: true,
 		schema,
 		defaultOptions: [
 			{

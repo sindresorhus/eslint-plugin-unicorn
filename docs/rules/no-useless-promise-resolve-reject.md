@@ -23,6 +23,8 @@ Promise.resolve().then(() => log('t1')).then(() => log('t2'));
 // t1, 1, t2
 ```
 
+The `Promise.reject()` autofix skips `try`, `for…of`, and resource scopes because replacing it with `throw` can change error handling or cleanup.
+
 ## Examples
 
 ```js

@@ -15,7 +15,9 @@ This rule only reports variables where the initializer and all references can be
 
 Array-index keys are ignored because object key ordering does not always match `Map` iteration semantics.
 
-In TypeScript, the conversion is an editor suggestion because `Map#get()` can add `undefined` to the inferred value type.
+Bindings visible to direct `eval` are ignored.
+
+TypeScript and JavaScript with type annotations, `@ts-check`, or `checkJs` get suggestions because `Map#get()` can add `undefined` to the value type.
 
 ## Examples
 

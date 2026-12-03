@@ -7,7 +7,7 @@ import {
 	containsNode,
 	getCallArgumentText,
 	getCommentSafeProblem,
-	getConstVariableInitializer,
+	getConstVariableDeclarator,
 	isGlobalIdentifier,
 	isSameIdentifier,
 	isTypeOnlyDefinition,
@@ -98,17 +98,43 @@ const hasPotentiallyThrowingCoercion = (node, context) => {
 		|| isGlobalSymbolExpression(node, context);
 };
 
-const isUnsafeUrlArgumentNode = (node, argument, context) => {
-	// An argument or array element is coerced. A property receiver need not be.
-	const initializer = node === argument || node.parent.type === 'ArrayExpression'
-		? getConstVariableInitializer(unwrapChainAndTypeScriptExpression(node), context)
-		: undefined;
-	return hasPotentiallyThrowingCoercion(node, context)
+function getCoercedValue(node) {
+	node = unwrapChainAndTypeScriptExpression(node);
+	while (node.type === 'SequenceExpression') {
+		node = unwrapChainAndTypeScriptExpression(node.expressions.at(-1));
+	}
+
+	return node;
+}
+
+function hasUnsafeConstInitializer(node, context) {
+	const visited = new Set();
+	let declarator = getConstVariableDeclarator(getCoercedValue(node), context);
+	while (declarator) {
 		// A loop binding or ambient declaration without an initializer does not establish that coercion is safe.
-		|| (initializer !== undefined && (!initializer || hasPotentiallyThrowingCoercion(initializer, context)))
-		|| node.type === 'TaggedTemplateExpression'
-		|| (node.type === 'TemplateLiteral' && node.expressions.length > 0);
-};
+		if (!declarator.init || visited.has(declarator)) {
+			return true;
+		}
+
+		const value = getCoercedValue(declarator.init);
+		// Stringifying an array also coerces its elements. Do not follow arrays through bindings.
+		if (value.type === 'ArrayExpression' || hasPotentiallyThrowingCoercion(value, context)) {
+			return true;
+		}
+
+		visited.add(declarator);
+		declarator = getConstVariableDeclarator(value, context);
+	}
+
+	return false;
+}
+
+const isUnsafeUrlArgumentNode = (node, argument, context) =>
+	hasPotentiallyThrowingCoercion(node, context)
+	// An argument or array element is coerced. A property receiver need not be.
+	|| ((node === argument || node.parent.type === 'ArrayExpression') && hasUnsafeConstInitializer(node, context))
+	|| node.type === 'TaggedTemplateExpression'
+	|| (node.type === 'TemplateLiteral' && node.expressions.length > 0);
 
 const hasUnsafeUrlArgument = (newUrlExpression, context) =>
 	newUrlExpression.arguments.some(argument =>

@@ -1,6 +1,8 @@
 import {decodeHTMLAttribute} from 'entities';
 import {isStringLiteral} from './ast/index.js';
 import {getStaticValueForControlFlow, toLocation} from './utils/index.js';
+import {getRawHtmlAttributeValue, unquotedHtmlAttributeTokenPattern} from './shared/html-attribute-value.js';
+import {defaultHtmlTemplateDelimiters, getHtmlTemplateDelimiters} from './shared/html-template-syntax.js';
 
 const messages = {
 	invalid: 'Invalid `integrity` metadata `{{token}}`: {{reason}}',
@@ -78,9 +80,8 @@ function * getIntegrityProblems(node, value, location) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const templateSyntax = context.languageOptions?.templateEngineSyntax ?? context.languageOptions?.parserOptions?.templateEngineSyntax ?? {};
-	const configuredDelimiters = Array.isArray(templateSyntax) ? templateSyntax.map(({open}) => open) : Object.keys(templateSyntax);
-	const templateDelimiters = ['{{', '{%', '<%', '${', ...configuredDelimiters];
+	const templateSyntax = context.languageOptions?.templateEngineSyntax ?? context.languageOptions?.parserOptions?.templateEngineSyntax;
+	const templateDelimiters = [...defaultHtmlTemplateDelimiters, ...getHtmlTemplateDelimiters(templateSyntax)];
 	context.on(['Tag', 'ScriptTag'], node => {
 		if (
 			(node.type !== 'ScriptTag' && !['script', 'link'].includes(node.name.toLowerCase()))
@@ -90,24 +91,22 @@ const create = context => {
 		}
 
 		const attribute = node.attributes.find(attribute => attribute.key?.value?.toLowerCase() === 'integrity');
-		if (!attribute?.value || attribute.key.parts.length > 0 || attribute.value.parts.length > 0) {
+		if (!attribute || attribute.key.parts.length > 0) {
 			return;
 		}
 
-		const valueNode = attribute.value;
-		const [start] = context.sourceCode.getRange(valueNode);
-		// The HTML parser can stop an unquoted value at a slash.
-		const raw = attribute.startWrapper ? valueNode.value : context.sourceCode.text.slice(start).match(/^[^\t\n\f\r >]+/v)?.[0];
-		if (!raw) {
+		const attributeValue = getRawHtmlAttributeValue(attribute, context, unquotedHtmlAttributeTokenPattern);
+		if (!attributeValue?.value) {
 			return;
 		}
 
+		const {node: valueNode, value: raw, valueRange} = attributeValue;
 		const value = decodeHTMLAttribute(raw);
 		if (templateDelimiters.some(delimiter => raw.includes(delimiter) || value.includes(delimiter))) {
 			return;
 		}
 
-		return getIntegrityProblems(valueNode, value, toLocation([start, start + raw.length], context));
+		return getIntegrityProblems(valueNode, value, toLocation(valueRange, context));
 	});
 
 	context.on('JSXOpeningElement', node => {

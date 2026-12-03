@@ -1,8 +1,14 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isFunction, isMethodCall} from './ast/index.js';
+import {
+	getStaticStringValue,
+	isFunction,
+	isMethodCall,
+	isReturnOrThrowStatement,
+} from './ast/index.js';
 import {
 	getEvaluatedChildNodes,
 	getFunctionReturnExpression,
+	getVariableInitializerFromDefinition,
 	isBranchExit,
 	isProcessExitBranch,
 	trackBranchExits,
@@ -170,7 +176,23 @@ const isPromiseSettledResultArrayTypeAssertion = node =>
 	isTypeAssertion(node)
 	&& isUnsafePromiseSettledResultArrayTypeAnnotation(node.typeAnnotation);
 
-function isPromiseSettledResultVariable(node, context, visitedVariables) {
+/**
+@import {AstNode} from './ast/ast-node.js';
+@import {TSESTree} from '@typescript-eslint/types';
+@import {Rule, Scope} from 'eslint';
+*/
+
+/**
+@param {Extract<AstNode, {type: 'Identifier'}>} node
+@param {Rule.RuleContext} context
+@param {Set<Scope.Variable>} visitedVariables
+@param {{
+	matchesTypeAnnotation: (annotation: TSESTree.TSTypeAnnotation | undefined) => boolean,
+	matchesInitializer: (initializer: AstNode, context: Rule.RuleContext, visitedVariables: Set<Scope.Variable>) => boolean,
+}} checks
+@returns {boolean}
+*/
+function isPromiseResultVariable(node, context, visitedVariables, {matchesTypeAnnotation, matchesInitializer}) {
 	const variable = findVariable(context.sourceCode.getScope(node), node);
 	if (
 		!variable
@@ -183,49 +205,16 @@ function isPromiseSettledResultVariable(node, context, visitedVariables) {
 	visitedVariables.add(variable);
 
 	const [definition] = variable.defs;
-	const isPromiseSettledResult = Boolean(
-		isUnsafePromiseSettledResultArrayTypeAnnotation(definition.name?.typeAnnotation)
-		|| (
-			definition.type === 'Variable'
-			&& definition.parent.kind === 'const'
-			&& definition.node.id === definition.name
-			&& definition.node.init
-			&& isPromiseSettledResultArray(definition.node.init, context, visitedVariables)
-		),
-	);
-
-	visitedVariables.delete(variable);
-
-	return isPromiseSettledResult;
-}
-
-function isPromiseFulfilledResultVariable(node, context, visitedVariables) {
-	const variable = findVariable(context.sourceCode.getScope(node), node);
-	if (
-		!variable
-		|| visitedVariables.has(variable)
-		|| variable.defs.length !== 1
-	) {
-		return false;
+	const {name} = /** @type {Scope.Definition & {name: {typeAnnotation?: TSESTree.TSTypeAnnotation}}} */ (definition);
+	let matches = matchesTypeAnnotation(name?.typeAnnotation);
+	if (!matches) {
+		const initializer = getVariableInitializerFromDefinition(definition, 'const');
+		matches = initializer !== undefined && Boolean(matchesInitializer(initializer, context, visitedVariables));
 	}
 
-	visitedVariables.add(variable);
-
-	const [definition] = variable.defs;
-	const isPromiseFulfilledResult = Boolean(
-		isPromiseFulfilledResultArrayTypeAnnotation(definition.name?.typeAnnotation)
-		|| (
-			definition.type === 'Variable'
-			&& definition.parent.kind === 'const'
-			&& definition.node.id === definition.name
-			&& definition.node.init
-			&& isKnownFulfilledResultArray(definition.node.init, context, visitedVariables)
-		),
-	);
-
 	visitedVariables.delete(variable);
 
-	return isPromiseFulfilledResult;
+	return matches;
 }
 
 function isPromiseSettledResultArray(node, context, visitedVariables = new Set()) {
@@ -251,7 +240,10 @@ function isPromiseSettledResultArray(node, context, visitedVariables = new Set()
 		return false;
 	}
 
-	return isPromiseSettledResultVariable(node, context, visitedVariables);
+	return isPromiseResultVariable(node, context, visitedVariables, {
+		matchesTypeAnnotation: isUnsafePromiseSettledResultArrayTypeAnnotation,
+		matchesInitializer: isPromiseSettledResultArray,
+	});
 }
 
 const getIdentifierName = node => {
@@ -430,13 +422,8 @@ const isIfStatementFulfilledGuard = (node, child, statusContext) =>
 		)
 	);
 
-const isReturnOrThrowStatement = node => {
-	node = unwrapChainAndTypeScriptExpression(node);
-	return node?.type === 'ReturnStatement' || node?.type === 'ThrowStatement';
-};
-
 const isAlwaysExitingStatement = (node, context, branchAlwaysExits) => (
-	isBranchExit(node, context, branch => isReturnOrThrowStatement(branch) || branchAlwaysExits(branch))
+	isBranchExit(node, context, branch => isReturnOrThrowStatement(unwrapChainAndTypeScriptExpression(branch)) || branchAlwaysExits(branch))
 	|| isProcessExitBranch(node, context)
 );
 
@@ -482,7 +469,10 @@ function isKnownFulfilledResultArray(node, context, visitedVariables = new Set()
 	}
 
 	if (node.type === 'Identifier') {
-		return isPromiseFulfilledResultVariable(node, context, visitedVariables);
+		return isPromiseResultVariable(node, context, visitedVariables, {
+			matchesTypeAnnotation: isPromiseFulfilledResultArrayTypeAnnotation,
+			matchesInitializer: isKnownFulfilledResultArray,
+		});
 	}
 
 	return isFilterCall(node)

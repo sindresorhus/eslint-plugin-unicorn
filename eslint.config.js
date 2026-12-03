@@ -4,8 +4,10 @@ import jsdocPlugin from 'eslint-plugin-jsdoc';
 import eslintPlugin from 'eslint-plugin-eslint-plugin';
 import eslintPackageJson from 'eslint-package-json';
 import nodeStyleTextConfig from 'node-style-text/eslint-config';
+import nameReplacementsRule from './rules/name-replacements.js';
+import toEslintRule from './rules/rule/to-eslint-rule.js';
+import singleLineBlockCommentStyleRule from './rules/single-line-block-comment-style.js';
 import internalRules from './scripts/internal-rules/index.js';
-import eslintPluginUnicorn from './index.js';
 
 const disabledJsdocRules = Object.fromEntries(
 	Object.keys(jsdocPlugin.rules).map(name => [`jsdoc/${name}`, 'off']),
@@ -29,9 +31,9 @@ const xoConfig = xo().map(configBlock => {
 for (const configBlock of xoConfig) {
 	if (configBlock.plugins?.unicorn?.rules) {
 		// XO can lag local renamed rules, but inline disable comments must still validate in this repo.
-		configBlock.plugins.unicorn.rules['name-replacements'] = eslintPluginUnicorn.rules['name-replacements'];
+		configBlock.plugins.unicorn.rules['name-replacements'] = toEslintRule('name-replacements', nameReplacementsRule);
 		// TODO: Remove when XO uses a version that ignores `node:coverage` directives.
-		configBlock.plugins.unicorn.rules['single-line-block-comment-style'] = eslintPluginUnicorn.rules['single-line-block-comment-style'];
+		configBlock.plugins.unicorn.rules['single-line-block-comment-style'] = toEslintRule('single-line-block-comment-style', singleLineBlockCommentStyleRule);
 	}
 
 	const capitalizedComments = configBlock.rules?.['capitalized-comments'];

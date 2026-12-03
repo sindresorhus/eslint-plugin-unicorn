@@ -1,6 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {isNewExpression} from '../ast/index.js';
 import isGlobalIdentifier from './is-global-identifier.js';
+import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
 import {getTypeReferenceDefinition} from './type-helpers.js';
 import {
 	getTypeSymbol,
@@ -134,18 +135,8 @@ const getTypesFromVariable = (node, context, visitedVariables) => {
 
 	const [definition] = variable.defs;
 	const annotationTypes = getTypesFromTypeAnnotation(definition.name?.typeAnnotation, context);
-	let types;
-
-	if (annotationTypes) {
-		types = annotationTypes;
-	} else if (
-		definition.type === 'Variable'
-		&& definition.parent.kind === 'const'
-		&& definition.node.id === definition.name
-		&& definition.node.init
-	) {
-		types = getBuiltinCollectionTypes(definition.node.init, context, visitedVariables);
-	}
+	const initializer = annotationTypes ? undefined : getVariableInitializerFromDefinition(definition, 'const');
+	const types = initializer ? getBuiltinCollectionTypes(initializer, context, visitedVariables) : annotationTypes;
 
 	visitedVariables.delete(variable);
 
@@ -202,23 +193,12 @@ const getBuiltinCollectionType = (node, context) => {
 		return;
 	}
 
-	let hasMapType = false;
-	let hasSetType = false;
-
 	// `types` only ever holds names from `mapTypes` and `setTypes`
-	for (const type of types) {
-		if (mapTypes.has(type)) {
-			hasMapType = true;
-		} else {
-			hasSetType = true;
-		}
+	if (types.isSubsetOf(mapTypes)) {
+		return 'Map';
 	}
 
-	if (hasMapType && hasSetType) {
-		return;
-	}
-
-	return hasMapType ? 'Map' : 'Set';
+	return types.isSubsetOf(setTypes) ? 'Set' : undefined;
 };
 
 const isBuiltinSet = (node, context) => getBuiltinCollectionType(node, context) === 'Set';

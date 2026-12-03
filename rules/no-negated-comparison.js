@@ -1,3 +1,4 @@
+import {isReturnOrThrowStatement} from './ast/index.js';
 import {
 	removeParentheses,
 	fixSpaceAroundKeyword,
@@ -93,7 +94,7 @@ const getParentToParenthesize = (unaryExpression, context) => {
 	const bangToken = sourceCode.getFirstToken(unaryExpression);
 
 	if (
-		(parent?.type === 'ReturnStatement' || parent?.type === 'ThrowStatement')
+		isReturnOrThrowStatement(parent)
 		&& !isOnSameLine(bangToken, sourceCode.getTokenAfter(bangToken), context)
 	) {
 		return parent;

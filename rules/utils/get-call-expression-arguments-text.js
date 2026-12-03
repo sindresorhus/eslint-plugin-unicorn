@@ -1,23 +1,19 @@
 import {getCallExpressionTokens} from './get-call-or-new-expression-tokens.js';
 
 /**
-@import {TSESTree as ESTree} from '@typescript-eslint/types';
+@import {CallExpression} from '../ast/ast-node.js';
 @import * as ESLint from 'eslint';
 */
 
 /**
-Get the text of the arguments list of `CallExpression`.
+Get the source range between a call's parentheses, optionally excluding the trailing comma and text after it.
 
-@param {ESTree.CallExpression} callExpression - The `CallExpression` node.
 @param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
+@param {CallExpression} callExpression - The `CallExpression` node.
 @param {boolean} [includeTrailingComma = true] - Whether the trailing comma should be included.
-@returns {string}
+@returns {[number, number]}
 */
-export default function getCallExpressionArgumentsText(
-	context,
-	callExpression,
-	includeTrailingComma = true,
-) {
+export function getCallExpressionArgumentsRange(context, callExpression, includeTrailingComma = true) {
 	const {sourceCode} = context;
 	const {
 		openingParenthesisToken,
@@ -30,5 +26,17 @@ export default function getCallExpressionArgumentsText(
 		? closingParenthesisToken
 		: trailingCommaToken);
 
-	return sourceCode.text.slice(start, end);
+	return [start, end];
+}
+
+/**
+Get the text of the arguments list of `CallExpression`.
+
+@param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
+@param {CallExpression} callExpression - The `CallExpression` node.
+@param {boolean} [includeTrailingComma = true] - Whether the trailing comma should be included.
+@returns {string}
+*/
+export default function getCallExpressionArgumentsText(context, callExpression, includeTrailingComma = true) {
+	return context.sourceCode.text.slice(...getCallExpressionArgumentsRange(context, callExpression, includeTrailingComma));
 }

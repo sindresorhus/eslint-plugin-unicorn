@@ -3,6 +3,7 @@ import reservedIdentifiers from 'reserved-identifiers';
 import {getStaticStringValue, isInTypeQuery} from './ast/index.js';
 import {getArgumentRemovalRange, removeObjectProperty, replaceReferenceIdentifier} from './fix/index.js';
 import {
+	hasWriteAfterInitialization,
 	getIndentUnit,
 	getLinebreak,
 	getLineIndent,
@@ -36,7 +37,6 @@ const isInside = (node, parent, context) => {
 	return start >= parentStart && end <= parentEnd;
 };
 
-const hasWrites = variable => variable.references.some(reference => !reference.init && reference.isWrite());
 const isRuntimeReference = reference =>
 	reference.isValueReference !== false
 	&& !isInTypeQuery(reference.identifier);
@@ -75,7 +75,7 @@ function getValue(node, context) {
 	}
 
 	const variable = getVariable(node, context);
-	if (!variable || hasWrites(variable)) {
+	if (!variable || hasWriteAfterInitialization(variable)) {
 		return;
 	}
 
@@ -267,7 +267,7 @@ function getArguments(target, parameter, context) {
 
 		const unwrapped = unwrapTypeScriptExpression(argument);
 		if (unwrapped?.type === 'Identifier' && isInside(call, target.node, context) && getVariable(unwrapped, context) === parameter.variable) {
-			if (hasWrites(parameter.variable)) {
+			if (hasWriteAfterInitialization(parameter.variable)) {
 				return;
 			}
 
@@ -365,7 +365,7 @@ function getLocalDefault(parameter, target, arguments_, context) {
 		return;
 	}
 
-	return `${hasWrites(parameter.variable) ? 'let' : 'const'} ${parameter.identifier.name} = ${context.sourceCode.getText(parameter.defaultNode)};`;
+	return `${hasWriteAfterInitialization(parameter.variable) ? 'let' : 'const'} ${parameter.identifier.name} = ${context.sourceCode.getText(parameter.defaultNode)};`;
 }
 
 function getReplacementText(identifier, value, context) {
@@ -406,7 +406,7 @@ function getReplacementText(identifier, value, context) {
 function canInlineValue(parameter, result, context) {
 	const {sourceCode} = context;
 	const {value, arguments_} = result;
-	if (!value || hasWrites(parameter.variable) || parameter.variable.references.some(({identifier}) =>
+	if (!value || hasWriteAfterInitialization(parameter.variable) || parameter.variable.references.some(({identifier}) =>
 		identifier.type === 'JSXIdentifier' || (identifier.name === '__proto__' && isShorthandPropertyValue(identifier)))) {
 		return false;
 	}

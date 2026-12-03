@@ -12,12 +12,14 @@ import {
 	withTypeInformation,
 } from './types.js';
 import {getStaticValueForControlFlow} from './get-static-value.js';
+import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
 import {
 	getJSDocumentTypeAnnotation,
 	getJSDocumentReturnType,
 	hasJSDocumentComments,
 } from './jsdoc-type.js';
 import {getEvaluatedChildNodes} from './get-visitor-child-nodes.js';
+import {hasWriteAfterInitialization} from './scope.js';
 import unwrapTypeScriptExpression, {hasTypeScriptTypeAssertion, isTypeScriptConstAssertion} from './unwrap-typescript-expression.js';
 
 const target = 'target';
@@ -168,18 +170,17 @@ function hasJSDocumentTypeReference(node, context, matches = hasJSDocumentBindin
 
 	if (node.type === 'Identifier') {
 		const variable = findVariable(context.sourceCode.getScope(node), node);
-		const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-		if (
-			definition?.type !== 'Variable'
-			|| definition.node.id !== definition.name
-			|| !definition.node.init
-			|| visitedVariables.has(variable)
-		) {
+		if (!variable || variable.defs.length !== 1 || visitedVariables.has(variable)) {
+			return false;
+		}
+
+		const initializer = getVariableInitializerFromDefinition(variable.defs[0]);
+		if (!initializer) {
 			return false;
 		}
 
 		visitedVariables.add(variable);
-		return hasJSDocumentTypeReference(definition.node.init, context, matches, visitedVariables);
+		return hasJSDocumentTypeReference(initializer, context, matches, visitedVariables);
 	}
 
 	if (isFunction(node) || classNodeTypes.has(node.type)) {
@@ -575,7 +576,7 @@ const isStableJSDocumentBinding = (node, context) => {
 	const initialized = definition?.type === 'Parameter'
 		|| (definition?.type === 'Variable' && definition.parent.kind !== 'var' && variable.references.some(reference => reference.init));
 
-	return initialized && variable.references.every(reference => !reference.isWrite() || reference.init);
+	return initialized && !hasWriteAfterInitialization(variable);
 };
 
 const getTypeFromJSDocumentAnnotation = (node, context, options) => {
@@ -626,18 +627,8 @@ const getTypeFromVariable = (node, context, options, visitedVariables) => {
 		typeFromAnnotation = combineUnionTypes([typeFromAnnotation, nullish], options);
 	}
 
-	let type = unknown;
-
-	if (typeFromAnnotation !== unknown) {
-		type = typeFromAnnotation;
-	} else if (
-		definition.type === 'Variable'
-		&& definition.parent.kind === 'const'
-		&& definition.node.id === definition.name
-		&& definition.node.init
-	) {
-		type = getType(definition.node.init, context, options, visitedVariables);
-	}
+	const initializer = typeFromAnnotation === unknown ? getVariableInitializerFromDefinition(definition, 'const') : undefined;
+	const type = initializer ? getType(initializer, context, options, visitedVariables) : typeFromAnnotation;
 
 	visitedVariables.delete(variable);
 
@@ -667,7 +658,7 @@ const getTypeFromFunctionCall = (node, context, options) => {
 	if (
 		!variable
 		|| variable.defs.length !== 1
-		|| variable.references.some(reference => reference.isWrite() && !reference.init)
+		|| hasWriteAfterInitialization(variable)
 	) {
 		return unknown;
 	}
@@ -686,11 +677,8 @@ const getTypeFromFunctionCall = (node, context, options) => {
 	let functionNode;
 	if (definition.type === 'FunctionName') {
 		functionNode = definition.node;
-	} else if (
-		definition.type === 'Variable'
-		&& definition.node.id === definition.name
-	) {
-		let initializer = definition.node.init;
+	} else {
+		let initializer = getVariableInitializerFromDefinition(definition);
 		while (
 			initializer?.type === 'TSSatisfiesExpression'
 			|| initializer?.type === 'TSNonNullExpression'
@@ -753,13 +741,9 @@ function getClassReferenceTypeFromScope(node, scope, options, visitedTypeReferen
 		visitedTypeReferenceDefinitions.add(definition);
 		let type = unknown;
 
-		if (
-			definition.type === 'Variable'
-			&& definition.parent.kind === 'const'
-			&& definition.node.id === definition.name
-			&& definition.node.init
-		) {
-			type = getClassReferenceTypeFromScope(definition.node.init, variable.scope, options, visitedTypeReferenceDefinitions);
+		const initializer = getVariableInitializerFromDefinition(definition, 'const');
+		if (initializer) {
+			type = getClassReferenceTypeFromScope(initializer, variable.scope, options, visitedTypeReferenceDefinitions);
 		} else if (definition.type === 'ClassName') {
 			type = getClassType(definition.node, variable.scope, options, visitedTypeReferenceDefinitions);
 		}

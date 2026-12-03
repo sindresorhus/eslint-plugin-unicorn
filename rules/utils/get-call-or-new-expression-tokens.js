@@ -1,8 +1,10 @@
-import {isOpeningParenToken, isCommaToken} from '@eslint-community/eslint-utils';
+import {isOpeningParenToken} from '@eslint-community/eslint-utils';
 import isNewExpressionWithParentheses from './is-new-expression-with-parentheses.js';
+import getListEndTokens from './get-list-end-tokens.js';
 
 /**
-@import {TSESTree as ESTree} from '@typescript-eslint/types';
+@import {Node} from 'estree';
+@import {CallExpression, NewExpression} from '../ast/ast-node.js';
 @import * as ESLint from 'eslint';
 */
 
@@ -15,21 +17,18 @@ import isNewExpressionWithParentheses from './is-new-expression-with-parentheses
 */
 
 /**
-Get the `openingParenthesisToken`, `closingParenthesisToken`, and `trailingCommaToken` of `CallExpression`.
+Get the `openingParenthesisToken`, `closingParenthesisToken`, and `trailingCommaToken` of a call or constructor with an explicit argument list.
 
-@param {ESTree.CallExpression | ESTree.NewExpression} callOrNewExpression - The `CallExpression` or `newExpression` node.
+@param {CallExpression | NewExpression} callOrNewExpression - The `CallExpression` or `NewExpression` node.
 @param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
 @returns {Tokens}
 */
 function getCallOrNewExpressionTokens(callOrNewExpression, context) {
 	const {sourceCode} = context;
-	const startToken = callOrNewExpression.typeArguments ?? callOrNewExpression.callee;
-	const openingParenthesisToken = sourceCode.getTokenAfter(startToken, isOpeningParenToken);
-	const [
-		penultimateToken,
-		closingParenthesisToken,
-	] = sourceCode.getLastTokens(callOrNewExpression, 2);
-	const trailingCommaToken = isCommaToken(penultimateToken) ? penultimateToken : undefined;
+	const {callee, typeArguments} = callOrNewExpression;
+	const startNode = /** @type {Node} */ (typeArguments ?? callee);
+	const openingParenthesisToken = /** @type {ESLint.AST.Token} */ (sourceCode.getTokenAfter(startNode, isOpeningParenToken));
+	const {closingToken: closingParenthesisToken, trailingCommaToken} = getListEndTokens(callOrNewExpression, context);
 
 	return {
 		openingParenthesisToken,
@@ -41,9 +40,9 @@ function getCallOrNewExpressionTokens(callOrNewExpression, context) {
 /**
 Get the `openingParenthesisToken`, `closingParenthesisToken`, and `trailingCommaToken` of `NewExpression`.
 
-@param {ESTree.NewExpression} newExpression - The `newExpression` node.
+@param {NewExpression} newExpression - The `NewExpression` node.
 @param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
-@returns {Tokens}
+@returns {Tokens | {openingParenthesisToken?: undefined, closingParenthesisToken?: undefined, trailingCommaToken?: undefined}}
 */
 function getNewExpressionTokens(newExpression, context) {
 	if (!isNewExpressionWithParentheses(newExpression, context)) {
@@ -56,7 +55,7 @@ function getNewExpressionTokens(newExpression, context) {
 /**
 Get the `openingParenthesisToken`, `closingParenthesisToken`, and `trailingCommaToken` of `CallExpression`.
 
-@param {ESTree.CallExpression} callExpression - The `callExpression` node.
+@param {CallExpression} callExpression - The `CallExpression` node.
 @param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
 @returns {Tokens}
 */

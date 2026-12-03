@@ -1,5 +1,6 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {
+	isFunction,
 	isMethodCall,
 	isMemberExpression,
 } from './ast/index.js';
@@ -54,53 +55,42 @@ const isClassReference = (node, classNode, context) => {
 		&& variable.defs[0].node === classNode;
 };
 
-const isClassConstructor = (node, classNode) =>
-	node
-	&& node.parent.type === 'MethodDefinition'
-	&& node.parent.kind === 'constructor'
-	&& node.parent.value === node
-	&& classNode.body.body.includes(node.parent);
+function getConstructorClass(node) {
+	for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+		if (ancestor.type === 'ClassDeclaration' || ancestor.type === 'ClassExpression') {
+			return;
+		}
+
+		if (!isFunction(ancestor)) {
+			continue;
+		}
+
+		// An arrow keeps the constructor's `this`, but it can run after the constructor returned and re-capture the stack.
+		const method = ancestor.parent;
+		if (method.type === 'MethodDefinition' && method.kind === 'constructor' && method.value === ancestor && method.parent.type === 'ClassBody') {
+			return method.parent.parent;
+		}
+
+		return;
+	}
+}
 
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const classStack = [];
-	const thisScopeStack = [];
-
-	context.on(['ClassDeclaration', 'ClassExpression'], classNode => {
-		classStack.push(classNode);
-		thisScopeStack.push(classNode);
-	});
-
-	context.onExit(['ClassDeclaration', 'ClassExpression'], () => {
-		classStack.pop();
-		thisScopeStack.pop();
-	});
-
-	// An arrow function keeps the constructor's `this`, but it can run long after the constructor returned, and the call then re-captures the stack instead of being a redundant repeat
-	context.on(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'], functionNode => {
-		thisScopeStack.push(functionNode);
-	});
-
-	context.onExit(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'], () => {
-		thisScopeStack.pop();
-	});
-
 	context.on('CallExpression', callExpression => {
-		const errorClass = classStack.at(-1);
+		if (!isMethodCall(callExpression, {
+			object: 'Error',
+			method: 'captureStackTrace',
+			argumentsLength: 2,
+			optionalMember: false,
+		})) {
+			return;
+		}
 
-		if (!(
-			isSubclassOfBuiltinErrors(errorClass, context)
-			&& isClassConstructor(thisScopeStack.at(-1), errorClass)
-			&& isMethodCall(callExpression, {
-				object: 'Error',
-				method: 'captureStackTrace',
-				argumentsLength: 2,
-				optionalMember: false,
-			})
-			&& context.sourceCode.isGlobalReference(callExpression.callee.object)
-		)) {
+		const errorClass = getConstructorClass(callExpression);
+		if (!isSubclassOfBuiltinErrors(errorClass, context) || !context.sourceCode.isGlobalReference(callExpression.callee.object)) {
 			return;
 		}
 

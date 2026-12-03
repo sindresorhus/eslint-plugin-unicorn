@@ -5,6 +5,7 @@ import {
 } from '@eslint-community/eslint-utils';
 import {
 	getConstVariableInitializer,
+	getIdentifierReference,
 	getParentheses,
 	getParenthesizedRange,
 	getOnlyExpression,
@@ -18,10 +19,15 @@ import {
 	isSameBinding,
 	isSameReference,
 	isTypeParameterType,
+	isUnknownType,
 	hasUnparenthesizedOptionalChainElement,
+	isTypeScriptAnnotatedExpression,
 	isTypeScriptExpressionWrapper,
 	isTypeScriptSource,
+	getTypeScriptTypeAssertion,
 	isDefaultLibrarySymbol,
+	isOptionalSymbol,
+	getTypeSymbol,
 	getStaticValueIfNoSideEffects,
 	hasPossibleSideEffect,
 	hasPotentiallyMutableMemberAccess,
@@ -41,6 +47,7 @@ import {
 import {isArrayConcatInLoopCall} from './shared/array-concat-in-loop.js';
 import {getArrayRangeLength} from './shared/array-range.js';
 import {isBufferReference} from './shared/buffer-reference.js';
+import {isToArrayCall} from './shared/iterator-helpers.js';
 import {
 	getEmptyArrayDeclarator,
 	getForOfBinding,
@@ -80,11 +87,9 @@ const ignoredSliceCallee = [
 const arrayTypeNames = new Set(['Array', 'ReadonlyArray']);
 const knownNonArrayTypeNames = new Set(['ApolloLink', 'Buffer', ...typedArrayTypes, 'ArrayBuffer', 'SharedArrayBuffer']);
 const nonArrayFactoryNames = new Set(['String', 'Number', 'Boolean', 'BigInt', 'RegExp']);
-const unknownTypeNames = new Set(['any', 'error', 'unknown']);
 const arrayTypeAnnotationTypes = new Set(['TSArrayType', 'TSTupleType']);
 const transparentTypeAnnotationTypes = new Set(['TSTypeAnnotation', 'TSParenthesizedType']);
 const unknownTypeAnnotationTypes = new Set(['TSAnyKeyword', 'TSUnknownKeyword']);
-const typeAnnotationExpressionTypes = new Set(['TSAsExpression', 'TSTypeAssertion', 'TSSatisfiesExpression']);
 const nonArrayTypeAnnotationTypes = new Set([
 	'TSNeverKeyword',
 	'TSVoidKeyword',
@@ -158,9 +163,53 @@ function isNonIterableConstruction(node) {
 	);
 }
 
+function isNonIterableArrayLike(node, context) {
+	const isNonIterable = withTypeInformation(node, context, ({type, checker}) => {
+		// Use the iterator symbol exposed by the standard library, including its compiler-assigned name.
+		const iterator = checker.getStringType().getProperties().find(property => property.name.startsWith('__@iterator@'));
+		if (!iterator) {
+			return;
+		}
+
+		/**
+		@param {import('typescript').Type} type
+		*/
+		function hasNonIterableMember(type) {
+			if (type.isUnion()) {
+				return type.types.some(type => hasNonIterableMember(type));
+			}
+
+			if (isTypeParameterType(type)) {
+				const constraint = checker.getBaseConstraintOfType(type);
+				return Boolean(constraint && constraint !== type && hasNonIterableMember(constraint));
+			}
+
+			if (!type.getNumberIndexType() || !type.getProperty('length')) {
+				return false;
+			}
+
+			const property = type.getProperties().find(property => property.escapedName === iterator.escapedName);
+			return !property || isOptionalSymbol(property) || checker.getTypeOfSymbol(property).getCallSignatures().length === 0;
+		}
+
+		return hasNonIterableMember(type);
+	});
+	if (isNonIterable !== undefined) {
+		return isNonIterable;
+	}
+
+	const expression = unwrapChainAndTypeScriptExpression(node);
+	const declaration = expression.type === 'Identifier'
+		? getIdentifierReference(expression, context.sourceCode.getScope(expression))?.resolved?.defs[0]?.name
+		: undefined;
+	const type = getTypeScriptTypeAssertion(node)?.typeAnnotation ?? declaration?.typeAnnotation?.typeAnnotation;
+	const members = type?.type === 'TSUnionType' ? type.types : [type];
+	return members.some(type => type?.type === 'TSTypeReference' && isIdentifierNamed(type.typeName, 'ArrayLike'));
+}
+
 function shouldSkipArrayFromSource(node, context) {
-	node = unwrapChainAndTypeScriptExpression(node);
-	const source = unwrapChainAndTypeScriptExpression(getConstVariableInitializer(node, context) ?? node);
+	const expression = unwrapChainAndTypeScriptExpression(node);
+	const source = unwrapChainAndTypeScriptExpression(getConstVariableInitializer(expression, context) ?? expression);
 
 	return (
 		// Allow `Array.from({length})`
@@ -169,17 +218,12 @@ function shouldSkipArrayFromSource(node, context) {
 		|| (source.type === 'Literal' && typeof source.value !== 'string')
 		// `Array.from(new ArrayBuffer(8))` is `[]` but `[...new ArrayBuffer(8)]` throws
 		|| isNonIterableConstruction(source)
+		|| isNonIterableArrayLike(node, context)
 	);
 }
 
 const isArrayLiteral = node => node.type === 'ArrayExpression';
 const hasArrayHoles = node => node.elements.some(element => element?.type === undefined);
-const isToArrayCall = node => isMethodCall(node, {
-	method: 'toArray',
-	argumentsLength: 0,
-	optionalCall: false,
-	optionalMember: false,
-});
 const isPreferIteratorConcatArrayLiteral = node =>
 	isArrayLiteral(node)
 	&& node.elements.length >= 2
@@ -637,7 +681,7 @@ function getIdentifierAnnotationArrayState(node, context) {
 
 function getReceiverAnnotationArrayState(node, context) {
 	while (node) {
-		if (typeAnnotationExpressionTypes.has(node.type)) {
+		if (isTypeScriptAnnotatedExpression(node)) {
 			const state = getTypeAnnotationArrayState(node.typeAnnotation, context.sourceCode.getScope(node));
 
 			if (state !== undefined) {
@@ -662,8 +706,14 @@ function getReceiverAnnotationArrayState(node, context) {
 	}
 }
 
+/**
+@param {import('typescript').Type} type
+@param {import('typescript').TypeChecker} checker
+@param {import('typescript').Program} program
+@returns {boolean | undefined}
+*/
 function getTypeArrayState(type, checker, program) {
-	if (unknownTypeNames.has(type.intrinsicName)) {
+	if (isUnknownType(type)) {
 		return;
 	}
 
@@ -705,9 +755,10 @@ function getTypeArrayState(type, checker, program) {
 		return true;
 	}
 
-	const symbol = type.getSymbol() ?? type.aliasSymbol;
-	return Boolean(isDefaultLibrarySymbol(symbol, program)
-		&& arrayTypeNames.has(symbol.getName()));
+	const symbol = getTypeSymbol(type);
+	return symbol !== undefined
+		&& isDefaultLibrarySymbol(symbol, program)
+		&& arrayTypeNames.has(symbol.getName());
 }
 
 function getTypeInformationArrayState(node, context) {

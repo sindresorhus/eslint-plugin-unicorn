@@ -1,46 +1,83 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {
-	renamableRules,
-	renameRule,
+	getRenamableRules,
 	replaceRuleId,
-	replaceRuleIdInRulesIndex,
-	sortReadmeRuleRows,
 } from '../../scripts/rename-rule.js';
 
 test('only source rules with hyphens are offered for renaming', t => {
+	const renamableRules = getRenamableRules();
 	t.assert.strictEqual(renamableRules.includes('indent'), false);
 	t.assert.strictEqual(renamableRules.includes('prefer-array-flat'), true);
 	t.assert.strictEqual(renamableRules.includes('prefer-path2d'), true);
 	t.assert.strictEqual(renamableRules.includes('no-unused-array-method-return'), false);
 });
 
-test('renameRule validates names before changing files', async t => {
-	const originalRename = fs.rename;
-	t.after(() => {
-		fs.rename = originalRename;
-	});
-	fs.rename = async () => {
-		throw new Error('Attempted to rename a file.');
-	};
+test('renames against live files and regenerates the index in order', async t => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'unicorn-rename-rule-'));
+	t.after(() => fs.rm(directory, {recursive: true, force: true}));
+	const root = pathToFileURL(`${directory}/`);
+	const resolve = file => new URL(file, root);
+	await Promise.all(['rules/', 'docs/rules/', 'test/snapshots/', 'scripts/', 'configs/'].map(directory => fs.mkdir(resolve(directory), {recursive: true})));
+	const packageDirectory = fileURLToPath(new URL('../../node_modules/', import.meta.url));
+	await fs.symlink(packageDirectory, resolve('node_modules'), 'junction');
 
-	for (const [from, to, message] of [
-		['indent', 'indent-style', 'Rules without hyphens must be renamed manually to avoid changing unrelated code.'],
-		['prefer-array-flat', '123', 'Invalid rule name.'],
-		['prefer-array-flat', 'foo.bar', 'Invalid rule name.'],
-		['prefer-array-flat', '../foo', 'Invalid rule name.'],
-		['prefer-array-flat', undefined, 'Invalid rule name.'],
+	const pluginUrl = new URL('../../create-plugin.js', import.meta.url).href;
+	const files = {
+		'package.json': '{"type":"module"}',
+		'create-plugin.js': `export {default} from ${JSON.stringify(pluginUrl)};`,
+		'configs/core-rule-replacements.js': 'export default {\n\t\'example-rule\': \'example-rule\',\n\t\'unchanged-rule\': \'unchanged-rule\',\n};\n',
+		'eslint.config.js': 'export {default} from "./rules/example-rule.js";',
+		'eslint.dogfooding.config.js': 'export default ["unicorn/example-rule", "rules/example-rule.js"];',
+		'readme.md': '| [alpha-rule](docs/rules/alpha-rule.md) | Alpha |\n| [example-rule](docs/rules/example-rule.md) | Example |\n',
+		'rules/alpha-rule.js': 'export default "alpha-rule";',
+		'rules/example-rule.js': 'export default "example-rule";',
+		'docs/rules/example-rule.md': '# example-rule',
+		'test/example-rule.js': 'import rule from "../rules/example-rule.js";',
+		'test/snapshots/example-rule.js.snapshot': 'example-rule',
+		'test/colliding-rule.js': 'collision',
+	};
+	await Promise.all([
+		...Object.entries(files).map(([file, content]) => fs.writeFile(resolve(file), content)),
+		...['rename-rule.js', 'rule-files.js', 'rules-index.js'].map(file => fs.copyFile(new URL(`../../scripts/${file}`, import.meta.url), resolve(`scripts/${file}`))),
+	]);
+
+	const {renameRule} = await import(resolve('scripts/rename-rule.js'));
+	for (const [destination, message] of [
+		['index', /reserved rule name/u],
+		['no-unused-array-method-return', /reserved rule name/u],
+		['colliding-rule', /already exists/u],
+		['../escape', /Invalid rule name/u],
 	]) {
 		// eslint-disable-next-line no-await-in-loop
-		await t.assert.rejects(renameRule(from, to), {message});
+		await t.assert.rejects(renameRule('example-rule', destination), {message});
 	}
 
-	for (const to of ['renamed-rule', 'prefer-path3d', 'path3d']) {
-		// eslint-disable-next-line no-await-in-loop
-		await t.assert.rejects(renameRule('prefer-path2d', to), {
-			message: 'Attempted to rename a file.',
-		});
-	}
+	const unchangedFiles = await Promise.all(Object.keys(files).map(file => fs.readFile(resolve(file), 'utf8')));
+	t.assert.deepStrictEqual(unchangedFiles, Object.values(files));
+	await renameRule('example-rule', 'first-rule');
+	await renameRule('first-rule', 'another-rule2');
+	await t.assert.rejects(renameRule('first-rule', 'missing-rule'), {message: 'Invalid rule name.'});
+	t.assert.strictEqual(await fs.readFile(resolve('rules/index.js'), 'utf8'), [
+		'// Generated file, DO NOT edit',
+		'',
+		'export {default as \'alpha-rule\'} from \'./alpha-rule.js\';',
+		'export {default as \'another-rule2\'} from \'./another-rule2.js\';',
+		'',
+	].join('\n'));
+	t.assert.strictEqual(await fs.readFile(resolve('test/another-rule2.js'), 'utf8'), 'import rule from "../rules/another-rule2.js";');
+	t.assert.strictEqual(await fs.readFile(resolve('docs/rules/another-rule2.md'), 'utf8'), '# another-rule2');
+	t.assert.strictEqual(await fs.readFile(resolve('test/snapshots/another-rule2.js.snapshot'), 'utf8'), 'another-rule2');
+	const {default: configuredRule} = await import(resolve('eslint.config.js'));
+	t.assert.strictEqual(configuredRule, 'another-rule2');
+	const {default: dogfoodingConfig} = await import(resolve('eslint.dogfooding.config.js'));
+	t.assert.deepStrictEqual(dogfoodingConfig, ['unicorn/another-rule2', 'rules/another-rule2.js']);
+	const {default: coreRuleReplacements} = await import(resolve('configs/core-rule-replacements.js'));
+	t.assert.deepStrictEqual(coreRuleReplacements, {'example-rule': 'another-rule2', 'unchanged-rule': 'unchanged-rule'});
+	t.assert.match(await fs.readFile(resolve('readme.md'), 'utf8'), /docs\/rules\/another-rule2\.md/u);
 });
 
 test('replaceRuleId only rewrites complete rule IDs', t => {
@@ -60,66 +97,6 @@ test('replaceRuleId only rewrites complete rule IDs', t => {
 			'./docs/rules/renamed-rule.md',
 			'prefer-array-flat-map',
 			'no-prefer-array-flat',
-		].join('\n'),
-	);
-});
-
-test('replaceRuleIdInRulesIndex only rewrites the exact export', t => {
-	const input = [
-		'export {default as \'prefer-array-flat-map\'} from \'./prefer-array-flat-map.js\';',
-		'export {default as \'prefer-array-flat\'} from \'./prefer-array-flat.js\';',
-	].join('\n');
-
-	t.assert.strictEqual(
-		replaceRuleIdInRulesIndex(input, 'prefer-array-flat', 'renamed-rule'),
-		[
-			'export {default as \'prefer-array-flat-map\'} from \'./prefer-array-flat-map.js\';',
-			'export {default as \'renamed-rule\'} from \'./renamed-rule.js\';',
-		].join('\n'),
-	);
-});
-
-for (const [from, to, input, output] of [
-	['indent', 'indent-style', 'export {default as indent} from \'./indent.js\';', 'export {default as \'indent-style\'} from \'./indent-style.js\';'],
-	['indent-style', 'indent', 'export {default as \'indent-style\'} from \'./indent-style.js\';', 'export {default as indent} from \'./indent.js\';'],
-	['indent', 'indentation', 'export {default as indent} from \'./indent.js\';', 'export {default as indentation} from \'./indentation.js\';'],
-	['indent-style', 'path3d', 'export {default as \'indent-style\'} from \'./indent-style.js\';', 'export {default as path3d} from \'./path3d.js\';'],
-]) {
-	test(`replaceRuleIdInRulesIndex renames ${from} to ${to}`, t => {
-		const unrelated = 'export {default as \'indent-other\'} from \'./indent-other.js\';';
-		t.assert.strictEqual(replaceRuleIdInRulesIndex(`${input}\n${unrelated}`, from, to), `${output}\n${unrelated}`);
-	});
-}
-
-test('sortReadmeRuleRows keeps the renamed row inside the rules table', t => {
-	const input = [
-		'# eslint-plugin-unicorn',
-		'',
-		'<!-- begin auto-generated rules list -->',
-		'',
-		'| Name | Description |',
-		'| :--- | :--- |',
-		'| [alpha-rule](docs/rules/alpha-rule.md) | Alpha |',
-		'| [zzz-rule](docs/rules/zzz-rule.md) | Throw |',
-		'<!-- end auto-generated rules list -->',
-		'',
-		'## FAQ',
-	].join('\n');
-
-	t.assert.strictEqual(
-		sortReadmeRuleRows(input, 'zzz-rule'),
-		[
-			'# eslint-plugin-unicorn',
-			'',
-			'<!-- begin auto-generated rules list -->',
-			'',
-			'| Name | Description |',
-			'| :--- | :--- |',
-			'| [alpha-rule](docs/rules/alpha-rule.md) | Alpha |',
-			'| [zzz-rule](docs/rules/zzz-rule.md) | Throw |',
-			'<!-- end auto-generated rules list -->',
-			'',
-			'## FAQ',
 		].join('\n'),
 	);
 });

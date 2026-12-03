@@ -1127,22 +1127,22 @@ Output:
 
 `;
 
-exports[`prefer-spread > invalid(13): declare const arrayLike: ArrayLike<string>; const copy = Array.from(arrayLike); 1`] = `
+exports[`prefer-spread > invalid(13): declare const array: string[]; const copy = array.slice() as const; 1`] = `
 
 Filename: file.ts
 
-  1 | declare const arrayLike: ArrayLike<string>; const copy = Array.from(arrayLike);
+  1 | declare const array: string[]; const copy = array.slice() as const;
 
 `;
 
-exports[`prefer-spread > invalid(13): declare const arrayLike: ArrayLike<string>; const copy = Array.from(arrayLike); 2`] = `
+exports[`prefer-spread > invalid(13): declare const array: string[]; const copy = array.slice() as const; 2`] = `
 
 Message:
-> 1 | declare const arrayLike: ArrayLike<string>; const copy = Array.from(arrayLike);
-    |                                                          ^^^^^^^^^^^^^^^^^^^^^ Prefer the spread operator over \`Array.from(…)\`.
+> 1 | declare const array: string[]; const copy = array.slice() as const;
+    |                                                   ^^^^^ Prefer the spread operator over \`Array#slice()\`.
 
 Suggestion 1/1: Use the spread operator.:
-  1 | declare const arrayLike: ArrayLike<string>; const copy = [...arrayLike];
+  1 | declare const array: string[]; const copy = [...array] as const;
 
 `;
 
@@ -1458,22 +1458,22 @@ Message:
 
 `;
 
-exports[`prefer-spread > invalid(14): declare const array: string[]; const copy = array.slice() as const; 1`] = `
+exports[`prefer-spread > invalid(14): declare const array: string[]; const copy = array.slice(); 1`] = `
 
 Filename: file.ts
 
-  1 | declare const array: string[]; const copy = array.slice() as const;
+  1 | declare const array: string[]; const copy = array.slice();
 
 `;
 
-exports[`prefer-spread > invalid(14): declare const array: string[]; const copy = array.slice() as const; 2`] = `
+exports[`prefer-spread > invalid(14): declare const array: string[]; const copy = array.slice(); 2`] = `
 
 Message:
-> 1 | declare const array: string[]; const copy = array.slice() as const;
+> 1 | declare const array: string[]; const copy = array.slice();
     |                                                   ^^^^^ Prefer the spread operator over \`Array#slice()\`.
 
 Suggestion 1/1: Use the spread operator.:
-  1 | declare const array: string[]; const copy = [...array] as const;
+  1 | declare const array: string[]; const copy = [...array];
 
 `;
 
@@ -1825,25 +1825,6 @@ Message:
 Output:
   1 | const foo = \`bar\`
   2 | ;[...arrayLike].forEach(doSomething)
-
-`;
-
-exports[`prefer-spread > invalid(15): declare const array: string[]; const copy = array.slice(); 1`] = `
-
-Filename: file.ts
-
-  1 | declare const array: string[]; const copy = array.slice();
-
-`;
-
-exports[`prefer-spread > invalid(15): declare const array: string[]; const copy = array.slice(); 2`] = `
-
-Message:
-> 1 | declare const array: string[]; const copy = array.slice();
-    |                                                   ^^^^^ Prefer the spread operator over \`Array#slice()\`.
-
-Suggestion 1/1: Use the spread operator.:
-  1 | declare const array: string[]; const copy = [...array];
 
 `;
 

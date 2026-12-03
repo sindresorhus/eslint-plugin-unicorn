@@ -1,6 +1,7 @@
 import {findVariable, hasSideEffect} from '@eslint-community/eslint-utils';
 import {isDirectEvalCall, isMethodCall} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	containsNode,
 	getConstVariableInitializer,
 	getFunctionReturnExpression,
@@ -130,16 +131,10 @@ const hasReadReferenceInside = (sourceCode, variable, node) =>
 		reference.isRead()
 		&& isReferenceInside(sourceCode, reference, node));
 
-const hasWriteReference = variable =>
-	variable.references.some(reference =>
-		!reference.init
-		&& reference.isWrite());
-
 const hasParameterWrite = (sourceCode, callback) =>
 	sourceCode.getDeclaredVariables(callback)
 		.filter(variable => variable.defs[0].type === 'Parameter')
-		.some(variable =>
-			variable.references.some(reference => !reference.init && reference.isWrite()));
+		.some(variable => hasWriteAfterInitialization(variable));
 
 const hasNestedMethod = (node, context) => containsNode(node, context, node =>
 	node.type === 'Property'
@@ -214,7 +209,7 @@ const hasUnsupportedCallbackTypeScriptSyntax = callback =>
 	|| callback.params.some(parameter => parameter.typeAnnotation || parameter.optional);
 
 const hasUnsafeResultReference = (sourceCode, resultVariable, callExpression) =>
-	hasWriteReference(resultVariable)
+	hasWriteAfterInitialization(resultVariable)
 	|| hasReadReferenceInside(sourceCode, resultVariable, callExpression);
 
 const hasUnsupportedArrayReference = (sourceCode, arrayVariable, variableDeclaration, callback) =>
@@ -340,7 +335,7 @@ function getInlineCallbackExpressionText(callback, replacementNames, context) {
 	}
 
 	const callbackScope = context.sourceCode.getScope(callback);
-	if (isFunctionSelfUsedInside(callback, callbackScope) || hasParameterMemberAccess(context.sourceCode, callbackScope, callback.params[0], expression)) {
+	if (isFunctionSelfUsedInside(callback, callbackScope, context) || hasParameterMemberAccess(context.sourceCode, callbackScope, callback.params[0], expression)) {
 		return;
 	}
 

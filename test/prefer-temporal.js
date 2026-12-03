@@ -1,7 +1,6 @@
 import {test as nodeTest} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
-import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
@@ -64,14 +63,13 @@ nodeTest('commented epoch suggestions preserve timestamps and remain result type
 	}
 });
 
-// `checkMethods` needs type information. Use the raw TypeScript parser with `projectService`
-// (the shared `parsers.typescript` injects `project: []`, which conflicts with `projectService`).
+// `checkMethods` needs type information from the TypeScript project service.
 const typeAware = code => ({
 	code,
 	filename: 'file.ts',
 	options: [{checkMethods: true}],
 	languageOptions: {
-		parser: typescriptEslintParser,
+		parser: parsers.typescript,
 		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
 	},
 });

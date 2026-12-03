@@ -9,6 +9,11 @@ test({
 		'const message = `The $class} keyword declares a class`;',
 		'const message = `The {default.value} placeholder`;',
 		'const message = `Use {import} or {import.url}`;',
+		'const message = `Use {super} or {super.value}`;',
+		'const object = {method() { return function () { return `{super.value}`; }; }};',
+		'class Example { [`{super.value}`]() {} }',
+		'class Example { static { function read() { return `{super.value}`; } } }',
+		'class Example { field = function () { return `{super.value}`; }; }',
 		{
 			code: 'const url = `Loaded from {import.meta.url}`;',
 			languageOptions: {sourceType: 'script'},
@@ -25,6 +30,54 @@ test({
 			suggestions: [{
 				messageId: 'no-incorrect-template-string-interpolation/suggestion',
 				output: 'const url = `Loaded from ${import.meta.url}`;',
+			}],
+		}],
+	})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		'const object = {method() { return `{super.value}`; }};',
+		'const object = {get value() { return `$super.value}`; }};',
+		'class Example extends Base { method() { return () => `{super.value}`; } }',
+		'class Example extends Base { value = `{super.value}`; }',
+		'class Example extends Base { static { save(`{super.value}`); } }',
+	].map(code => ({
+		code,
+		errors: [{
+			messageId: 'no-incorrect-template-string-interpolation',
+			suggestions: [{
+				messageId: 'no-incorrect-template-string-interpolation/suggestion',
+				output: code.replace(/\{super\.value\}|\$super\.value\}/v, () => '${super.value}'),
+			}],
+		}],
+	})),
+});
+
+test({
+	valid: [
+		'const value = `{new.target}`;',
+		'const read = () => `$new.target}`;',
+		'function read() { return `{new.value}`; }',
+		'class Example { constructor() {} [`{new.target}`]() {} }',
+		'class Example { field = `{arguments}`; }',
+		'class Example { field = () => `$arguments.length}`; }',
+		'class Example { static { save(`{arguments.length}`); } }',
+	],
+	invalid: [
+		'function read() { return `{new.target.name}`; }',
+		'const object = {read() { return () => `$new.target}`; }};',
+		'class Example { field = `{new.target}`; }',
+		'class Example { static { save(`$new.target}`); } }',
+		'class Example { field = function () { return `{arguments.length}`; }; }',
+	].map(code => ({
+		code,
+		errors: [{
+			messageId: 'no-incorrect-template-string-interpolation',
+			suggestions: [{
+				messageId: 'no-incorrect-template-string-interpolation/suggestion',
+				output: code.replace(/\{(new\.target(?:\.name)?|arguments\.length)\}|\$(new\.target)\}/v, (_, expression, missingBraceExpression) => `\${${expression ?? missingBraceExpression}}`),
 			}],
 		}],
 	})),

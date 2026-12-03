@@ -1,21 +1,29 @@
 import matchesNameConstraint, {hasNameConstraint} from './matches-name-constraint.js';
+import matchesBooleanOption from './matches-boolean-option.js';
 
+/**
+@typedef {{
+	property?: string,
+	properties?: string[],
+	object?: string,
+	objects?: string[],
+	optional?: boolean,
+	computed?: boolean,
+}} MemberOptions
+*/
+
+/**
+@type {MemberOptions}
+*/
 const noOptions = {};
 
 /**
-@param {
-	{
-		property?: string,
-		properties?: string[],
-		object?: string,
-		objects?: string[],
-		optional?: boolean,
-		computed?: boolean
-	} | string | string[]
-} [options]
-@returns {string}
+@param {unknown} value
+@param {MemberOptions | string | string[]} [options]
+@returns {boolean}
 */
-export default function isMemberExpression(node, options) {
+export default function isMemberExpression(value, options) {
+	const node = /** @type {import('./ast-node.js').AstNode | undefined} */ (value);
 	if (node?.type !== 'MemberExpression') {
 		return false;
 	}
@@ -35,14 +43,7 @@ export default function isMemberExpression(node, options) {
 		computed,
 	} = options ?? noOptions;
 
-	if (
-		(optional === true && (node.optional !== optional))
-		|| (
-			optional === false
-			// `node.optional` can be `undefined` in some parsers
-			&& node.optional
-		)
-	) {
+	if (!matchesBooleanOption(node.optional, optional)) {
 		return false;
 	}
 
@@ -54,14 +55,7 @@ export default function isMemberExpression(node, options) {
 		computed ??= false;
 	}
 
-	if (
-		(computed === true && (node.computed !== computed))
-		|| (
-			computed === false
-			// `node.computed` can be `undefined` in some parsers
-			&& node.computed
-		)
-	) {
+	if (!matchesBooleanOption(node.computed, computed)) {
 		return false;
 	}
 

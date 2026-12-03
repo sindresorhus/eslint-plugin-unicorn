@@ -18,7 +18,7 @@ import {
 	addParenthesesToReturnOrThrowExpression,
 	fixSpaceAroundKeyword,
 } from './fix/index.js';
-import {isFunction, isMethodCall} from './ast/index.js';
+import {isFunction, isMethodCall, isReturnOrThrowStatement} from './ast/index.js';
 
 const MESSAGE_ID = 'no-negated-array-predicate';
 const messages = {
@@ -153,7 +153,7 @@ const create = context => {
 				}
 
 				const isNeedsReturnOrThrowParentheses = (
-					(keywordParent?.type === 'ReturnStatement' || keywordParent?.type === 'ThrowStatement')
+					isReturnOrThrowStatement(keywordParent)
 					&& !isOnSameLine(bangToken, tokenAfterBang, context)
 				);
 

@@ -1,3 +1,4 @@
+import {isFunction} from './ast/index.js';
 import {
 	getIndentString,
 	getIndentUnit,
@@ -29,10 +30,6 @@ const classMemberTypes = new Set([
 	'TSAbstractMethodDefinition',
 	'TSAbstractPropertyDefinition',
 ]);
-
-const isNonArrowFunction = node =>
-	node.type === 'FunctionDeclaration'
-	|| node.type === 'FunctionExpression';
 
 const getThisMemberName = memberExpression => {
 	if (
@@ -122,8 +119,7 @@ const getDeclaredClassMemberNames = (classBody, sourceCode) => {
 	const shouldSkip = node => node !== constructor.value.body && (
 		node.type === 'ClassDeclaration'
 		|| node.type === 'ClassExpression'
-		|| node.type === 'ArrowFunctionExpression'
-		|| isNonArrowFunction(node)
+		|| isFunction(node)
 	);
 
 	walkNode(constructor.value.body, sourceCode.visitorKeys, node => {
@@ -165,18 +161,12 @@ const getInsertClassFieldSuggestion = (classBody, name, context) => {
 	};
 };
 
-const shouldReportMemberAccess = (node, name, classBody, declaredNames) =>
-	getThisOwnerClassBody(node) === classBody
-	&& !isInStaticContext(node)
-	&& !isInClassElementDefinition(node)
-	&& !declaredNames.has(name);
-
 const getProblemsForClassBody = function * (classBody, memberAccesses, context) {
 	const declaredNames = getDeclaredClassMemberNames(classBody, context.sourceCode);
 	const suggestedNames = new Set();
 
 	for (const {node, name} of memberAccesses) {
-		if (!shouldReportMemberAccess(node, name, classBody, declaredNames)) {
+		if (declaredNames.has(name)) {
 			continue;
 		}
 
@@ -206,26 +196,28 @@ const getProblemsForClassBody = function * (classBody, memberAccesses, context) 
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const memberAccesses = [];
-	const classBodies = [];
+	const accessesByClassBody = new Map();
 
 	context.on('MemberExpression', node => {
 		const name = getThisMemberName(node);
-		if (name) {
-			memberAccesses.push({node, name});
+		if (!name) {
+			return;
 		}
-	});
 
-	context.on('ClassBody', node => {
-		classBodies.push(node);
+		const classBody = getThisOwnerClassBody(node);
+		if (!classBody || classBody.parent.superClass || isInStaticContext(node) || isInClassElementDefinition(node)) {
+			return;
+		}
+
+		if (!accessesByClassBody.has(classBody)) {
+			accessesByClassBody.set(classBody, []);
+		}
+
+		accessesByClassBody.get(classBody).push({node, name});
 	});
 
 	context.onExit('Program', function * () {
-		for (const classBody of classBodies) {
-			if (classBody.parent.superClass) {
-				continue;
-			}
-
+		for (const [classBody, memberAccesses] of accessesByClassBody) {
 			yield * getProblemsForClassBody(classBody, memberAccesses, context);
 		}
 	});

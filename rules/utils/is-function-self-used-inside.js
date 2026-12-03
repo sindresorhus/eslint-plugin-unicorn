@@ -1,18 +1,15 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-
-const getReferences = (scope, nodeOrName) => {
-	const {references = []} = findVariable(scope, nodeOrName) || {};
-	return references;
-};
+import isNodeContainsLexicalThis from './is-node-contains-lexical-this.js';
 
 /**
-Check if `this`, `arguments`, or the function name is used inside of itself.
+Check if a function uses its own `this`, `arguments`, `new.target`, or name.
 
-@param {Node} functionNode - The function node.
-@param {Scope} functionScope - The scope of the function node.
+@param {import('@typescript-eslint/types').TSESTree.FunctionLike} functionNode - The function node.
+@param {import('eslint').Scope.Scope & {thisFound?: boolean}} functionScope - The scope of the function node.
+@param {import('eslint').Rule.RuleContext} context
 @returns {boolean}
 */
-export default function isFunctionSelfUsedInside(functionNode, functionScope) {
+export default function isFunctionSelfUsedInside(functionNode, functionScope, context) {
 	/* node:coverage ignore next 3 */
 	if (functionScope.block !== functionNode) {
 		throw new Error('"functionScope" should be the scope of "functionNode".');
@@ -23,13 +20,18 @@ export default function isFunctionSelfUsedInside(functionNode, functionScope) {
 		return false;
 	}
 
-	if (functionScope.thisFound) {
+	const {visitorKeys} = context.sourceCode;
+	if (
+		functionScope.thisFound
+		|| (functionNode.body && isNodeContainsLexicalThis(functionNode.body, visitorKeys))
+		|| functionNode.params.some(parameter => isNodeContainsLexicalThis(parameter, visitorKeys))
+	) {
 		return true;
 	}
 
-	if (getReferences(functionScope, 'arguments').some(({from}) => from === functionScope)) {
+	if (functionScope.set.get('arguments')?.references.length) {
 		return true;
 	}
 
-	return Boolean(id && getReferences(functionScope, id).length > 0);
+	return Boolean(id && findVariable(functionScope, id)?.references.length);
 }

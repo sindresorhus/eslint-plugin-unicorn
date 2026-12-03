@@ -1,6 +1,11 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {functionTypes, getStaticStringValue} from './ast/index.js';
-import {getVisitorChildNodes, needsSemicolon, withTypeInformation} from './utils/index.js';
+import {functionTypes, getStaticStringValue, isFunction} from './ast/index.js';
+import {
+	getVisitorChildNodes,
+	hasWriteAfterInitialization,
+	needsSemicolon,
+	withTypeInformation,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'preferDefaultParameters';
 const MESSAGE_ID_SUGGEST = 'preferDefaultParametersSuggest';
@@ -120,7 +125,6 @@ const fixDefaultExpression = (fixer, context, node) => {
 const create = context => {
 	const {sourceCode} = context;
 	const isTypeScriptParser = Boolean(sourceCode.parserServices?.esTreeNodeToTSNodeMap);
-	const functionStack = [];
 
 	const isDefaultValueCompatible = (binding, defaultValue, expression) => withTypeInformation(
 		binding.typeAnnotation?.typeAnnotation ?? binding,
@@ -193,7 +197,7 @@ const create = context => {
 			&& definition.type === variable.defs[0].type
 			&& definition.node === variable.defs[0].node
 			&& sourceCode.getRange(definition.name)[0] < sourceCode.getRange(variable.defs[0].name)[0]
-			&& fallbackVariable.references.every(reference => !reference.isWrite() || reference.init);
+			&& !hasWriteAfterInitialization(fallbackVariable);
 	};
 
 	const getDefaultReadProblem = (variable, node) => {
@@ -287,14 +291,15 @@ const create = context => {
 	}
 
 	const getDefaultParameterProblem = node => {
-		const currentFunction = functionStack.at(-1);
+		const {parent: block} = node;
+		const currentFunction = block.parent;
 		const defaultValue = getDefaultValue(node.expression);
 
 		if (
-			!currentFunction
-			|| !defaultValue
-			|| node.parent !== currentFunction.body
-			|| currentFunction.body.body.some(statement => statement.directive === 'use strict')
+			!defaultValue
+			|| block.type !== 'BlockStatement'
+			|| !isFunction(currentFunction)
+			|| block.body.some(statement => statement.directive === 'use strict')
 		) {
 			return;
 		}
@@ -365,16 +370,7 @@ const create = context => {
 		};
 	};
 
-	context.on(functionTypes, node => {
-		functionStack.push(node);
-	});
-
-	context.onExit(functionTypes, function * (node) {
-		functionStack.pop();
-		yield * getDefaultReadProblems(node);
-	});
-
-	context.onExit('VariableDeclarator', getDefaultReadProblems);
+	context.onExit([...functionTypes, 'VariableDeclarator'], getDefaultReadProblems);
 
 	context.on('AssignmentExpression', node => {
 		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {

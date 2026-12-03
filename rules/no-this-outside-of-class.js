@@ -1,20 +1,12 @@
-import {isInTypeQuery} from './ast/index.js';
+import {isClassMethodFunction, isInTypeQuery, isNonArrowFunction} from './ast/index.js';
 
 const MESSAGE_ID = 'no-this-outside-of-class';
 const messages = {
 	[MESSAGE_ID]: 'Do not use `this` outside of classes.',
 };
 
-const isNonArrowFunction = node =>
-	node.type === 'FunctionDeclaration'
-	|| node.type === 'FunctionExpression';
-
 const hasThisParameter = node =>
 	node.params.some(parameter => parameter.type === 'Identifier' && parameter.name === 'this');
-
-const isClassMethodFunction = node =>
-	node.parent.type === 'MethodDefinition'
-	&& node.parent.value === node;
 
 const isClassFieldValue = (node, child) =>
 	(

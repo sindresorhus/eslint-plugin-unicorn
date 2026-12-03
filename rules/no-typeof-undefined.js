@@ -1,4 +1,4 @@
-import {getStaticStringValue} from './ast/index.js';
+import {getStaticStringValue, isReturnOrThrowStatement} from './ast/index.js';
 import {
 	addParenthesesToReturnOrThrowExpression,
 	removeSpacesAfter,
@@ -20,20 +20,40 @@ const messages = {
 	[MESSAGE_ID_SUGGESTION]: 'Switch to `… {{operator}} undefined`.',
 };
 
-const isAmbientVariableDefinition = definition =>
-	definition.type === 'Variable'
-	&& definition.parent.declare === true;
+/**
+@param {{type: string, node: object, parent?: object | null | undefined}} definition
+*/
+const isAmbientDefinition = definition => {
+	const declaration = definition.type === 'Variable' ? definition.parent : definition.node;
+	return Boolean(declaration && 'declare' in declaration && declaration.declare === true);
+};
 
 const isAmbientVariable = variable => {
 	if (!variable) {
 		return false;
 	}
 
-	return variable.defs.some(definition => isAmbientVariableDefinition(definition))
+	return variable.defs.some(definition => isAmbientDefinition(definition))
 		&& variable.defs.every(definition =>
 			definition.type === 'Type'
-			|| isAmbientVariableDefinition(definition));
+			|| isAmbientDefinition(definition));
 };
+
+/**
+@returns {'local' | 'global' | 'ambient'}
+*/
+function getOperandBinding(node, sourceCode) {
+	if (node.type !== 'Identifier') {
+		return 'local';
+	}
+
+	const reference = getIdentifierReference(node, sourceCode.getScope(node));
+	if (isAmbientVariable(reference?.resolved)) {
+		return 'ambient';
+	}
+
+	return sourceCode.isGlobalReference(node) || !reference?.resolved ? 'global' : 'local';
+}
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -61,19 +81,8 @@ const create = context => {
 
 		const {left: typeofNode, right: undefinedString, operator} = binaryExpression;
 		const {sourceCode} = context;
-		const valueNode = unwrapTypeScriptExpression(typeofNode.argument);
-		let isGlobalVariable = false;
-
-		if (valueNode.type === 'Identifier') {
-			const reference = getIdentifierReference(valueNode, sourceCode.getScope(valueNode));
-			if (isAmbientVariable(reference?.resolved)) {
-				return;
-			}
-
-			isGlobalVariable = sourceCode.isGlobalReference(valueNode) || !reference?.resolved;
-		}
-
-		if (!checkGlobalVariables && isGlobalVariable) {
+		const operandBinding = getOperandBinding(unwrapTypeScriptExpression(typeofNode.argument), sourceCode);
+		if (operandBinding === 'ambient' || (operandBinding === 'global' && !checkGlobalVariables)) {
 			return;
 		}
 
@@ -104,7 +113,7 @@ const create = context => {
 			}
 
 			if (
-				(keywordParent?.type === 'ReturnStatement' || keywordParent?.type === 'ThrowStatement')
+				isReturnOrThrowStatement(keywordParent)
 				&& !isOnSameLine(typeofToken, secondToken, context)
 			) {
 				yield addParenthesesToReturnOrThrowExpression(fixer, keywordParent, context);
@@ -130,7 +139,7 @@ const create = context => {
 			return problem;
 		}
 
-		if (isGlobalVariable) {
+		if (operandBinding === 'global') {
 			problem.suggest = [
 				{
 					messageId: MESSAGE_ID_SUGGESTION,

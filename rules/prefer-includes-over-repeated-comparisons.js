@@ -1,6 +1,6 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {
-	getLogicalExpressionOperands,
+	getLogicalEqualityComparisons,
 	getStaticValueIfNoSideEffects,
 	isOutermostLogicalExpression,
 	unwrapTypeScriptExpression,
@@ -17,10 +17,6 @@ const MESSAGE_ID = 'prefer-includes-over-repeated-comparisons';
 const messages = {
 	[MESSAGE_ID]: 'Use `.includes()` instead of repeated equality checks.',
 };
-
-const isEqualityComparison = (node, logicalOperator) =>
-	node.type === 'BinaryExpression'
-	&& (logicalOperator === '||' ? ['===', '=='] : ['!==', '!=']).includes(node.operator);
 
 /**
 Get the primitive string or number type of an operand with full type information.
@@ -82,7 +78,7 @@ const create = context => {
 	const {minimumComparisons} = context.options[0];
 	const {sourceCode} = context;
 
-	context.on('LogicalExpression', node => {
+	context.on('LogicalExpression', /** @param {Extract<import('eslint').Rule.Node, {type: 'LogicalExpression'}>} node */ node => {
 		if (
 			(node.operator !== '||' && node.operator !== '&&')
 			|| !isOutermostLogicalExpression(node)
@@ -90,11 +86,8 @@ const create = context => {
 			return;
 		}
 
-		const comparisons = getLogicalExpressionOperands(node, node.operator);
-		if (
-			comparisons.some(comparison => !isEqualityComparison(comparison, node.operator))
-			|| comparisons.length < minimumComparisons
-		) {
+		const comparisons = getLogicalEqualityComparisons(node, node.operator, node.operator === '||' ? ['===', '=='] : ['!==', '!=']);
+		if (comparisons.length < minimumComparisons) {
 			return;
 		}
 

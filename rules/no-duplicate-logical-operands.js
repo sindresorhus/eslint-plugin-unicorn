@@ -4,6 +4,7 @@ import {
 	getParenthesizedText,
 	isReferenceContext,
 	unwrapTypeScriptExpression,
+	wouldRemoveComments,
 } from './utils/index.js';
 import {isSame} from './utils/comparison.js';
 
@@ -62,15 +63,6 @@ const isInsideWithStatement = node => {
 	return false;
 };
 
-const isCommentInsideOperand = (comment, operand, context) => {
-	const [commentStart, commentEnd] = context.sourceCode.getRange(comment);
-	const [operandStart, operandEnd] = getParenthesizedRange(operand, context);
-	return commentStart >= operandStart && commentEnd <= operandEnd;
-};
-
-const canReplaceWithoutDroppingComments = (node, operand, context) =>
-	context.sourceCode.getCommentsInside(node).every(comment => isCommentInsideOperand(comment, operand, context));
-
 const getAdjacentLeftOperand = node => (
 	node.left.type === 'LogicalExpression' && node.left.operator === node.operator
 		? node.left.right
@@ -102,7 +94,7 @@ const create = context => {
 			messageId: MESSAGE_ID,
 		};
 
-		if (isReferenceContext(node) || !canReplaceWithoutDroppingComments(node, node.left, context)) {
+		if (isReferenceContext(node) || wouldRemoveComments(context, node, [getParenthesizedRange(node.left, context)])) {
 			return problem;
 		}
 

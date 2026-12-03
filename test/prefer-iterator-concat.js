@@ -10,10 +10,10 @@ const {test, rule} = getTester(import.meta);
 test({
 	valid: [],
 	invalid: [
-		['Array.from([...[/* keep */ 1], ...second]);', 'Array.from(Iterator.concat([/* keep */ 1], second));'],
-		['new Set([...make(/* keep */), ...second]);', 'new Set(Iterator.concat(make(/* keep */), second));'],
-		['Array.from([...first, ...(/* keep */ second)]);', 'Array.from(Iterator.concat(first, (/* keep */ second)));'],
-		['Array.from([...(// keep\r\nfirst), ...second]);', 'Array.from(Iterator.concat((// keep\r\nfirst), second));'],
+		['Array.from([...[/* keep */ 1], ...[2]]);', 'Array.from(Iterator.concat([/* keep */ 1], [2]));'],
+		['new Set([...Array.of(/* keep */ 1), ...[2]]);', 'new Set(Iterator.concat(Array.of(/* keep */ 1), [2]));'],
+		['Array.from([...[1], ...(/* keep */ [2])]);', 'Array.from(Iterator.concat([1], (/* keep */ [2])));'],
+		['Array.from([...(// keep\r\n[1]), ...[2]]);', 'Array.from(Iterator.concat((// keep\r\n[1]), [2]));'],
 	].map(([code, output]) => ({code, output, errors: 1})),
 });
 
@@ -32,8 +32,8 @@ test({
 	valid: [],
 	invalid: [
 		{
-			code: 'Array.from([...(first as /* keep */ number[]), ...second]);',
-			output: 'Array.from(Iterator.concat((first as /* keep */ number[]), second));',
+			code: 'Array.from([...(first as /* keep */ number[]), ...[2]]);',
+			output: 'Array.from(Iterator.concat((first as /* keep */ number[]), [2]));',
 			languageOptions: {parser: parsers.typescript},
 			errors: 1,
 		},
@@ -46,12 +46,29 @@ test({
 
 const linter = new Linter();
 
+test({
+	valid: [],
+	invalid: [{
+		code: 'function copy(source) { return Array.from([...[], ...source]); } copy("ab");',
+		errors: [{
+			messageId: 'prefer-iterator-concat',
+			suggestions: [{
+				messageId: 'prefer-iterator-concat/suggestion',
+				output: 'function copy(source) { return Array.from(Iterator.concat([], source)); } copy("ab");',
+			}],
+		}],
+	}],
+});
+
 // Minimal lazy `Iterator.concat()` for Node.js versions without it
 const Iterator = {
-	* concat(...iterables) {
-		for (const iterable of iterables) {
-			yield * iterable;
-		}
+	concat(...iterables) {
+		const methods = iterables.map(iterable => [iterable, iterable[Symbol.iterator]]);
+		return (function * () {
+			for (const [iterable, method] of methods) {
+				yield * {[Symbol.iterator]: () => method.call(iterable)};
+			}
+		})();
 	},
 };
 
@@ -82,13 +99,43 @@ nodeTest('entry consumers can read an entry before the iterator updates it', t =
 	t.assert.strictEqual(runInNewContext(suggestion, {Iterator}), 1);
 });
 
-nodeTest('iterator concatenation is autofixed when the consumer only stores the values', t => {
+nodeTest('iteration can reassign a later input before it is read', t => {
+	const code = 'let right = [1]; function* left() { right = [2]; } Array.from([...left(), ...right])[0];';
+	const [problem] = linter.verify(code, {
+		plugins: {unicorn: {rules: {'prefer-iterator-concat': rule}}},
+		rules: {'unicorn/prefer-iterator-concat': 'error'},
+	});
+
+	t.assert.strictEqual(problem.fix, undefined);
+	const {fix} = problem.suggestions[0];
+	const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+	t.assert.strictEqual(runInNewContext(code), 2);
+	t.assert.strictEqual(runInNewContext(suggestion, {Iterator}), 1);
+});
+
+nodeTest('iteration can replace the method of a later iterable', t => {
+	const code = outdent`
+		const right = [1];
+		function* left() { right[Symbol.iterator] = function* () { yield 2; }; }
+		Array.from([...left(), ...right])[0];
+	`;
+	const [problem] = linter.verify(code, {
+		plugins: {unicorn: {rules: {'prefer-iterator-concat': rule}}},
+		rules: {'unicorn/prefer-iterator-concat': 'error'},
+	});
+
+	t.assert.strictEqual(problem.fix, undefined);
+	const {fix} = problem.suggestions[0];
+	const suggestion = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+	t.assert.strictEqual(runInNewContext(code), 2);
+	t.assert.strictEqual(runInNewContext(suggestion, {Iterator}), 1);
+});
+
+nodeTest('iterator concatenation is autofixed for built-in arrays when the consumer only stores the values', t => {
 	for (const consumer of ['[...new Set(VALUES)]', 'Array.from(VALUES)', '[...Uint8Array.from(VALUES)]', '[...new Uint8Array(VALUES)]']) {
 		const code = outdent`
 			const calls = [];
-			const second = new Set([3, 4]);
-			function* first() { calls.push("first1"); yield 1; calls.push("first2"); yield 2; }
-			const result = ${consumer.replace('VALUES', '[...first(/* keep */), ...second]')};
+			const result = ${consumer.replace('VALUES', '[...Array.of(/* keep */ calls.push("first"), 2), ...[3, 4]]')};
 			JSON.stringify({calls, result});
 		`;
 		const {output, fixed, messages} = linter.verifyAndFix(code, {
@@ -97,7 +144,7 @@ nodeTest('iterator concatenation is autofixed when the consumer only stores the 
 		});
 		t.assert.strictEqual(fixed, true, code);
 		t.assert.deepStrictEqual(messages, []);
-		t.assert.strictEqual(output, code.replace('[...first(/* keep */), ...second]', 'Iterator.concat(first(/* keep */), second)'));
+		t.assert.strictEqual(output, code.replace('[...Array.of(/* keep */ calls.push("first"), 2), ...[3, 4]]', 'Iterator.concat(Array.of(/* keep */ calls.push("first"), 2), [3, 4])'));
 		t.assert.strictEqual(runInNewContext(output, {Iterator}), runInNewContext(code), code);
 	}
 });
@@ -122,8 +169,13 @@ test({
 	],
 	invalid: [{
 		...typeAware('type Input = Set<string> | string[]; function collect(first: Input, second: string[]) { return Array.from([...first, ...second]); }'),
-		output: 'type Input = Set<string> | string[]; function collect(first: Input, second: string[]) { return Array.from(Iterator.concat(first, second)); }',
-		errors: [{messageId: 'prefer-iterator-concat'}],
+		errors: [{
+			messageId: 'prefer-iterator-concat',
+			suggestions: [{
+				messageId: 'prefer-iterator-concat/suggestion',
+				output: 'type Input = Set<string> | string[]; function collect(first: Input, second: string[]) { return Array.from(Iterator.concat(first, second)); }',
+			}],
+		}],
 	}],
 });
 
@@ -260,7 +312,7 @@ test.snapshot({
 		'new Set([...foo, ...bar()])',
 		'Array.from([...foo, ...(bar = baz)])',
 		'new Map([...foo, ...tag`bar`])',
-		// The first argument runs first either way
+		// The first call runs first either way, but its iterator can change later argument values.
 		'new Set([...foo(), ...bar])',
 
 		// Comments outside the copied arguments are reported without a suggestion.

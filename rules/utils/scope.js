@@ -1,3 +1,7 @@
+/**
+@import {Scope} from 'eslint';
+*/
+
 const isDefinitionBeforeReference = (definition, referenceNode, context) =>
 	context.sourceCode.getRange(definition.name)[0] <= context.sourceCode.getRange(referenceNode)[0];
 
@@ -7,6 +11,16 @@ function isUnassignedParameter(variable) {
 	return definition?.type === 'Parameter'
 		&& definition.node.params?.includes(definition.name) === true
 		&& variable.references.every(reference => !reference.isWrite());
+}
+
+/**
+Check whether a binding is written outside its declaration or parameter initialization.
+
+@param {{references: readonly (Pick<Scope.Reference, 'isWrite'> & {init?: boolean | undefined})[]} | null | undefined} variable
+@returns {boolean}
+*/
+function hasWriteAfterInitialization(variable) {
+	return variable?.references.some(reference => !reference.init && reference.isWrite()) ?? false;
 }
 
 const referencesByScope = new WeakMap();
@@ -43,6 +57,7 @@ const getIdentifierReference = (identifier, scope) => {
 
 export {
 	getIdentifierReference,
+	hasWriteAfterInitialization,
 	isDefinitionBeforeReference,
 	isUnassignedParameter,
 };

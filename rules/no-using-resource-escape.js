@@ -1,5 +1,5 @@
 import {isFunction} from './ast/index.js';
-import {unwrapTypeScriptExpression} from './utils/index.js';
+import {isUsingDeclaration, unwrapTypeScriptExpression} from './utils/index.js';
 
 const MESSAGE_ID = 'no-using-resource-escape';
 const messages = {
@@ -42,7 +42,7 @@ function findValueVariable(node, sourceCode) {
 function isOwnedResource(variable, owner) {
 	const definition = getUniqueDefinition(variable, ['Variable']);
 	return definition?.type === 'Variable'
-		&& (definition.parent.kind === 'using' || definition.parent.kind === 'await using')
+		&& isUsingDeclaration(definition.parent)
 		&& getOwner(definition.node) === owner;
 }
 

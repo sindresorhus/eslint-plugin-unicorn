@@ -38,6 +38,7 @@ for (const [code, expected] of [
 	['x => { value; }', undefined],
 	['x => { foo(); return value; }', undefined],
 	['x => { if (a) { return value; } }', undefined],
+	['x => { { return value; } }', undefined],
 ]) {
 	test(`return expression of \`${code}\``, t => {
 		t.assert.deepStrictEqual(getResults(`(${code});`, getFunctionReturnExpression), [expected]);
@@ -52,6 +53,7 @@ for (const [code, expected] of [
 	['x => {}', undefined],
 	['x => { foo(); bar(); }', undefined],
 	['x => { const y = 1; }', undefined],
+	['x => { { value; } }', undefined],
 ]) {
 	test(`only expression of \`${code}\``, t => {
 		t.assert.deepStrictEqual(getResults(`(${code});`, getFunctionOnlyExpression), [expected]);

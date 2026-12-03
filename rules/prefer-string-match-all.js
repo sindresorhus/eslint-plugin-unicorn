@@ -1,5 +1,4 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import regjsparser from 'regjsparser';
 import {
 	isFunction,
 	isMethodCall,
@@ -7,13 +6,13 @@ import {
 	isNullLiteral,
 	isRegexLiteral,
 } from './ast/index.js';
+import {canRegExpMatchEmpty, parseRegExp} from './shared/regexp-ast.js';
 import {
 	getCommentSafeProblem,
 	getStaticRegExp,
 	getStaticValueIfNoSideEffects,
 } from './utils/index.js';
 
-const {parse: parseRegExp} = regjsparser;
 const MESSAGE_ID = 'prefer-string-match-all';
 const messages = {
 	[MESSAGE_ID]: 'Prefer `String#matchAll()` over a `RegExp#exec()` loop.',
@@ -153,66 +152,13 @@ const isGlobalRegExpDefinition = (variable, context) => {
 	);
 };
 
+/**
+@param {RegExp} regexp
+@returns {boolean}
+*/
 const canMatchEmptyString = regexp => {
-	let tree;
-
-	try {
-		tree = parseRegExp(regexp.source, regexp.flags, {
-			// Property escapes like `\p{L}` are valid with both the `u` and the `v` flag
-			unicodePropertyEscape: regexp.flags.includes('u') || regexp.flags.includes('v'),
-			unicodeSet: regexp.flags.includes('v'),
-			namedGroups: true,
-			lookbehind: true,
-		});
-	} catch {
-		return true;
-	}
-
-	return isRegExpNodeNullable(tree);
-};
-
-const isRegExpNodeNullable = node => {
-	switch (node.type) {
-		case 'alternative': {
-			return node.body.every(node => isRegExpNodeNullable(node));
-		}
-
-		case 'disjunction': {
-			return node.body.some(node => isRegExpNodeNullable(node));
-		}
-
-		case 'group': {
-			if (node.behavior !== 'normal' && node.behavior !== 'ignore') {
-				return true;
-			}
-
-			return node.body.every(node => isRegExpNodeNullable(node));
-		}
-
-		case 'quantifier': {
-			return node.min === 0 || node.body.every(node => isRegExpNodeNullable(node));
-		}
-
-		case 'anchor': {
-			return true;
-		}
-
-		case 'value':
-		case 'characterClassRange':
-		case 'characterClassEscape':
-		case 'unicodePropertyEscape':
-		case 'dot': {
-			return false;
-		}
-
-		case 'characterClass': {
-			return node.body.some(node => node.type === 'classStrings' || isRegExpNodeNullable(node));
-		}
-
-		default: {
-			return true;
-		}
-	}
+	const tree = parseRegExp(regexp.source, regexp.flags);
+	return !tree || canRegExpMatchEmpty(tree, {assumeClassStringsCanMatchEmpty: true});
 };
 
 const nodeContains = (ancestor, descendant) => {

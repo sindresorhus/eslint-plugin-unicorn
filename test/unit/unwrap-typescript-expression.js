@@ -3,9 +3,14 @@ import {Linter} from 'eslint';
 import {
 	getOutermostChainAndTypeScriptExpression,
 	getOutermostTypeScriptExpression,
+	getTypeScriptTypeAssertion,
+	hasTypeScriptTypeAssertion,
+	isTypeScriptAnnotatedExpression,
+	isTypeScriptConstAssertion,
 	isTypeScriptExpressionWrapper,
 	unwrapChainAndTypeScriptExpression,
 	unwrapTypeScriptExpression,
+	unwrapTypeScriptNonNullExpression,
 } from '../../rules/utils/index.js';
 import {typescriptEslintParser} from '../../scripts/parsers.js';
 
@@ -86,6 +91,40 @@ test('`isTypeScriptExpressionWrapper` only matches TypeScript wrappers', t => {
 		[true, true, false, false],
 	);
 	t.assert.strictEqual(isTypeScriptExpressionWrapper(), false);
+});
+
+test('finds the first explicit assertion through TypeScript-only wrappers', t => {
+	const code = 'inspect(((foo as Inner) as Outer)!); inspect((<Angle>foo) satisfies Shape); inspect(foo satisfies Shape); inspect(foo<Foo>); inspect((foo as Inner).member);';
+	t.assert.deepStrictEqual(
+		getResults(code, (node, context) => {
+			const assertion = getTypeScriptTypeAssertion(node);
+			return assertion && context.sourceCode.getText(assertion.typeAnnotation);
+		}),
+		['Outer', 'Angle', undefined, undefined, undefined],
+	);
+	t.assert.deepStrictEqual(getResults(code, node => hasTypeScriptTypeAssertion(node)), [true, true, false, false, false]);
+	t.assert.strictEqual(getTypeScriptTypeAssertion(), undefined);
+});
+
+test('matches const assertions and preserves other wrappers when unwrapping non-null assertions', t => {
+	t.assert.deepStrictEqual(
+		getResults('inspect(1 as const); inspect(<const>1); inspect(1 as number); inspect((1 as const)!);', node => isTypeScriptConstAssertion(node)),
+		[true, true, false, false],
+	);
+	const getType = getUnwrappedType(unwrapTypeScriptNonNullExpression);
+	t.assert.deepStrictEqual(getType('inspect(foo!!); inspect((foo as Foo)!); inspect((foo satisfies Foo)!); inspect((foo?.bar)!);'), [
+		'Identifier',
+		'TSAsExpression',
+		'TSSatisfiesExpression',
+		'ChainExpression',
+	]);
+});
+
+test('only matches TypeScript wrappers with a type annotation or constraint', t => {
+	t.assert.deepStrictEqual(
+		getResults('inspect(foo as Foo); inspect(<Foo>foo); inspect(foo satisfies Foo); inspect(foo!); inspect(foo<Foo>);', node => isTypeScriptAnnotatedExpression(node)),
+		[true, true, true, false, false],
+	);
 });
 
 const getOutermostText = (getOutermost, selector = 'Identifier[name="marker"]') => code => getResults(code, (node, context) => context.sourceCode.getText(getOutermost(node)), selector);

@@ -1,8 +1,49 @@
 import outdent from 'outdent';
+import checkedJavaScript from './utils/checked-javascript.js';
 import {getTester} from './utils/test.js';
 import parsers from './utils/parsers.js';
 
 const {test} = getTester(import.meta);
+
+test({
+	valid: [
+		'const lookup = Object.fromEntries([["a", 1]]); const value = lookup.a; [value, eval("lookup.a")];',
+		'const lookup = Object.fromEntries([["a", 1]]); const value = lookup.a; function read() { return eval("lookup.a"); }',
+	],
+	invalid: [{
+		code: 'function readElsewhere() { eval("unrelated"); } function read() { const lookup = Object.fromEntries([["a", 1]]); return lookup.a; }',
+		output: 'function readElsewhere() { eval("unrelated"); } function read() { const lookup = new Map([["a", 1]]); return lookup.get(\'a\'); }',
+		errors: 1,
+	}],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		...checkedJavaScript('const lookup = Object.fromEntries([["a", 1]]); lookup.a;'),
+		errors: [{
+			messageId: 'prefer-map-from-entries',
+			suggestions: [{
+				messageId: 'prefer-map-from-entries/suggestion',
+				output: 'const lookup = new Map([["a", 1]]); lookup.get(\'a\');',
+			}],
+		}],
+	}],
+});
+
+test({
+	valid: [],
+	invalid: ['// @ts-check\n', ''].map(pragma => ({
+		code: `${pragma}const lookup = Object.fromEntries([["a", 1]]);\n/** @type {number} */\nconst number = lookup.a;`,
+		errors: [{
+			messageId: 'prefer-map-from-entries',
+			suggestions: [{
+				messageId: 'prefer-map-from-entries/suggestion',
+				output: `${pragma}const lookup = new Map([["a", 1]]);\n/** @type {number} */\nconst number = lookup.get('a');`,
+			}],
+		}],
+	})),
+});
 
 test.typescript({
 	valid: [],

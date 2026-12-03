@@ -8,7 +8,7 @@ const linter = new Linter();
 /*
 Return the boolean state of the type of the first argument of each `check()` call in `code`.
 */
-const getStates = code => {
+const getStates = (code, options) => {
 	const states = [];
 
 	const messages = linter.verify(code, {
@@ -24,7 +24,7 @@ const getStates = code => {
 						create: context => ({
 							'CallExpression[callee.name="check"]'(node) {
 								const {parserServices} = context.sourceCode;
-								states.push(getTypeBooleanState(parserServices.getTypeAtLocation(node.arguments[0]), parserServices.program.getTypeChecker()));
+								states.push(getTypeBooleanState(parserServices.getTypeAtLocation(node.arguments[0]), parserServices.program.getTypeChecker(), options));
 							},
 						}),
 					},
@@ -44,4 +44,10 @@ const getStates = code => {
 
 test('a recursive type is unknown', t => {
 	t.assert.deepStrictEqual(getStates('type Recursive = boolean | (() => Recursive); declare const value: Recursive; check(value);'), ['unknown']);
+});
+
+test('overloads can share a return type without making it recursive', t => {
+	const code = 'interface Options { (): boolean; (name: string): boolean; } declare const options: Options; check(options);';
+	t.assert.deepStrictEqual(getStates(code), ['boolean']);
+	t.assert.deepStrictEqual(getStates(code, {functionTypesAreBoolean: false}), ['non-boolean']);
 });

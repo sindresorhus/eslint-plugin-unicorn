@@ -383,7 +383,7 @@ const create = context => {
 		// Parentheses around a return value can hide earlier narrowing when TypeScript infers a predicate.
 		const removeGrouping = node.parent.type === 'ReturnStatement' && isBooleanOperatorExpression(operand);
 		const canAutofix = canAutofixDoubleNegation(node, negation, context)
-			&& (!removeGrouping || !wouldRemoveComments(context, node, [sourceCode.getRange(operand)]));
+			&& (!removeGrouping || !wouldRemoveComments(context, node, [operand]));
 		const problem = getProblem(node, operand, {
 			description: '`!!`',
 			type: 'boolean',

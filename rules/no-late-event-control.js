@@ -1,7 +1,7 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
 import {isFunction} from './ast/index.js';
 import {
-	createLateEventHandlerTracker,
+	trackEventHandlerSuspension,
 	eventParameterNamePattern,
 } from './shared/late-event-handler.js';
 import {
@@ -50,7 +50,7 @@ const getEventControlCall = node => {
 */
 const create = context => {
 	const {sourceCode} = context;
-	const lateEventHandlerTracker = createLateEventHandlerTracker(context);
+	const hasHandlerSuspended = trackEventHandlerSuspension(context);
 
 	const isEventParameter = node => {
 		if (isKnownNonEvent(node, context)) {
@@ -85,8 +85,7 @@ const create = context => {
 		if (
 			!isInNestedFunction
 			&& !isInGeneratorHandler
-			&& !lateEventHandlerTracker.isFunctionSuspended(handlerFunction)
-			&& !lateEventHandlerTracker.isInsideSuspendingLoop(node, handlerFunction)
+			&& !hasHandlerSuspended(node, handlerFunction)
 		) {
 			return;
 		}

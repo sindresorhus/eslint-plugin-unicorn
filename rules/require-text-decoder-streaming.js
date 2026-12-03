@@ -9,6 +9,7 @@ import {
 } from './ast/index.js';
 import {appendArgument} from './fix/index.js';
 import {
+	hasWriteAfterInitialization,
 	getLinebreak,
 	getLineIndent,
 	getSingleStatement,
@@ -70,7 +71,7 @@ function getBinding(node, context) {
 
 function getConstBinding(node, context) {
 	const binding = getBinding(node, context);
-	if (binding?.definition.parent.kind !== 'const' || binding.variable.references.some(reference => reference.isWrite() && !reference.init)) {
+	if (binding?.definition.parent.kind !== 'const' || hasWriteAfterInitialization(binding.variable)) {
 		return;
 	}
 

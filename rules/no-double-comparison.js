@@ -5,6 +5,7 @@ import {
 	getStaticValueForControlFlow,
 	needsSemicolon,
 	unwrapTypeScriptExpression,
+	wouldRemoveComments,
 } from './utils/index.js';
 import {
 	comparisonOperators,
@@ -43,14 +44,6 @@ const isComparison = node =>
 	node.type === 'BinaryExpression'
 	&& comparisonOperators.has(node.operator)
 	&& !containsOptionalChain(node);
-
-// Whether a comment falls within an operand, including its surrounding parentheses, since operands are reused with their parentheses.
-const isCommentWithinOperand = (comment, operand, context) => {
-	const {sourceCode} = context;
-	const [commentStart, commentEnd] = sourceCode.getRange(comment);
-	const [operandStart, operandEnd] = getParenthesizedRange(operand, context);
-	return commentStart >= operandStart && commentEnd <= operandEnd;
-};
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -100,9 +93,8 @@ const create = context => {
 		};
 
 		// Replacing the whole expression reuses only the left comparison's operands, so a comment outside both of them would be dropped.
-		const hasDroppedComment = sourceCode.getCommentsInside(node)
-			.some(comment => !isCommentWithinOperand(comment, left.left, context) && !isCommentWithinOperand(comment, left.right, context));
-		if (hasDroppedComment) {
+		// Include each operand's surrounding parentheses, since the replacement reuses them.
+		if (wouldRemoveComments(context, node, [getParenthesizedRange(left.left, context), getParenthesizedRange(left.right, context)])) {
 			return problem;
 		}
 

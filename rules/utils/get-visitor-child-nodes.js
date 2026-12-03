@@ -1,5 +1,5 @@
 /**
-@import {TSESTree as ESTree} from '@typescript-eslint/types';
+@import {AstNode} from '../ast/ast-node.js';
 @import {SourceCode} from 'eslint';
 */
 
@@ -43,7 +43,7 @@ function * iterateChildNodes(node, visitorKeys, shouldSkipPropertyNames) {
 /**
 Yield the direct child nodes of a node in visitor-key order, skipping `null` and array holes.
 
-@param {ESTree.Node} node
+@param {AstNode} node
 @param {SourceCode['visitorKeys']} visitorKeys
 */
 export default function getVisitorChildNodes(node, visitorKeys) {
@@ -53,7 +53,7 @@ export default function getVisitorChildNodes(node, visitorKeys) {
 /**
 Like `getVisitorChildNodes`, but skip children that are names instead of evaluated expressions: non-computed member properties (`foo.bar`) and property keys (`{bar: foo}`, `class {bar = foo}`).
 
-@param {ESTree.Node} node
+@param {AstNode} node
 @param {SourceCode['visitorKeys']} visitorKeys
 */
 export function getEvaluatedChildNodes(node, visitorKeys) {

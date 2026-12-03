@@ -1,4 +1,9 @@
-import {isInDirectiveStatementList, isStringLiteral, isMemberExpression} from './ast/index.js';
+import {
+	isInDirectiveStatementList,
+	isMemberExpression,
+	isReturnOrThrowStatement,
+	isStringLiteral,
+} from './ast/index.js';
 import {
 	addParenthesesToReturnOrThrowExpression,
 	fixSpaceAroundKeyword,
@@ -55,7 +60,7 @@ function getStringRawProblem(node, context, fix) {
 	// Assignability alone does not guarantee preserved narrowing or generic inference.
 	const typeSafety = withTypeInformation(node, context, ({type, checker}) =>
 		type.intrinsicName === 'string'
-		|| (binding !== undefined && checker.getNonNullableType(parserServices.getTypeAtLocation(binding)).intrinsicName === 'string'),
+		|| (binding !== undefined && /** @type {import('./utils/types.js').CompilerType} */ (checker.getNonNullableType(parserServices.getTypeAtLocation(binding))).intrinsicName === 'string'),
 	);
 	if (typeSafety === false) {
 		return;
@@ -180,7 +185,7 @@ const create = context => {
 				}
 
 				if (
-					(keywordParent?.type === 'ReturnStatement' || keywordParent?.type === 'ThrowStatement')
+					isReturnOrThrowStatement(keywordParent)
 					&& !isOnSameLine(tokenBefore, node.quasi, context)
 				) {
 					yield addParenthesesToReturnOrThrowExpression(fixer, keywordParent, context);

@@ -6,7 +6,7 @@ import {
 	trackBranchExits,
 	getVisitorChildNodes,
 	getAssignmentTargets,
-	getLogicalExpressionOperands,
+	getLogicalEqualityComparisons,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
 import {
@@ -113,15 +113,6 @@ function isStaticReference(node) {
 }
 
 /**
-@param {ESTree.Expression} node
-@returns {ESTree.BinaryExpression[]}
-*/
-function getEqualityComparisons(node) {
-	const comparisons = getLogicalExpressionOperands(node, '||');
-	return comparisons.every(comparison => comparison.type === 'BinaryExpression' && comparison.operator === '===') ? comparisons : [];
-}
-
-/**
 @typedef {{
 	discriminant: ESTree.Expression,
 	valueKeys: Set<string>,
@@ -180,14 +171,8 @@ function getComparisonInfo(node, context) {
 		return booleanComparisonInfo;
 	}
 
-	const comparisons = getEqualityComparisons(node);
-
-	if (comparisons.length === 0) {
-		return;
-	}
-
-	let discriminant;
-	const valueKeys = new Set();
+	const comparisons = getLogicalEqualityComparisons(node, '||', ['===']);
+	let comparisonInfo;
 
 	for (const {left, right} of comparisons) {
 		const leftIsStaticValue = isStaticEqualityValue(left);
@@ -207,21 +192,18 @@ function getComparisonInfo(node, context) {
 		}
 
 		if (
-			discriminant
-			&& !isSame(discriminant, candidate)
+			comparisonInfo
+			&& !isSame(comparisonInfo.discriminant, candidate)
 		) {
 			return;
 		}
 
-		discriminant ||= candidate;
+		comparisonInfo ??= {discriminant: candidate, valueKeys: new Set()};
 		const value = leftIsStaticValue ? left : right;
-		valueKeys.add(getStaticEqualityNodeKey(value));
+		comparisonInfo.valueKeys.add(getStaticEqualityNodeKey(value));
 	}
 
-	return {
-		discriminant,
-		valueKeys,
-	};
+	return comparisonInfo;
 }
 
 /**

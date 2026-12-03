@@ -1,27 +1,47 @@
 import matchesNameConstraint from './matches-name-constraint.js';
-
-const noOptions = {};
+import matchesBooleanOption from './matches-boolean-option.js';
 
 const callExpressionTypes = ['CallExpression'];
 const newExpressionTypes = ['NewExpression'];
 const callOrNewExpressionTypes = ['CallExpression', 'NewExpression'];
 
 /**
-@typedef {
-	{
-		name?: string,
-		names?: string[],
-		argumentsLength?: number,
-		minimumArguments?: number,
-		maximumArguments?: number,
-		allowSpreadElement?: boolean,
-		optional?: boolean,
-	} | string | string[]
-} CallOrNewExpressionCheckOptions
+@typedef {Extract<import('./ast-node.js').AstNode, {type: 'CallExpression' | 'NewExpression'}> & {optional?: boolean}} CallNode
 */
-// eslint-disable-next-line complexity
-function create(node, options, types) {
-	if (!types.includes(node?.type)) {
+
+/**
+@typedef {{
+	name?: string,
+	names?: string[],
+	argumentsLength?: number,
+	minimumArguments?: number,
+	maximumArguments?: number,
+	allowSpreadElement?: boolean,
+	optional?: boolean,
+}} CallOptions
+*/
+
+/**
+@typedef {CallOptions | string | string[]} CallOrNewExpressionCheckOptions
+*/
+
+/**
+@typedef {(Omit<CallOptions, 'optional'> & {optional?: never}) | string | string[]} NewExpressionCheckOptions
+*/
+
+/**
+@type {CallOptions}
+*/
+const noOptions = {};
+
+/**
+@param {unknown} value
+@param {CallOrNewExpressionCheckOptions | undefined} options
+@param {string[]} types
+*/
+function matchesCallExpression(value, options, types) {
+	const node = /** @type {CallNode | undefined} */ (value);
+	if (!node || !types.includes(node.type)) {
 		return false;
 	}
 
@@ -41,14 +61,7 @@ function create(node, options, types) {
 		optional,
 	} = options ?? noOptions;
 
-	if (
-		(optional === true && (node.optional !== optional))
-		|| (
-			optional === false
-			// `node.optional` can be `undefined` in some parsers
-			&& node.optional
-		)
-	) {
+	if (!matchesBooleanOption(node.optional, optional)) {
 		return false;
 	}
 
@@ -80,25 +93,28 @@ function create(node, options, types) {
 }
 
 /**
+@param {unknown} node
 @param {CallOrNewExpressionCheckOptions} [options]
 @returns {boolean}
 */
-export const isCallExpression = (node, options) => create(node, options, callExpressionTypes);
+export const isCallExpression = (node, options) => matchesCallExpression(node, options, callExpressionTypes);
 
 /**
-@param {CallOrNewExpressionCheckOptions} [options]
+@param {unknown} node
+@param {NewExpressionCheckOptions} [options]
 @returns {boolean}
 */
 export const isNewExpression = (node, options) => {
-	if (typeof options?.optional === 'boolean') {
+	if (typeof (/** @type {CallOptions | undefined} */ (options)?.optional) === 'boolean') {
 		throw new TypeError('Cannot check node.optional in `isNewExpression`.');
 	}
 
-	return create(node, options, newExpressionTypes);
+	return matchesCallExpression(node, options, newExpressionTypes);
 };
 
 /**
+@param {unknown} node
 @param {CallOrNewExpressionCheckOptions} [options]
 @returns {boolean}
 */
-export const isCallOrNewExpression = (node, options) => create(node, options, callOrNewExpressionTypes);
+export const isCallOrNewExpression = (node, options) => matchesCallExpression(node, options, callOrNewExpressionTypes);

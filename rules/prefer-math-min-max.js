@@ -16,7 +16,9 @@ import {
 	isNumber,
 	isString,
 	isTypeScriptSource,
+	isTypeScriptTypeAssertion,
 	unwrapTypeScriptExpression,
+	unwrapTypeScriptNonNullExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 
@@ -52,14 +54,8 @@ const isNumberTypeAnnotation = typeAnnotation =>
 	|| (typeAnnotation.type === 'TSTypeReference' && typeAnnotation.typeName.name === 'Number');
 
 function unwrapNode(node) {
-	if (
-		[
-			'TSAsExpression',
-			'TSTypeAssertion',
-			'TSNonNullExpression',
-		].includes(node.type)
-	) {
-		return unwrapNode(node.expression);
+	while (isTypeScriptTypeAssertion(node) || node.type === 'TSNonNullExpression') {
+		node = node.expression;
 	}
 
 	return node;
@@ -98,16 +94,6 @@ const isSimpleOperand = (node, visitorKeys) => {
 
 	return true;
 };
-
-function getTypeAnnotation(node) {
-	if (node.type === 'TSNonNullExpression') {
-		return getTypeAnnotation(node.expression);
-	}
-
-	if (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') {
-		return node.typeAnnotation;
-	}
-}
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -172,12 +158,8 @@ const create = context => {
 
 		for (const node of [left, right]) {
 			const expressionNode = unwrapNode(node);
-			const typeAnnotation = getTypeAnnotation(node);
-			if (
-				node !== expressionNode
-				&& typeAnnotation
-				&& !isNumberTypeAnnotation(typeAnnotation)
-			) {
+			const assertion = unwrapTypeScriptNonNullExpression(/** @type {import('./ast/ast-node.js').AstNode} */ (node));
+			if (isTypeScriptTypeAssertion(assertion) && !isNumberTypeAnnotation(assertion.typeAnnotation)) {
 				return;
 			}
 

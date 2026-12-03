@@ -1,6 +1,7 @@
 import {
 	isBooleanLiteral,
 	isMethodCall,
+	isNonArrowFunction,
 	isNullLiteral,
 	getStaticStringValue,
 	isUndefined,
@@ -50,7 +51,7 @@ const hasCommentsBeforeClosingBrace = (optionsNode, sourceCode) => {
 const isListenerArgumentsScope = (scope, listener) => {
 	let node = scope.block;
 	while (node && node !== listener) {
-		if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression') {
+		if (isNonArrowFunction(node)) {
 			return false;
 		}
 

@@ -117,12 +117,28 @@ ruleTest({
 		'const source = new ArrayBuffer(8); Array.from(source);',
 		typescript('const source = ({0: "a", length: 1} as const); Array.from(source);'),
 		typescript('Array.from({0: "a", length: 1} as ArrayLike<string>);'),
+		typescript('function copy(source: ArrayLike<string>) { return Array.from(source); }'),
+		typescript('function copy(source: Iterable<number> | ArrayLike<number>) { return Array.from(source); }'),
+		typescript('declare const source: unknown; Array.from(source as ArrayLike<string>);'),
+		typeAware('declare const source: ArrayLike<string>; const copy = Array.from(source);'),
+		typeAware('type Values = ArrayLike<string>; declare const source: Values; const copy = Array.from(source);'),
+		typeAware('interface Values { readonly length: number; readonly [index: number]: string } declare const source: Values; const copy = Array.from(source);'),
+		typeAware('interface Values extends ArrayLike<string> { [Symbol.iterator]?(): Iterator<string> } declare const source: Values; const copy = Array.from(source);'),
+		typeAware('interface Values extends ArrayLike<string> { [Symbol.iterator]: undefined } declare const source: Values; const copy = Array.from(source);'),
+		typeAware('function copy(source: Iterable<number> | ArrayLike<number>) { return Array.from(source); }'),
+		typeAware('function copy<T extends Iterable<number> | ArrayLike<number>>(source: T) { return Array.from(source); }'),
 	],
-	invalid: ['[1, 2]', '"abc"', 'new Set([1, 2])'].map(source => ({
-		code: `const source = ${source}; Array.from(source);`,
-		output: `const source = ${source}; [...source];`,
-		errors: [{messageId: 'array-from'}],
-	})),
+	invalid: [
+		...['[1, 2]', '"abc"', 'new Set([1, 2])'].map(source => ({
+			code: `const source = ${source}; Array.from(source);`,
+			output: `const source = ${source}; [...source];`,
+			errors: [{messageId: 'array-from'}],
+		})),
+		{
+			...typeAware('declare const source: ArrayLike<string> & Iterable<string>; const copy = Array.from(source);'),
+			errors: [{messageId: 'array-from', suggestions: [{messageId: 'spread', output: 'declare const source: ArrayLike<string> & Iterable<string>; const copy = [...source];'}]}],
+		},
+	],
 });
 
 test('type-aware indexed copy suggestions retain initialized helper state', t => {
@@ -1397,7 +1413,6 @@ ruleTest.snapshot({
 		typeAware('const copy = Array.from([]);'),
 		typeAware('const copy = Array.from(([] as never[]));'),
 		typeAware('const copy = [1, 2].concat();'),
-		typeAware('declare const arrayLike: ArrayLike<string>; const copy = Array.from(arrayLike);'),
 		typeAware('declare const array: string[]; const copy = array.slice() as const;'),
 		typescript('declare const array: string[]; const copy = array.slice();'),
 	],

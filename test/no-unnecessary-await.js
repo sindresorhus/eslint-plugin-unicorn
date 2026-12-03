@@ -40,7 +40,6 @@ ruleTest({
 		{
 			code: 'async function run() { type Local = string; await <Local>"use strict"; }',
 			languageOptions: {parser: parsers.typescript},
-			output: 'async function run() { type Local = string; (<Local>"use strict"); }',
 			errors: [{messageId: 'no-unnecessary-await'}],
 		},
 	],
@@ -202,6 +201,11 @@ test('only an `await` that is the last thing its function runs is unrolled', t =
 		['async function f() { await 1; }', true],
 		['async function f() { return await 1; }', true],
 		['async function f() { const x = await 1; }', true],
+		// Exiting a scope can run a disposer after its last statement.
+		['async function f() { using resource = open(); await 1; }', false],
+		['async function f() { await using resource = open(); if (q) { await 1; } }', false],
+		['async function f() { { using resource = open(); } await 1; }', true],
+		['using resource = open(); await 1;', false],
 		['async function f() { if (q) { await 1; } }', true],
 		['const f = async () => { await 1; };', true],
 		// Something still runs after the `await` inside the last statement
@@ -252,4 +256,21 @@ test('await and String.raw autofixes preserve the emitted directive boundary', a
 	t.assert.ok(output.includes('`marker`; "use strict"; return 1;'));
 	const {outputText} = transpileModule(output, {compilerOptions: {target: ScriptTarget.ESNext}});
 	t.assert.strictEqual(await runInNewContext(outputText), 1);
+});
+
+test('removing await does not expose a directive when TypeScript erases a wrapper', async t => {
+	const linter = new Linter();
+	const config = {
+		languageOptions: {parser: typescriptEslintParser},
+		plugins: {unicorn: plugin},
+		rules: {'unicorn/no-unnecessary-await': 'error'},
+	};
+	await Promise.all(['("use strict" as const)', '("use strict" satisfies string)', '<string>"use strict"'].map(async expression => {
+		const input = `async function run(value = 0) { await ${expression}; } run();`;
+		const {fixed, messages, output} = linter.verifyAndFix(input, config);
+		t.assert.strictEqual(fixed, false, input);
+		t.assert.strictEqual(messages[0].messageId, 'no-unnecessary-await');
+		const {outputText} = transpileModule(output, {compilerOptions: {target: ScriptTarget.ESNext}});
+		t.assert.strictEqual(await runInNewContext(outputText), undefined);
+	}));
 });

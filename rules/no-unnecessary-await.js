@@ -1,6 +1,7 @@
-import {isFunction, isStringLiteral} from './ast/index.js';
+import {isFunction, isInDirectiveStatementList, isStringLiteral} from './ast/index.js';
 import {addParenthesesToReturnOrThrowExpression, removeSpacesAfter} from './fix/index.js';
 import {
+	hasUsingDeclaration,
 	isParenthesized,
 	needsSemicolon,
 	isOnSameLine,
@@ -49,12 +50,12 @@ function isLastEvaluated(node) {
 			return parent.body === node;
 		}
 
-		case 'Program': {
-			return parent.body.at(-1) === node;
-		}
-
+		case 'Program':
 		case 'BlockStatement': {
-			return parent.body.at(-1) === node && (isFunction(parent.parent) || isLastEvaluated(parent));
+			// Disposal runs when leaving this statement list, after its final statement.
+			return parent.body.at(-1) === node
+				&& !hasUsingDeclaration(parent.body)
+				&& (parent.type === 'Program' || isFunction(parent.parent) || isLastEvaluated(parent));
 		}
 
 		case 'IfStatement': {
@@ -102,10 +103,13 @@ const create = context => {
 		const valueNode = node.argument;
 		const unwrappedValue = unwrapTypeScriptExpression(valueNode);
 		const valueType = unwrappedValue.type;
+		const couldCreateDirective = isStringLiteral(unwrappedValue) && isInDirectiveStatementList(node);
 		if (
 			// Removing `await` may change them to a declaration, if there is no `id` will cause SyntaxError
 			valueType === 'FunctionExpression'
 			|| valueType === 'ClassExpression'
+			// TypeScript may erase the wrapper and its parentheses, leaving a bare directive in the emitted JavaScript.
+			|| (couldCreateDirective && valueNode !== unwrappedValue)
 			// This also covers `+await +1`, the unary operator runs after the `await`
 			|| !isLastEvaluated(node)
 		) {
@@ -130,10 +134,7 @@ const create = context => {
 				yield removeSpacesAfter(awaitToken, context, fixer);
 
 				// Keep a bare string from becoming a directive after removing `await`.
-				const statementList = parent.parent;
-				const needsDirectiveParentheses = parent.type === 'ExpressionStatement'
-					&& (statementList.type === 'Program' || (statementList.type === 'BlockStatement' && isFunction(statementList.parent)))
-					&& isStringLiteral(unwrappedValue)
+				const needsDirectiveParentheses = couldCreateDirective
 					&& !isAwaitParenthesized
 					&& !isParenthesized(valueNode, context);
 

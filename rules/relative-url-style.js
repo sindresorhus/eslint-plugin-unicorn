@@ -9,6 +9,8 @@ import {
 	toLocation,
 } from './utils/index.js';
 import getSrcsetCandidates from './shared/get-srcset-candidates.js';
+import {getRawHtmlAttributeValue} from './shared/html-attribute-value.js';
+import {getHtmlTemplateDelimiters} from './shared/html-template-syntax.js';
 
 const MESSAGE_ID_NEVER = 'never';
 const MESSAGE_ID_ALWAYS = 'always';
@@ -84,8 +86,7 @@ function findMarkdownHtmlNode(fragments, {startOffset, endOffset}) {
 const create = context => {
 	const style = context.options[0];
 	const {sourceCode} = context;
-	const templateEngineSyntax = context.languageOptions?.templateEngineSyntax;
-	const templateDelimiters = Array.isArray(templateEngineSyntax) ? templateEngineSyntax.map(({open}) => open) : Object.keys(templateEngineSyntax ?? {});
+	const templateDelimiters = getHtmlTemplateDelimiters(context.languageOptions?.templateEngineSyntax);
 	const isCssResourceUrl = node => {
 		const prelude = sourceCode.getAncestors(node).findLast(ancestor => ancestor.type === 'AtrulePrelude');
 		return !prelude || (ident.decode(sourceCode.getParent(prelude).name).toLowerCase() === 'import' && prelude.children.at(0) === node);
@@ -195,14 +196,14 @@ const create = context => {
 	};
 
 	context.on('Attribute', node => {
-		if (node.key.parts.length > 0 || !node.value || node.value.parts.length > 0) {
+		if (node.key.parts.length > 0) {
 			return;
 		}
 
-		const [start] = sourceCode.getRange(node.value);
-		// The HTML parser can stop an unquoted value at a slash.
-		const raw = node.startWrapper ? sourceCode.getText(node.value) : sourceCode.text.slice(start).match(/^[^\t\n\f\r "'<>`]+/u)?.[0];
-		return getHtmlAttributeProblems(node, node.key.value.toLowerCase(), raw, start);
+		const attributeValue = getRawHtmlAttributeValue(node, context);
+		if (attributeValue) {
+			return getHtmlAttributeProblems(node, node.key.value.toLowerCase(), attributeValue.value, attributeValue.valueRange[0]);
+		}
 	});
 	context.on('JSXAttribute', node => {
 		const tag = node.parent.name;

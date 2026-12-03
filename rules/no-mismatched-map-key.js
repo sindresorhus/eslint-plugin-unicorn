@@ -1,6 +1,7 @@
 import {isMethodCall} from './ast/index.js';
 import {isReference, isSame} from './utils/comparison.js';
 import {
+	containsNode,
 	getStaticValueIfNoSideEffects,
 	isComparableStaticValue,
 	isKnownNonMap,
@@ -130,32 +131,10 @@ function patternContainsSameBinding(node, mapHasRoot, context) {
 }
 
 function hasCallExpression(node, context) {
+	node = unwrapTypeScriptExpression(node);
 	const {visitorKeys} = context.sourceCode;
-	let isResult = false;
-
-	function visit(node) {
-		node = unwrapTypeScriptExpression(node);
-
-		if (
-			isResult
-			|| skippedNodeTypes.has(node.type)
-		) {
-			return;
-		}
-
-		if (node.type === 'CallExpression') {
-			isResult = true;
-			return;
-		}
-
-		for (const child of getVisitorChildNodes(node, visitorKeys)) {
-			visit(child);
-		}
-	}
-
-	visit(node);
-
-	return isResult;
+	return node.type === 'CallExpression'
+		|| (!skippedNodeTypes.has(node.type) && getVisitorChildNodes(node, visitorKeys).some(child => hasCallExpression(child, context)));
 }
 
 function areDifferentKeys(left, right, context) {
@@ -320,96 +299,35 @@ function isNestedMapHasGuard(node, mapHasCall, context) {
 }
 
 function hasSameMapHasCall(node, mapHasCall, context) {
-	const {visitorKeys} = context.sourceCode;
-	let isResult = false;
-
-	function visit(node) {
-		if (
-			isResult
-			|| skippedNodeTypes.has(node.type)
-		) {
-			return;
-		}
-
+	return containsNode(node, context, node => {
 		const nestedMapHasCall = getMapHasCall(node);
-
-		if (
-			nestedMapHasCall
-			&& isSameMapReceiver(unwrapTypeScriptExpression(mapHasCall).callee.object, unwrapTypeScriptExpression(nestedMapHasCall).callee.object, context)
-		) {
-			isResult = true;
-			return;
-		}
-
-		for (const child of getVisitorChildNodes(node, visitorKeys)) {
-			visit(child);
-		}
-	}
-
-	visit(node);
-
-	return isResult;
+		return Boolean(nestedMapHasCall && isSameMapReceiver(mapHasCall.callee.object, nestedMapHasCall.callee.object, context));
+	}, node => skippedNodeTypes.has(node.type));
 }
 
-function hasMapReceiverWrite(node, mapHasCall, context) {
-	const {visitorKeys} = context.sourceCode;
-	let isResult = false;
-
-	function visit(node) {
-		if (
-			isResult
-			|| skippedNodeTypes.has(node.type)
-			|| isNestedMapHasGuard(node, mapHasCall, context)
-		) {
-			return;
-		}
-
-		if (isMapReceiverWrite(node, mapHasCall, context)) {
-			isResult = true;
-			return;
-		}
-
-		for (const child of getVisitorChildNodes(node, visitorKeys)) {
-			visit(child);
-		}
+function * getGuardedNodes(node, mapHasCall, context) {
+	if (skippedNodeTypes.has(node.type) || isNestedMapHasGuard(node, mapHasCall, context)) {
+		return;
 	}
 
-	visit(node);
-
-	return isResult;
+	yield node;
+	for (const child of getVisitorChildNodes(node, context.sourceCode.visitorKeys)) {
+		yield * getGuardedNodes(child, mapHasCall, context);
+	}
 }
 
-function getMapAccessProblems(node, mapHasCall, context, reportedAccessKeys) {
-	// This scan uses the same traversal boundaries as `visit`. A branch with no writes cannot contain a subtree with writes.
-	if (hasMapReceiverWrite(node, mapHasCall, context)) {
-		return [];
+function * getMapAccessProblems(node, mapHasCall, context, reportedAccessKeys) {
+	// Check for receiver writes before marking any access as reported.
+	if (getGuardedNodes(node, mapHasCall, context).some(descendant => isMapReceiverWrite(descendant, mapHasCall, context))) {
+		return;
 	}
 
-	const problems = [];
-	const {visitorKeys} = context.sourceCode;
-
-	function visit(node) {
-		if (
-			skippedNodeTypes.has(node.type)
-			|| isNestedMapHasGuard(node, mapHasCall, context)
-		) {
-			return;
-		}
-
-		const problem = getMapAccessProblem(node, mapHasCall, context, reportedAccessKeys);
-
+	for (const descendant of getGuardedNodes(node, mapHasCall, context)) {
+		const problem = getMapAccessProblem(descendant, mapHasCall, context, reportedAccessKeys);
 		if (problem) {
-			problems.push(problem);
-		}
-
-		for (const child of getVisitorChildNodes(node, visitorKeys)) {
-			visit(child);
+			yield problem;
 		}
 	}
-
-	visit(node);
-
-	return problems;
 }
 
 /**

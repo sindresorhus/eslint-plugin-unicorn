@@ -1,7 +1,7 @@
 /**
 Check if the node is an identifier with the given name.
 
-@param {import('estree').Node | undefined} node
+@param {import('./ast-node.js').AstNode | undefined} node
 @param {string} name
 @returns {boolean}
 */

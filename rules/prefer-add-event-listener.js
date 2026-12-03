@@ -1,17 +1,21 @@
 import {
 	containsNode,
+	getFunctionBodyReturnStatements,
+	getFunctionFromIdentifier,
 	getMemberExpressionObjectText,
 	getParenthesizedRange,
+	getStaticValueForControlFlow,
+	isImportOf,
 	isParenthesized,
 	isNodeValueNotFunction,
+	isRequireOf,
 	isSameReference,
 	unwrapTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import eventTypes from './shared/dom-events.js';
 import {
-	getStaticStringValue,
-	isCallExpression,
+	isFunction,
 	isUndefinedValue,
 	isNullLiteral,
 } from './ast/index.js';
@@ -44,7 +48,7 @@ const fixCode = (fixer, context, assignmentNode, memberExpression) => {
 	return fixer.replaceText(assignmentNode, fixedCodeStatement);
 };
 
-const shouldFixBeforeUnload = (assignedExpression, nodeReturnsSomething) => {
+const shouldFixBeforeUnload = (assignedExpression, context) => {
 	if (
 		assignedExpression.type !== 'ArrowFunctionExpression'
 		&& assignedExpression.type !== 'FunctionExpression'
@@ -52,8 +56,26 @@ const shouldFixBeforeUnload = (assignedExpression, nodeReturnsSomething) => {
 		return false;
 	}
 
-	return assignedExpression.body.type === 'BlockStatement' && !nodeReturnsSomething.get(assignedExpression);
+	return assignedExpression.body.type === 'BlockStatement'
+		&& getFunctionBodyReturnStatements(assignedExpression.body, context.sourceCode.visitorKeys).every(statement => !statement.argument);
 };
+
+function handlerCanReturnFalse(assignedExpression, context) {
+	const expression = unwrapTypeScriptExpression(assignedExpression);
+	const callback = getFunctionFromIdentifier(expression, context) ?? expression;
+	if (!isFunction(callback) || callback.async || callback.generator) {
+		return false;
+	}
+
+	const couldReturnFalse = node => {
+		const result = node && getStaticValueForControlFlow(node, context);
+		return Boolean(node) && (!result || result.value === false);
+	};
+
+	return callback.body.type === 'BlockStatement'
+		? getFunctionBodyReturnStatements(callback.body, context.sourceCode.visitorKeys).some(statement => couldReturnFalse(statement.argument))
+		: couldReturnFalse(callback.body);
+}
 
 // Assigning an `on*` IDL attribute replaces the previous handler, so the rewrite is only safe when nothing else assigns the same receiver and property. Otherwise a later `on* = null` no longer removes the listener the fix added.
 const isAssignedMoreThanOnce = (node, memberExpression, context) =>
@@ -73,48 +95,21 @@ const isClearing = node => {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const options = context.options[0];
-	const excludedPackages = new Set(options.excludedPackages);
-	let isDisabled;
+	const excludedPackages = new Set(context.options[0].excludedPackages);
+	const isExcludedImport = node => isImportOf(node, excludedPackages);
+	if (context.sourceCode.ast.body.some(node =>
+		isExcludedImport(node) || (node.type === 'SvelteScriptElement' && node.body.some(statement => isExcludedImport(statement))))) {
+		return;
+	}
 
-	const nodeReturnsSomething = new WeakMap();
-	let codePathInfo;
-
-	context.on('onCodePathStart', (codePath, node) => {
-		codePathInfo = {
-			node,
-			upper: codePathInfo,
-			returnsSomething: false,
-		};
-	});
-
-	context.on('onCodePathEnd', () => {
-		nodeReturnsSomething.set(codePathInfo.node, codePathInfo.returnsSomething);
-		codePathInfo = codePathInfo.upper;
-	});
-
+	// An excluded `require()` only affects assignments visited after the call.
+	let sawExcludedRequire = false;
 	context.on('CallExpression', node => {
-		if (!isCallExpression(node, {name: 'require', argumentsLength: 1, optional: false})) {
-			return;
-		}
-
-		if (!isDisabled && excludedPackages.has(getStaticStringValue(node.arguments[0]))) {
-			isDisabled = true;
-		}
+		sawExcludedRequire ||= isRequireOf(node, excludedPackages);
 	});
 
-	context.on('Literal', node => {
-		if (node.parent.type === 'ImportDeclaration' && !isDisabled && excludedPackages.has(node.value)) {
-			isDisabled = true;
-		}
-	});
-
-	context.on('ReturnStatement', node => {
-		codePathInfo.returnsSomething ||= Boolean(node.argument);
-	});
-
-	context.on('AssignmentExpression:exit', node => {
-		if (isDisabled) {
+	context.onExit('AssignmentExpression', node => {
+		if (sawExcludedRequire) {
 			return;
 		}
 
@@ -147,7 +142,7 @@ const create = context => {
 			replacement = 'removeEventListener';
 		} else if (
 			eventTypeName === 'beforeunload'
-			&& !shouldFixBeforeUnload(assignedExpression, nodeReturnsSomething)
+			&& !shouldFixBeforeUnload(assignedExpression, context)
 		) {
 			extra = extraMessages.beforeunload;
 		} else if (eventTypeName === 'message') {
@@ -161,6 +156,8 @@ const create = context => {
 			&& node.parent.type === 'ExpressionStatement'
 			&& node.parent.expression === node
 			&& !isNodeValueNotFunction(assignedExpression)
+			// An IDL event handler can cancel the event by returning false.
+			&& !handlerCanReturnFalse(assignedExpression, context)
 			// The assignment is rebuilt from two operands, so comments outside the copied ranges would be lost
 			&& !wouldRemoveComments(context, node, [getParenthesizedRange(memberExpression.object, context), assignedExpression])
 			&& !isAssignedMoreThanOnce(node, memberExpression, context)

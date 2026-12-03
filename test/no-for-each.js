@@ -7,6 +7,26 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		'function outer() { [1].forEach(function (value) { if (value) { consume(arguments[0]); } }); }',
+		'function outer() { [1].forEach(function (value) { const read = () => this; consume(read(value)); }); }',
+		'[1].forEach(function (value) { consume(new.target, value); });',
+		'const result = 1; [1].forEach(value => { var result = value; });',
+	].map(code => ({code, errors: [{messageId: 'no-for-each/error', suggestions: 0}]})),
+});
+
+test({
+	testerOptions: {languageOptions: {parser: parsers.typescript}},
+	valid: [],
+	invalid: [{
+		code: '[1].forEach(function (value: number) { consume(this, value); });',
+		filename: 'file.ts',
+		errors: [{messageId: 'no-for-each/error', suggestions: 0}],
+	}],
+});
+
 for (const languageOptions of [
 	{},
 	{parser: parsers.typescript},
@@ -31,16 +51,8 @@ for (const languageOptions of [
 					'/** @param {Array<number>} values */ function run(values) { for (const value of values) consume(value); }',
 				],
 				[
-					'/** @param {() => ReadonlyArray<number>} read */ function run(read) { read().forEach(value => consume(value)); }',
-					'/** @param {() => ReadonlyArray<number>} read */ function run(read) { for (const value of read()) consume(value); }',
-				],
-				[
 					'/** @param {Array<number>} values */ function run(values) { const alias = values; alias.forEach(value => { consume(value); }); }',
 					'/** @param {Array<number>} values */ function run(values) { const alias = values; for (const value of alias) { consume(value); } }',
-				],
-				[
-					'/** @param {Array<number>} left\n * @param {Array<number>} right */ function run(left, right) { (left || right).forEach(value => consume(value)); }',
-					'/** @param {Array<number>} left\n * @param {Array<number>} right */ function run(left, right) { for (const value of (left || right)) consume(value); }',
 				],
 			].map(([code, output]) => ({
 				code, output, filename: 'file.ts', errors: [{messageId: 'no-for-each/error', suggestions: 0}],
@@ -50,6 +62,8 @@ for (const languageOptions of [
 				'/** @param {Uint8Array} values */ function run(values) { values.forEach(value => consume(value)); }',
 				'/** @param {Array<number> | Map<string, number>} values */ function run(values) { values.forEach(value => consume(value)); }',
 				'/** @param {Array<number>} values */ function run(values) { values.forEach(/* keep */ value => consume(value)); }',
+				'/** @param {() => ReadonlyArray<number>} read */ function run(read) { read().forEach(value => consume(value)); }',
+				'/** @param {Array<number>} left\n * @param {Array<number>} right */ function run(left, right) { (left || right).forEach(value => consume(value)); }',
 			].map(code => ({code, filename: 'file.ts', errors: [{messageId: 'no-for-each/error', suggestions: 0}]})),
 		],
 	});
@@ -1024,10 +1038,6 @@ test({
 				declare function getStrings(): string[];
 				getStrings().forEach(value => console.log(value));
 			`),
-			output: outdent`
-				declare function getStrings(): string[];
-				for (const value of getStrings()) console.log(value);
-			`,
 			errors: 1,
 		},
 		{
@@ -1272,4 +1282,26 @@ nodeTest('preserves else bindings around optional forEach calls', t => {
 		t.assert.strictEqual(runInNewContext(code), '["else"]');
 		t.assert.strictEqual(runInNewContext(result.output), '["else"]');
 	}
+});
+
+test({
+	valid: [],
+	invalid: [
+		'const values = [42]; values.forEach(function (value) { consume(eval("arguments[0]")); });',
+		'const values = [42]; values.forEach(value => { eval("value = 1"); consume(value); });',
+		'const values = [1]; values.forEach(value => { if (value === 1) { values.push(2); } });',
+		'const values = [1]; values.forEach(value => { values.length = value + 1; });',
+		'const values = [1]; values.forEach(value => update(values, value));',
+		'const values = [1]; values.sort().forEach(value => { if (value === 1) { values.push(2); } });',
+	].map(code => ({code, errors: 1})),
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'class Queue { items = [1]; drain() { this.items.forEach(value => { if (value === 1) { this["items"].push(2); } }); } }',
+		filename: 'queue.ts',
+		languageOptions: {parser: typescriptEslintParser, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}},
+		errors: 1,
+	}],
 });

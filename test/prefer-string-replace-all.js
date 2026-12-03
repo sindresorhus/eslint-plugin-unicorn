@@ -70,6 +70,27 @@ for (const languageOptions of [
 	});
 }
 
+test({
+	valid: [
+		String.raw`foo.split(/[\q{}]/v).join("-")`,
+		String.raw`foo.split(/[\q{ab|}]/v).join("-")`,
+		String.raw`foo.split(/[[\q{}]--[a]]/v).join("-")`,
+		String.raw`foo.split(/(?:[\q{}]){2}/v).join("-")`,
+	],
+	invalid: [
+		{
+			code: String.raw`foo.split(/[\q{ab|cd}]/v).join("-")`,
+			output: String.raw`foo.replaceAll(/[\q{ab|cd}]/gv, '-')`,
+			errors: [{messageId: 'split-join'}],
+		},
+		{
+			code: String.raw`foo.split(/a[\q{}]/v).join("-")`,
+			output: String.raw`foo.replaceAll(/a[\q{}]/gv, '-')`,
+			errors: [{messageId: 'split-join'}],
+		},
+	],
+});
+
 // Unicode regexes do not match half of a surrogate pair, while string searches do
 test.snapshot({
 	valid: [

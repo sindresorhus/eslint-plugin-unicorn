@@ -1,7 +1,14 @@
-import {isDirectEvalCall, isFunction, isInTypeQuery} from '../ast/index.js';
-import unwrapTypeScriptExpression, {getOutermostTypeScriptExpression} from './unwrap-typescript-expression.js';
+import {isInTypeQuery} from '../ast/index.js';
+import {getFunctionOrClassFromDefinition} from './get-function-from-identifier.js';
+import {hasWriteAfterInitialization} from './scope.js';
+import trackDynamicScope from './track-dynamic-scope.js';
+import {getOutermostTypeScriptExpression} from './unwrap-typescript-expression.js';
 
-const hasWrites = variable => variable.references.some(reference => !reference.init && reference.isWrite());
+/**
+@import {TSESTree} from '@typescript-eslint/types';
+@import {ScopeDefinition} from './get-const-variable-initializer.js';
+*/
+
 const isRuntimeReference = reference =>
 	reference.isValueReference !== false
 	&& !isInTypeQuery(reference.identifier);
@@ -14,24 +21,24 @@ function getCall(node) {
 	}
 }
 
-function getFunctionFromDefinition(definition) {
-	if (definition.type === 'FunctionName') {
-		return definition.node;
+/**
+@param {ScopeDefinition} definition
+*/
+function getTrackedFunctionFromDefinition(definition) {
+	const node = getFunctionOrClassFromDefinition(definition);
+	if (node?.type !== 'ClassDeclaration' && node?.type !== 'ClassExpression') {
+		return node;
 	}
 
-	if (definition.type === 'Variable' && definition.node.id.type === 'Identifier') {
-		const initializer = unwrapTypeScriptExpression(definition.node.init);
-		if (initializer && isFunction(initializer)) {
-			return initializer;
-		}
-
-		if (initializer?.type === 'ClassExpression' && !initializer.decorators?.length) {
-			return initializer.body.body.find(member => member.type === 'MethodDefinition' && member.kind === 'constructor')?.value;
-		}
+	const {decorators} = /** @type {typeof node & {decorators?: readonly TSESTree.Decorator[]}} */ (node);
+	if (definition.type === 'Variable' && node.type === 'ClassExpression' && decorators?.length) {
+		return;
 	}
 
-	if (definition.type === 'ClassName') {
-		return definition.node.body.body.find(member => member.type === 'MethodDefinition' && member.kind === 'constructor')?.value;
+	for (const member of node.body.body) {
+		if (member.type === 'MethodDefinition' && member.kind === 'constructor') {
+			return member.value;
+		}
 	}
 }
 
@@ -75,13 +82,14 @@ function addVariableTarget(variable, scope, targets) {
 	}
 
 	const [definition] = variable.defs;
-	const node = getFunctionFromDefinition(definition);
+	const node = getTrackedFunctionFromDefinition(definition);
 	if (!node?.body) {
 		return;
 	}
 
 	const target = getTarget(targets, node);
-	if (scope.type === 'global' || hasWrites(variable) || isExportedDefinition(definition) || definition.node.decorators?.length || node.parent.decorators?.length) {
+	const {parent} = /** @type {typeof node & {parent: {decorators?: readonly TSESTree.Decorator[]}}} */ (node);
+	if (scope.type === 'global' || hasWriteAfterInitialization(variable) || isExportedDefinition(definition) || definition.node.decorators?.length || parent.decorators?.length) {
 		target.excluded = true;
 	}
 
@@ -136,25 +144,8 @@ Track local functions whose runtime references are all direct calls. Query the r
 @returns {() => Iterable<{node: import('estree').Node, calls: Set<import('estree').Node>}>}
 */
 export default function trackLocalFunctionCalls(context) {
-	const {sourceCode} = context;
 	const privateMembers = [];
-	let hasDynamicScope = false;
-
-	context.on('WithStatement', () => {
-		hasDynamicScope = true;
-	});
-	context.on('FunctionDeclaration', node => {
-		const scope = sourceCode.getScope(node.parent);
-		// Non-strict block declarations can have outer aliases missing from scope references.
-		if (!scope.isStrict && scope !== scope.variableScope) {
-			hasDynamicScope = true;
-		}
-	});
-	context.on('CallExpression', node => {
-		if (isDirectEvalCall(node)) {
-			hasDynamicScope = true;
-		}
-	});
+	const hasDynamicScope = trackDynamicScope(context);
 	context.on('MemberExpression', node => {
 		if (node.property.type === 'PrivateIdentifier') {
 			privateMembers.push(node);
@@ -162,7 +153,7 @@ export default function trackLocalFunctionCalls(context) {
 	});
 
 	return function * () {
-		if (hasDynamicScope) {
+		if (hasDynamicScope()) {
 			return;
 		}
 

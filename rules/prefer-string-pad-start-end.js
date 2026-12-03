@@ -1,6 +1,7 @@
 import {findVariable, getStaticValue} from '@eslint-community/eslint-utils';
 import {isMemberExpression, isMethodCall, isNumericLiteral} from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
 	getStaticValueIfNoSideEffects,
@@ -70,7 +71,7 @@ const getIdentifierValueNode = (node, context) => {
 
 	const variable = findVariable(context.sourceCode.getScope(node), node);
 	const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
-	const hasNonInitializationWrite = variable?.references.some(reference => reference.isWrite() && !reference.init);
+	const hasNonInitializationWrite = hasWriteAfterInitialization(variable);
 
 	// Only the binding itself counts. A parameter's definition node is the enclosing function, which says nothing about the parameter.
 	if (!hasNonInitializationWrite && (definition?.type === 'FunctionName' || definition?.type === 'ClassName')) {

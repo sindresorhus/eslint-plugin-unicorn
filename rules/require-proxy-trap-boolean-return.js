@@ -1,8 +1,13 @@
 import {getPropertyName, getStaticValue} from '@eslint-community/eslint-utils';
-import {isMethodCall, isNewExpression} from './ast/index.js';
+import {
+	isFunction,
+	isMethodCall,
+	isNewExpression,
+	isReturnOrThrowStatement,
+} from './ast/index.js';
 import {
 	getStaticValueIfNoSideEffects,
-	getVisitorChildNodes,
+	getFunctionBodyReturnStatements,
 	hasPotentiallyMutableMemberAccess,
 	hasSideEffectfulConstInitializer,
 	isBranchExit,
@@ -24,31 +29,6 @@ const booleanProxyTraps = new Set([
 	'set',
 	'setPrototypeOf',
 ]);
-
-const functionTypes = new Set([
-	'ArrowFunctionExpression',
-	'FunctionDeclaration',
-	'FunctionExpression',
-]);
-
-const isReturnOrThrowStatement = node =>
-	node.type === 'ReturnStatement' || node.type === 'ThrowStatement';
-
-// The `return` statements of the function body, not of the functions nested in it
-function * getReturnStatements(node, visitorKeys) {
-	if (node.type === 'ReturnStatement') {
-		yield node;
-		return;
-	}
-
-	if (functionTypes.has(node.type)) {
-		return;
-	}
-
-	for (const child of getVisitorChildNodes(node, visitorKeys)) {
-		yield * getReturnStatements(child, visitorKeys);
-	}
-}
 
 const isProxyConstructorCall = node => isNewExpression(node, {
 	name: 'Proxy',
@@ -205,7 +185,7 @@ const getTrapFunction = (property, sourceCode) => {
 	}
 
 	const name = getPropertyName(property, sourceCode.getScope(property));
-	if (!booleanProxyTraps.has(name) || !functionTypes.has(property.value.type)) {
+	if (!booleanProxyTraps.has(name) || !isFunction(property.value)) {
 		return;
 	}
 
@@ -236,7 +216,7 @@ const getTrapFunctionProblem = ({functionNode, name}, sourceCode, functionBodyAl
 		return getProblem(functionNode.body, name, sourceCode);
 	}
 
-	const returnStatements = [...getReturnStatements(functionNode.body, sourceCode.visitorKeys)];
+	const returnStatements = [...getFunctionBodyReturnStatements(functionNode.body, sourceCode.visitorKeys)];
 	// Always set, the trap function body was analyzed before this `onExit` listener runs
 	const doesAlwaysExit = functionBodyAlwaysExits.get(functionNode);
 	if (returnStatements.length === 0) {
@@ -280,16 +260,10 @@ const create = context => {
 	context.on('onCodePathEnd', () => {
 		segmentSetStack.pop();
 	});
-	context.on('onCodePathSegmentStart', segment => {
+	context.on(['onCodePathSegmentStart', 'onUnreachableCodePathSegmentStart'], segment => {
 		currentSegments()?.add(segment);
 	});
-	context.on('onCodePathSegmentEnd', segment => {
-		currentSegments()?.delete(segment);
-	});
-	context.on('onUnreachableCodePathSegmentStart', segment => {
-		currentSegments()?.add(segment);
-	});
-	context.on('onUnreachableCodePathSegmentEnd', segment => {
+	context.on(['onCodePathSegmentEnd', 'onUnreachableCodePathSegmentEnd'], segment => {
 		currentSegments()?.delete(segment);
 	});
 
@@ -298,7 +272,7 @@ const create = context => {
 		const segments = currentSegments();
 		if (
 			!segments
-			|| !(functionTypes.has(body.parent?.type) && body.parent.body === body)
+			|| !(body.parent && isFunction(body.parent) && body.parent.body === body)
 		) {
 			return;
 		}

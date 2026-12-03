@@ -8,6 +8,7 @@ import {
 } from './ast/index.js';
 import {
 	getTypeSymbol,
+	getVariableInitializerFromDefinition,
 	isDefaultLibrarySymbol,
 	withTypeInformation,
 } from './utils/index.js';
@@ -182,16 +183,10 @@ const getTypesFromVariable = (node, context, visitedVariables) => {
 		return annotationTypes;
 	}
 
-	if (
-		definition.type !== 'Variable'
-		|| definition.parent.kind !== 'const'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-	) {
-		return;
+	const initializer = getVariableInitializerFromDefinition(definition, 'const');
+	if (initializer) {
+		return getTypes(initializer, context, visitedVariables);
 	}
-
-	return getTypes(definition.node.init, context, visitedVariables);
 };
 
 const getTypesFromSyntax = (node, context, visitedVariables) => {

@@ -3,7 +3,6 @@ import {test as nodeTest} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
-import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
@@ -158,12 +157,12 @@ nodeTest('commented base64 inputs decode once and result type changes remain sug
 	}
 });
 
-// Restricting `toString('base64')` by receiver type needs type information. Use the raw TypeScript parser with `projectService` (the shared `parsers.typescript` injects `project: []`, which conflicts with `projectService`).
+// Restricting `toString('base64')` by receiver type needs type information from the TypeScript project service.
 const typeAware = code => ({
 	code,
 	filename: 'file.ts',
 	languageOptions: {
-		parser: typescriptEslintParser,
+		parser: parsers.typescript,
 		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
 	},
 });

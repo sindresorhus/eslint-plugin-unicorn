@@ -1,4 +1,4 @@
-import {functionTypes} from './ast/index.js';
+import {isFunction} from './ast/index.js';
 
 const MESSAGE_ID = 'try-complexity';
 const messages = {
@@ -36,17 +36,13 @@ const isTryBlock = node =>
 
 const classFieldTypes = new Set(['AccessorProperty', 'PropertyDefinition']);
 
-const getContainingInstanceClassFieldValue = node => {
+// Functions and instance field initializers run independently of their containing block.
+const getExecutionContext = node => {
 	let child = node;
 	for (let {parent} = node; parent; child = parent, parent = parent.parent) {
-		if (functionTypes.includes(parent.type)) {
-			return;
-		}
-
 		if (
-			classFieldTypes.has(parent.type)
-			&& !parent.static
-			&& parent.value === child
+			isFunction(parent)
+			|| (classFieldTypes.has(parent.type) && !parent.static && parent.value === child)
 		) {
 			return parent;
 		}
@@ -71,10 +67,8 @@ const schema = [
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const {sourceCode} = context;
 	const {max} = context.options[0];
 	const tryBlockStack = [];
-	let functionDepth = 0;
 
 	const increaseComplexity = node => {
 		if (
@@ -84,36 +78,13 @@ const create = context => {
 			return;
 		}
 
-		const classField = getContainingInstanceClassFieldValue(node);
-		const classFieldRange = classField && sourceCode.getRange(classField);
-
+		const executionContext = getExecutionContext(node);
 		for (const tryBlock of tryBlockStack) {
-			if (tryBlock.functionDepth !== functionDepth) {
-				continue;
+			if (tryBlock.executionContext === executionContext) {
+				tryBlock.complexity++;
 			}
-
-			if (classFieldRange) {
-				const tryBlockRange = sourceCode.getRange(tryBlock.block);
-
-				if (
-					tryBlockRange[0] <= classFieldRange[0]
-					&& classFieldRange[1] <= tryBlockRange[1]
-				) {
-					continue;
-				}
-			}
-
-			tryBlock.complexity++;
 		}
 	};
-
-	context.on(functionTypes, () => {
-		functionDepth++;
-	});
-
-	context.onExit(functionTypes, () => {
-		functionDepth--;
-	});
 
 	context.on('BlockStatement', node => {
 		if (!isTryBlock(node)) {
@@ -121,9 +92,8 @@ const create = context => {
 		}
 
 		tryBlockStack.push({
-			node: node.parent,
 			block: node,
-			functionDepth,
+			executionContext: getExecutionContext(node),
 			complexity: 1,
 		});
 	});
@@ -141,7 +111,7 @@ const create = context => {
 		}
 
 		return {
-			node: tryBlock.node,
+			node: node.parent,
 			messageId: MESSAGE_ID,
 			data: {
 				complexity,

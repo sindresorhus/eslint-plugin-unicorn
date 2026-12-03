@@ -1,6 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {isMethodCall} from '../ast/index.js';
+import {isMethodCall, isNonArrowFunction} from '../ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getConstVariableInitializer,
 	isArray,
 	isTypeScriptExpressionWrapper,
@@ -46,6 +47,19 @@ const {
 	allowNullishInMixedUnion: true,
 	preferTypeReferenceDefinitions: true,
 	targetTypeNames: iteratorTypeNames,
+});
+
+/**
+Check for an argumentless `.toArray()` call with no optional access or call.
+
+@param {unknown} node
+@returns {boolean}
+*/
+export const isToArrayCall = node => isMethodCall(node, {
+	method: 'toArray',
+	argumentsLength: 0,
+	optionalCall: false,
+	optionalMember: false,
 });
 
 export const unwrapExpression = node => {
@@ -178,7 +192,7 @@ const getImmutableValue = (node, context) => {
 	const variable = findVariable(context.sourceCode.getScope(node), node);
 	if (
 		variable?.defs.length !== 1
-		|| variable.references.some(reference => reference.isWrite() && !reference.init)
+		|| hasWriteAfterInitialization(variable)
 	) {
 		return;
 	}
@@ -206,7 +220,7 @@ const isSynchronousGeneratorFunction = (node, context, visitedNodes) => {
 		}
 
 		visitedNodes.add(node);
-		if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression') {
+		if (isNonArrowFunction(node)) {
 			return node.generator && !node.async;
 		}
 

@@ -1,5 +1,5 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
-import {isMethodCall} from '../ast/index.js';
+import {isMethodCall, isPrototypeSetterProperty} from '../ast/index.js';
 import {getOutermostTypeScriptExpression, getStaticValueForControlFlow, unwrapTypeScriptExpression} from '../utils/index.js';
 
 const primitiveExpressionTypes = new Set(['BinaryExpression', 'TemplateLiteral', 'UnaryExpression', 'UpdateExpression']);
@@ -136,7 +136,7 @@ export function getEffectiveProperties(node, isMap, context) {
 		}
 
 		// This syntax sets the prototype rather than defining an own property. Map prototypes do not contribute descriptor entries.
-		if (key === '__proto__' && !property.computed && !property.shorthand && !property.method && property.kind === 'init') {
+		if (isPrototypeSetterProperty(property)) {
 			const value = unwrapTypeScriptExpression(property.value);
 			if (!isMap && !(value.type === 'Literal' && value.value === null)) {
 				return;

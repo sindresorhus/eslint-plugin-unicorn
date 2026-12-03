@@ -6,6 +6,7 @@ import {minimatch} from 'minimatch';
 import {getStaticStringValue} from './ast/index.js';
 import {getModuleRelativeUrlArgument, isVirtualFilename, unwrapTypeScriptExpression} from './utils/index.js';
 import getSrcsetCandidates from './shared/get-srcset-candidates.js';
+import {getRawHtmlAttributeValue} from './shared/html-attribute-value.js';
 
 const MESSAGE_ID_MISSING = 'missing';
 const MESSAGE_ID_INCORRECT_CASE = 'incorrect-case';
@@ -25,7 +26,6 @@ const imageSetFunctions = new Set(['image-set', '-webkit-image-set']);
 
 const schemePattern = /^[a-z][\d+\-.a-z]*:/i;
 const percentEncodedPartPattern = /(?:%[\da-f]{2})+/giu;
-const unquotedAttributeValuePattern = /^[^\t\n\f\r "'<>`]+/u;
 const textEncoder = new TextEncoder();
 
 function getTrimmedUrlRange(value) {
@@ -187,22 +187,6 @@ const create = context => {
 	const resourceCache = new Map();
 	const directoryEntriesCache = new Map();
 	const templateDelimiters = Object.keys(context.languageOptions?.templateEngineSyntax ?? {});
-	const getHtmlAttributeValue = attribute => {
-		const range = context.sourceCode.getRange(attribute.value);
-		if (attribute.startWrapper) {
-			return {value: attribute.value.value, valueRange: range};
-		}
-
-		const value = context.sourceCode.text.slice(range[0]).match(unquotedAttributeValuePattern)?.[0];
-		if (!value) {
-			return;
-		}
-
-		return {
-			value,
-			valueRange: [range[0], range[0] + value.length],
-		};
-	};
 
 	const getCssValueRange = (node, value) => {
 		const range = context.sourceCode.getRange(node);
@@ -428,16 +412,11 @@ const create = context => {
 	});
 	context.on('Attribute', attribute => {
 		const name = attribute.key?.value?.toLowerCase();
-		if (
-			!resourceAttributes.has(name)
-			|| attribute.key.parts.length > 0
-			|| !attribute.value
-			|| attribute.value.parts.length > 0
-		) {
+		if (!resourceAttributes.has(name) || attribute.key.parts.length > 0) {
 			return;
 		}
 
-		const htmlAttributeValue = getHtmlAttributeValue(attribute);
+		const htmlAttributeValue = getRawHtmlAttributeValue(attribute, context);
 		if (!htmlAttributeValue) {
 			return;
 		}

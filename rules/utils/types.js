@@ -1,3 +1,31 @@
+/**
+@import {InterfaceType, Program, Symbol, Type, TypeChecker} from 'typescript'
+*/
+/**
+@import {ParserServices, ParserServicesWithTypeInformation} from '@typescript-eslint/parser'
+*/
+/**
+@import {TSESTree} from '@typescript-eslint/types'
+*/
+
+/**
+@typedef {Type & {intrinsicName?: string}} CompilerType
+*/
+
+/**
+Checker methods used by rules that are available at runtime but omitted from TypeScript's declarations.
+
+@typedef {TypeChecker & {
+	getPromisedTypeOfPromise(type: Type): Type | undefined,
+	getTypeOfPropertyOfType(type: Type, name: string): Type | undefined,
+	getUnionType(types: readonly Type[]): Type,
+}} CompilerTypeChecker
+*/
+
+/**
+@typedef {{type: CompilerType, checker: CompilerTypeChecker, program: Program}} TypeInformation
+*/
+
 const unknownTypeNames = new Set(['any', 'error', 'unknown']);
 const nullishTypeNames = new Set(['null', 'undefined']);
 
@@ -13,42 +41,88 @@ const aliasSymbolFlag = 2_097_152; // SymbolFlags.Alias
 const optionalSymbolFlag = 16_777_216; // SymbolFlags.Optional
 
 // Test a single flag bit. Uses modulo rather than bitwise `&`, which truncates to 32 bits, to stay correct if the flags ever grow past that.
+/**
+@type {(flags: number, flag: number) => boolean}
+*/
 const hasFlag = (flags, flag) => (flags % (flag * 2)) >= flag;
 
+/**
+@type {(type: Type, flag: number) => boolean}
+*/
 const typeHasFlag = (type, flag) => hasFlag(type.flags, flag);
 
+/**
+@param {Symbol} symbol
+*/
 const isConstEnumSymbol = symbol => hasFlag(symbol.flags, constEnumSymbolFlag);
 
+/**
+@param {Symbol} symbol
+*/
 const isAliasSymbol = symbol => hasFlag(symbol.flags, aliasSymbolFlag);
 
+/**
+@param {Symbol} symbol
+*/
 const isOptionalSymbol = symbol => hasFlag(symbol.flags, optionalSymbolFlag);
 
+/**
+@param {Type} type
+*/
 const isTemplateLiteralType = type => typeHasFlag(type, templateLiteralTypeFlag);
 
+/**
+@param {Type} type
+*/
 const isUniqueSymbolType = type => typeHasFlag(type, uniqueSymbolTypeFlag);
 
+/**
+@param {Type} type
+*/
 const isStringMappingType = type => typeHasFlag(type, stringMappingTypeFlag);
 
+/**
+@param {Type} type
+*/
 const isTypeParameterType = type =>
 	type.isTypeParameter?.() || typeHasFlag(type, typeParameterTypeFlag);
 
+/**
+@param {Type} type
+*/
 const getTypeSymbol = type => type.getSymbol() ?? type.aliasSymbol;
 
+/**
+@type {(symbol: Symbol | undefined, program: Program) => boolean}
+*/
 const isDefaultLibrarySymbol = (symbol, program) =>
 	symbol?.declarations?.some(declaration => program.isSourceFileDefaultLibrary(declaration.getSourceFile())) ?? false;
 
-const isUnknownType = type => unknownTypeNames.has(type.intrinsicName);
+/**
+@param {CompilerType} type
+*/
+const isUnknownType = type => unknownTypeNames.has(type.intrinsicName ?? '');
 
-const isNullishType = type => nullishTypeNames.has(type.intrinsicName);
+/**
+@param {CompilerType} type
+*/
+const isNullishType = type => nullishTypeNames.has(type.intrinsicName ?? '');
 
+/**
+@param {Program | null | undefined} program
+*/
 function hasStrictNullChecks(program) {
 	const options = program?.getCompilerOptions();
 	return options?.strictNullChecks ?? options?.strict ?? false;
 }
 
+/**
+@param {Type} type
+@param {TypeChecker} checker
+*/
 function getBaseTypes(type, checker) {
 	try {
-		return checker.getBaseTypes(type);
+		return checker.getBaseTypes(/** @type {InterfaceType} */ (type));
 	} catch {
 		return [];
 	}
@@ -59,11 +133,16 @@ Call `callback` with the TypeScript type information of `node`: `{type, checker,
 
 Returns what `callback` returns, or `undefined` when the file has no full type information (no `parserServices.program`) or TypeScript throws. `callback` runs inside the `try`, so it can use the checker without its own error handling.
 
-@param {import('estree').Node} node
+@template Result
+@param {import('../ast/ast-node.js').AstNode} node
 @param {import('eslint').Rule.RuleContext} context
-@param {(typeInformation: {type: any, checker: any, program: any}) => any} callback
+@param {(typeInformation: TypeInformation) => Result} callback
+@returns {Result | undefined}
 */
 function withTypeInformation(node, context, callback) {
+	/**
+	@type {{parserServices?: ParserServices}}
+	*/
 	const {parserServices} = context.sourceCode;
 	if (!parserServices?.program) {
 		return;
@@ -71,9 +150,10 @@ function withTypeInformation(node, context, callback) {
 
 	try {
 		const {program} = parserServices;
+		const typeServices = /** @type {ParserServicesWithTypeInformation} */ (parserServices);
 		return callback({
-			type: parserServices.getTypeAtLocation(node),
-			checker: program.getTypeChecker(),
+			type: typeServices.getTypeAtLocation(/** @type {TSESTree.Node} */ (node)),
+			checker: /** @type {CompilerTypeChecker} */ (program.getTypeChecker()),
 			program,
 		});
 	} catch {

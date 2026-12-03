@@ -5,7 +5,7 @@ import getFunctionFromIdentifier from './get-function-from-identifier.js';
 import {getStaticValueForControlFlow} from './get-static-value.js';
 import {getFunctionReturnExpression} from './function-body.js';
 import {hasStrictNullChecks, isOptionalSymbol, withTypeInformation} from './types.js';
-import {isUnassignedParameter} from './scope.js';
+import {hasWriteAfterInitialization, isUnassignedParameter} from './scope.js';
 import {getJSDocumentTypeAnnotation, getJSDocumentReturnType} from './jsdoc-type.js';
 import {getJSDocumentBooleanState} from './get-jsdoc-boolean-state.js';
 import {
@@ -36,7 +36,7 @@ const isBooleanOperatorExpression = node =>
 	(node.type === 'BinaryExpression' && booleanBinaryOperators.has(node.operator))
 	|| (node.type === 'UnaryExpression' && ['!', 'delete'].includes(node.operator));
 
-const booleanTypeStrings = new Set(['boolean', 'true', 'false']);
+const booleanIntrinsicNames = new Set(['boolean', 'true', 'false']);
 const booleanGlobalFunctions = new Set(['Boolean', 'isFinite', 'isNaN']);
 const nullishTypeAnnotationTypes = new Set([
 	'TSNullKeyword',
@@ -127,7 +127,7 @@ function isBooleanTypeScriptType(type, checker) {
 		return isBooleanTypeScriptType(constraint, checker);
 	}
 
-	return booleanTypeStrings.has(checker.typeToString(type));
+	return booleanIntrinsicNames.has(type.intrinsicName);
 }
 
 const {isKnownNonTarget: isKnownNonBoolean} = createTypeCheckers({
@@ -254,7 +254,7 @@ function isBooleanTypeInformation(node, context) {
 		return withTypeInformation(node, context, ({checker}) => {
 			const {esTreeNodeToTSNodeMap, tsNodeToESTreeNodeMap} = sourceCode.parserServices;
 			const declaration = checker.getResolvedSignature(esTreeNodeToTSNodeMap.get(node))?.getDeclaration();
-			if (!declaration?.body || declaration.type) {
+			if (!declaration || !('body' in declaration) || !declaration.body || declaration.type) {
 				return true;
 			}
 
@@ -581,7 +581,7 @@ function isBooleanFunctionReference(node, context, visitedVariables = new Set())
 				!value?.async
 				&& !value?.generator
 				&& !(definition.type === 'Parameter' && (value?.returnType || hasTypeScriptTypeAssertion(initializer)))
-				&& variable.references.every(reference => !reference.isWrite() || reference.init)
+				&& !hasWriteAfterInitialization(variable)
 			) {
 				isBoolean = value?.returnType
 					? isBooleanTypeAnnotation(value.returnType, context, context.sourceCode.getScope(value))
@@ -600,7 +600,7 @@ function isBooleanFunctionReference(node, context, visitedVariables = new Set())
 			} else if (
 				definition.type === 'Variable'
 				&& definition.node.id === definition.name
-				&& variable.references.every(reference => !reference.isWrite() || reference.init)
+				&& !hasWriteAfterInitialization(variable)
 			) {
 				let initializer = definition.node.init;
 				while (

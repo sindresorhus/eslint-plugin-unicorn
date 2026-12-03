@@ -6,6 +6,7 @@ import {
 	isMethodCall,
 } from './ast/index.js';
 import {
+	hasWriteAfterInitialization,
 	getConstVariableInitializer,
 	getFunctionFromIdentifier,
 	isKnownNonDomNode,
@@ -58,7 +59,7 @@ const isReplacementFunction = (node, context) => {
 	});
 
 	return typeCallability ?? (
-		!variable?.references.some(reference => reference.isWrite() && !reference.init)
+		!hasWriteAfterInitialization(variable)
 		&& isInferredReplacementFunction(node, context)
 	);
 };

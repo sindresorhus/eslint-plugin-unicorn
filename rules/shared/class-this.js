@@ -1,4 +1,4 @@
-import {getStaticStringValue} from '../ast/index.js';
+import {getStaticStringValue, isClassMethodFunction, isNonArrowFunction} from '../ast/index.js';
 import {unwrapChainAndTypeScriptExpression} from '../utils/index.js';
 
 /**
@@ -40,12 +40,8 @@ export const getThisOwnerClassBody = node => {
 		}
 
 		// A non-arrow function rebinds `this`, except when it is a class method's body
-		if (type === 'FunctionExpression' || type === 'FunctionDeclaration') {
-			const {parent} = current;
-			const isMethodBody = parent.type === 'MethodDefinition' && parent.value === current;
-			if (!isMethodBody) {
-				return;
-			}
+		if (isNonArrowFunction(current) && !isClassMethodFunction(current)) {
+			return;
 		}
 	}
 };

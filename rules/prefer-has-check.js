@@ -9,6 +9,7 @@ import {
 	getCommentSafeProblem,
 	getParenthesizedText,
 	getTypeSymbol,
+	getVariableInitializerFromDefinition,
 	needsSemicolon,
 	isBooleanContext,
 	isDefaultLibrarySymbol,
@@ -230,16 +231,10 @@ const getCollectionInfoFromSyntax = (node, context, visitedVariables = new Set()
 		return collectionInfoFromAnnotation;
 	}
 
-	if (
-		definition.type !== 'Variable'
-		|| definition.parent.kind !== 'const'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-	) {
-		return;
+	const initializer = getVariableInitializerFromDefinition(definition, 'const');
+	if (initializer) {
+		return getCollectionInfoFromSyntax(initializer, context, visitedVariables);
 	}
-
-	return getCollectionInfoFromSyntax(definition.node.init, context, visitedVariables);
 };
 
 const getBuiltinTypeName = (type, program) => {
@@ -604,16 +599,8 @@ const hasSafeMapValueTypeFromDefinition = (definition, context, kind, visitedVar
 			: false;
 	}
 
-	if (
-		definition.type !== 'Variable'
-		|| definition.parent.kind !== 'const'
-		|| definition.node.id !== definition.name
-		|| !definition.node.init
-	) {
-		return false;
-	}
-
-	return hasSafeMapValueTypeFromSyntax(definition.node.init, context, kind, visitedVariables);
+	const initializer = getVariableInitializerFromDefinition(definition, 'const');
+	return initializer ? hasSafeMapValueTypeFromSyntax(initializer, context, kind, visitedVariables) : false;
 };
 
 function hasSafeMapValueTypeFromSyntax(node, context, kind, visitedVariables = new Set()) {

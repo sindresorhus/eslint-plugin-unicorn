@@ -4,6 +4,7 @@ import {
 	getConstVariableInitializer,
 	getOutermostChainAndTypeScriptExpression,
 	getScopes,
+	getVariableInitializerFromDefinition,
 	singular,
 	toLocation,
 	getReferences,
@@ -293,13 +294,9 @@ const getEntriesSupportFromVariable = (node, context, visitedVariables) => {
 	let entriesSupport = entriesSupportFromAnnotation;
 
 	// The declaration kind does not matter, a known no-entries collection has no `.entries()`
-	if (
-		entriesSupport === entriesUnknown
-		&& definition.type === 'Variable'
-		&& definition.node.id === definition.name
-		&& definition.node.init
-	) {
-		entriesSupport = getEntriesSupport(definition.node.init, context, visitedVariables);
+	const initializer = entriesSupport === entriesUnknown ? getVariableInitializerFromDefinition(definition) : undefined;
+	if (initializer) {
+		entriesSupport = getEntriesSupport(initializer, context, visitedVariables);
 	}
 
 	visitedVariables.delete(variable);

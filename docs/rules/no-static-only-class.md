@@ -13,6 +13,8 @@ A class with only static members could just be an object instead.
 
 Using an object avoids implying that instances or a prototype are meaningful when the class has no instance behavior.
 
+Autofix requires distinct, known static member names. References to the class, including static `this`, must only read declared members or call static methods. Exports and overloads are report-only.
+
 ## Examples
 
 ```js

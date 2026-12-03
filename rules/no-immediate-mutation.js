@@ -1,6 +1,5 @@
 import {
 	hasSideEffect,
-	isCommaToken,
 	isSemicolonToken,
 	findVariable,
 	getPropertyName,
@@ -22,12 +21,12 @@ import {
 	getNextNode,
 	getOnlyExpression,
 	getCallExpressionArgumentsText,
-	getCallExpressionTokens,
+	getCallExpressionArgumentsRange,
+	getListEndTokens,
 	getParenthesizedRange,
 	getParenthesizedText,
 	getVariableIdentifiers,
 	getNewExpressionTokens,
-	isNewExpressionWithParentheses,
 	isParenthesized,
 	isTypeScriptFile,
 	unwrapTypeScriptExpression,
@@ -60,22 +59,10 @@ const messages = {
 	[MESSAGE_ID_SUGGESTION_CONDITIONAL]: 'Move the conditional mutation to the {{assignType}}.',
 };
 
-// The range of the arguments text that `getCallExpressionArgumentsText()` copies, without the trailing comma
-function getCallExpressionArgumentsRange(callExpression, context) {
-	const {sourceCode} = context;
-	const {
-		openingParenthesisToken,
-		closingParenthesisToken,
-		trailingCommaToken = closingParenthesisToken,
-	} = getCallExpressionTokens(callExpression, context);
-	const [, start] = sourceCode.getRange(openingParenthesisToken);
-	const [end] = sourceCode.getRange(trailingCommaToken);
-	return [start, end];
-}
-
 // The fix removes the mutation statement and only copies the arguments into the literal, a comment inside the statement but outside the arguments would be lost.
+// Match the range of the text that `getCallExpressionArgumentsText()` copies, which excludes the trailing comma in this rule.
 const hasCommentOutsideArguments = (callExpression, statement, context) =>
-	wouldRemoveComments(context, statement, [getCallExpressionArgumentsRange(callExpression, context)]);
+	wouldRemoveComments(context, statement, [getCallExpressionArgumentsRange(context, callExpression, false)]);
 
 const hasVariableInNodes = (variable, nodes, context) => {
 	const {sourceCode} = context;
@@ -108,24 +95,27 @@ function * removeStatementAfterAssign(statement, context, fixer) {
 	yield removeStatement(statement, context, fixer, shouldPreserveSemiColon);
 }
 
+/**
+@param {ESLint.Rule.RuleContext} context
+@param {ESLint.Rule.RuleFixer} fixer
+@param {Extract<import('./ast/ast-node.js').AstNode, {type: 'ArrayExpression' | 'ObjectExpression'}>} arrayOrObjectExpression
+@param {string} listText
+@returns {ESLint.Rule.Fix}
+*/
 function appendListTextToArrayExpressionOrObjectExpression(
 	context,
 	fixer,
 	arrayOrObjectExpression,
 	listText,
 ) {
-	const {sourceCode} = context;
-	const [
-		penultimateToken,
-		closingBracketToken,
-	] = sourceCode.getLastTokens(arrayOrObjectExpression, 2);
+	const {closingToken, trailingCommaToken} = getListEndTokens(arrayOrObjectExpression, context);
 	const list = arrayOrObjectExpression.type === 'ArrayExpression'
 		? arrayOrObjectExpression.elements
 		: arrayOrObjectExpression.properties;
-	const shouldInsertComma = list.length > 0 && !isCommaToken(penultimateToken);
+	const shouldInsertComma = list.length > 0 && !trailingCommaToken;
 
 	return fixer.insertTextBefore(
-		closingBracketToken,
+		closingToken,
 		`${shouldInsertComma ? ',' : ''} ${listText}`,
 	);
 }
@@ -137,25 +127,23 @@ function * appendElementsTextToSetConstructor({
 	elementsText,
 	nextStatement,
 }) {
-	if (isNewExpressionWithParentheses(newExpression, context)) {
-		const [setInitialValue] = newExpression.arguments;
-		if (setInitialValue) {
-			yield appendListTextToArrayExpressionOrObjectExpression(context, fixer, setInitialValue, elementsText);
-		} else {
-			const {
-				openingParenthesisToken,
-			} = getNewExpressionTokens(newExpression, context);
-			yield fixer.insertTextAfter(openingParenthesisToken, `[${elementsText}]`);
-		}
+	const [setInitialValue] = newExpression.arguments;
+	if (setInitialValue) {
+		yield appendListTextToArrayExpressionOrObjectExpression(context, fixer, setInitialValue, elementsText);
 	} else {
-		/*
-		The new expression doesn't have parentheses
-		```
-		const set = (( new (( Set )) ));
-		set.add(1);
-		```
-		*/
-		yield fixer.insertTextAfter(newExpression, `([${elementsText}])`);
+		const {openingParenthesisToken} = getNewExpressionTokens(newExpression, context);
+		if (openingParenthesisToken) {
+			yield fixer.insertTextAfter(openingParenthesisToken, `[${elementsText}]`);
+		} else {
+			/*
+			The new expression doesn't have parentheses
+			```
+			const set = (( new (( Set )) ));
+			set.add(1);
+			```
+			*/
+			yield fixer.insertTextAfter(newExpression, `([${elementsText}])`);
+		}
 	}
 
 	yield * removeStatementAfterAssign(nextStatement, context, fixer);
@@ -164,9 +152,9 @@ function * appendElementsTextToSetConstructor({
 function getObjectExpressionPropertiesRange(objectExpression, context) {
 	const {sourceCode} = context;
 	const openingBraceToken = sourceCode.getFirstToken(objectExpression);
-	const [penultimateToken, closingBraceToken] = sourceCode.getLastTokens(objectExpression, 2);
+	const {closingToken, trailingCommaToken = closingToken} = getListEndTokens(objectExpression, context);
 	const [, start] = sourceCode.getRange(openingBraceToken);
-	const [end] = sourceCode.getRange(isCommaToken(penultimateToken) ? penultimateToken : closingBraceToken);
+	const [end] = sourceCode.getRange(trailingCommaToken);
 	return [start, end];
 }
 
@@ -428,17 +416,7 @@ const objectWithAssignmentExpressionSettings = {
 
 		const valueText = getParenthesizedText(value, context);
 
-		const text = `${propertyText}: ${valueText},`;
-		const [
-			penultimateToken,
-			closingBraceToken,
-		] = context.sourceCode.getLastTokens(objectExpression, 2);
-		const shouldInsertComma = objectExpression.properties.length > 0 && !isCommaToken(penultimateToken);
-
-		yield fixer.insertTextBefore(
-			closingBraceToken,
-			`${shouldInsertComma ? ',' : ''} ${text}`,
-		);
+		yield appendListTextToArrayExpressionOrObjectExpression(context, fixer, objectExpression, `${propertyText}: ${valueText},`);
 
 		yield removeStatementAfterAssign(
 			nextStatement,

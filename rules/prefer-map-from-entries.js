@@ -1,4 +1,5 @@
 import {findVariable} from '@eslint-community/eslint-utils';
+import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	escapeString,
 	getCallArgumentText,
@@ -6,6 +7,7 @@ import {
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticPropertyName,
+	hasJavaScriptTypeChecking,
 	hasTypeArguments,
 	isFirstTokenOfExpressionStatement,
 	isGlobalNameAvailable,
@@ -376,6 +378,8 @@ function getReferenceOperations(variable, context) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
+	const needsJavaScriptTypeReview = hasJavaScriptTypeChecking(context);
+
 	context.on('VariableDeclarator', node => {
 		if (
 			node.id.type !== 'Identifier'
@@ -391,6 +395,7 @@ const create = context => {
 		if (
 			!variable
 			|| variable.defs.length !== 1
+			|| hasDirectEval(variable.scope.block, context)
 		) {
 			return;
 		}
@@ -409,11 +414,12 @@ const create = context => {
 			}
 		};
 
+		const needsTypeReview = needsJavaScriptTypeReview || isTypeScriptSource(node, context);
 		let problem = getCommentSafeProblem(context, {
 			node: node.init,
 			messageId: MESSAGE_ID,
 			// With strict null checks, `Map#get()` can introduce `undefined` into the inferred value type.
-			...(isTypeScriptSource(node, context) ? {suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]} : {fix}),
+			...(needsTypeReview ? {suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]} : {fix}),
 		}, calleeRange);
 
 		for (const operation of operations) {

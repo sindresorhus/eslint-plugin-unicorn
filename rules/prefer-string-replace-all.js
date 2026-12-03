@@ -1,9 +1,9 @@
-import regjsparser from 'regjsparser';
 import {
 	getStaticStringValue,
 	isRegexLiteral,
 	isMethodCall,
 } from './ast/index.js';
+import {canRegExpMatchEmpty, getSingleRegExpValue, parseRegExp} from './shared/regexp-ast.js';
 import {isRegExpEscapeReplaceCall} from './shared/regexp-escape.js';
 import {
 	escapeString,
@@ -13,7 +13,11 @@ import {
 	isKnownNonString,
 } from './utils/index.js';
 
-const {parse: parseRegExp} = regjsparser;
+/**
+@import {Value} from 'regjsparser';
+@import {RegExpNode} from './shared/regexp-ast.js';
+*/
+
 const MESSAGE_ID_USE_REPLACE_ALL = 'method';
 const MESSAGE_ID_USE_STRING = 'pattern';
 const MESSAGE_ID_USE_REPLACE_ALL_OVER_SPLIT_JOIN = 'split-join';
@@ -25,10 +29,6 @@ const messages = {
 
 const QUOTE = '\'';
 const unsafeStringReplacementFlags = new Set(['i', 'y']);
-const zeroLengthRegExpNodeTypes = new Set([
-	'anchor',
-	'reference',
-]);
 
 function hasSafeStringReplacementFlags(flags) {
 	for (const flag of flags) {
@@ -42,6 +42,10 @@ function hasSafeStringReplacementFlags(flags) {
 
 const getUnicodeEscape = codePoint => String.raw`\u{${codePoint.toString(16).toUpperCase()}}`;
 
+/**
+@param {Value} node
+@returns {string}
+*/
 function getValueReplacement(node) {
 	const {kind, codePoint, raw} = node;
 
@@ -83,18 +87,14 @@ function getValueReplacement(node) {
 	return character;
 }
 
+/**
+@param {RegExpNode} node
+@returns {string | undefined}
+*/
 function getNodeReplacement(node) {
-	if (node.type === 'value') {
-		return getValueReplacement(node);
-	}
-
-	if (
-		node.type === 'characterClass'
-		&& !node.negative
-		&& node.body.length === 1
-		&& node.body[0].type === 'value'
-	) {
-		return getValueReplacement(node.body[0]);
+	const value = getSingleRegExpValue(node);
+	if (value) {
+		return getValueReplacement(value);
 	}
 
 	if (
@@ -113,6 +113,10 @@ function getNodeReplacement(node) {
 	}
 }
 
+/**
+@param {RegExpNode[]} body
+@returns {string | undefined}
+*/
 function getBodyReplacement(body) {
 	const parts = [];
 
@@ -128,24 +132,28 @@ function getBodyReplacement(body) {
 	return parts.join('');
 }
 
+/**
+@param {RegExpNode} node
+@returns {boolean}
+*/
 const hasSurrogateCharacter = node =>
 	(node.type === 'value' && node.codePoint >= 0xD8_00 && node.codePoint <= 0xDF_FF)
-	|| (Array.isArray(node.body) && node.body.some(child => hasSurrogateCharacter(child)));
+	|| ('body' in node && node.body.some(child => hasSurrogateCharacter(child)));
 
 function getPatternReplacement(node) {
 	if (!isRegexLiteral(node)) {
 		return;
 	}
 
-	const tree = parseRegExpLiteral(node);
-	// Only when parsing fails, see `parseRegExpLiteral()`
+	const {pattern, flags} = node.regex;
+	const tree = parseRegExp(pattern, flags);
+	// Only when parsing fails, see `parseRegExp()`.
 	/* node:coverage ignore next 3 */
 	if (!tree) {
 		return;
 	}
 
 	// The caller already checked that it has the `g` flag
-	const {flags} = node.regex;
 	if (
 		!hasSafeStringReplacementFlags(flags)
 		// Unicode regexes match whole code points, while string searches can match half a surrogate pair.
@@ -166,73 +174,16 @@ function getPatternReplacement(node) {
 
 const isRegExpWithGlobalFlag = (node, context) => Boolean(getStaticRegExp(node, context)?.global);
 
-const parseRegExpLiteral = node => {
-	const {pattern, flags} = node.regex;
-
-	try {
-		return parseRegExp(pattern, flags, {
-			// Property escapes like `\p{L}` are valid with both the `u` and the `v` flag
-			unicodePropertyEscape: flags.includes('u') || flags.includes('v'),
-			unicodeSet: flags.includes('v'),
-			namedGroups: true,
-			lookbehind: true,
-		});
-		// Only syntax that is newer than `regjsparser`, like regular expression modifiers, gets here, and only on Node.js versions that support it
-		/* node:coverage ignore next 3 */
-	} catch {
-		// Invalid regular expression.
-	}
-};
-
-const getBodyMinimumLength = body => {
-	let length = 0;
-
-	for (const node of body) {
-		length += getMinimumConsumedLength(node);
-	}
-
-	return length;
-};
-
-function getMinimumConsumedLength(node) {
-	if (zeroLengthRegExpNodeTypes.has(node.type)) {
-		return 0;
-	}
-
-	if (
-		[
-			'value',
-			'dot',
-			'characterClass',
-			'characterClassEscape',
-			'unicodePropertyEscape',
-		].includes(node.type)
-	) {
-		return 1;
-	}
-
-	if (node.type === 'alternative') {
-		return getBodyMinimumLength(node.body);
-	}
-
-	if (node.type === 'disjunction') {
-		return Math.min(...node.body.map(node => getMinimumConsumedLength(node)));
-	}
-
-	if (node.type === 'quantifier') {
-		return node.min * getBodyMinimumLength(node.body);
-	}
-
-	// Only `group` is left. A lookaround consumes nothing.
-	return node.behavior === 'ignore' ? getBodyMinimumLength(node.body) : 0;
-}
-
+/**
+@param {RegExpNode} node
+@returns {boolean}
+*/
 const hasCapturingGroup = node => {
 	if (node.type === 'group' && node.behavior === 'normal') {
 		return true;
 	}
 
-	return Array.isArray(node.body) && node.body.some(node => hasCapturingGroup(node));
+	return 'body' in node && node.body.some(child => hasCapturingGroup(child));
 };
 
 const getRegExpLiteralWithGlobalFlag = node => {
@@ -243,16 +194,16 @@ const getRegExpLiteralWithGlobalFlag = node => {
 		return;
 	}
 
-	const tree = parseRegExpLiteral(node);
+	const {pattern, flags} = node.regex;
+	const tree = parseRegExp(pattern, flags);
 	if (
 		!tree
 		|| hasCapturingGroup(tree)
-		|| getMinimumConsumedLength(tree) === 0
+		|| canRegExpMatchEmpty(tree)
 	) {
 		return;
 	}
 
-	const {pattern, flags} = node.regex;
 	return `/${pattern}/${flags.includes('g') ? flags : `g${flags}`}`;
 };
 

@@ -9,6 +9,7 @@ import {builtinRules} from 'eslint/use-at-your-own-risk';
 /// import * as eslintrc from '@eslint/eslintrc';
 /// import globals from 'globals';
 import coreRuleReplacements from '../configs/core-rule-replacements.js';
+import createPlugin from '../create-plugin.js';
 import eslintPluginUnicorn from '../index.js';
 import * as rawRules from '../rules/index.js';
 import languages from './utils/languages.js';
@@ -32,7 +33,7 @@ test.before(async () => {
 });
 
 const countCoreRuleReplacements = config => Object.keys(config.rules)
-	.filter(ruleId => coreRuleReplacements.includes(ruleId))
+	.filter(ruleId => Object.hasOwn(coreRuleReplacements, ruleId))
 	.length;
 
 const deprecatedRules = Object.entries(eslintPluginUnicorn.rules)
@@ -97,23 +98,23 @@ test('Every rule is defined in index file in alphabetical order', t => {
 
 test('core rule replacements are disabled only when the Unicorn replacement is enabled', t => {
 	for (const [configName, config] of javaScriptConfigs) {
-		const enabledCoreRuleReplacements = coreRuleReplacements
-			.filter(ruleName => config.rules[`unicorn/${ruleName}`] === 'error');
+		const enabledCoreRuleReplacements = Object.keys(coreRuleReplacements)
+			.filter(ruleName => config.rules[`unicorn/${coreRuleReplacements[ruleName]}`] === 'error');
 		const externalRules = Object.keys(config.rules)
 			.filter(ruleId => !ruleId.startsWith('unicorn/'));
 
 		t.assert.deepStrictEqual(externalRules, enabledCoreRuleReplacements, `${configName} should only disable core rules with enabled Unicorn replacements.`);
 
-		for (const ruleName of coreRuleReplacements) {
+		for (const [ruleName, replacement] of Object.entries(coreRuleReplacements)) {
 			t.assert.strictEqual(builtinRules.has(ruleName), true, `'${ruleName}' should be an ESLint core rule.`);
-			t.assert.ok(eslintPluginUnicorn.rules[ruleName], `'unicorn/${ruleName}' should exist.`);
+			t.assert.ok(eslintPluginUnicorn.rules[replacement], `'unicorn/${replacement}' should exist.`);
 
-			const unicornRuleSeverity = config.rules[`unicorn/${ruleName}`];
+			const unicornRuleSeverity = config.rules[`unicorn/${replacement}`];
 
 			if (unicornRuleSeverity === 'error') {
-				t.assert.strictEqual(config.rules[ruleName], 'off', `${configName} should disable '${ruleName}' when 'unicorn/${ruleName}' is enabled.`);
+				t.assert.strictEqual(config.rules[ruleName], 'off', `${configName} should disable '${ruleName}' when 'unicorn/${replacement}' is enabled.`);
 			} else {
-				t.assert.strictEqual(config.rules[ruleName], undefined, `${configName} should not disable '${ruleName}' when 'unicorn/${ruleName}' is disabled.`);
+				t.assert.strictEqual(config.rules[ruleName], undefined, `${configName} should not disable '${ruleName}' when 'unicorn/${replacement}' is disabled.`);
 			}
 		}
 	}
@@ -316,24 +317,17 @@ test('non-JavaScript preset recommendation levels match rule metadata', t => {
 	}
 });
 
-test('non-JavaScript presets honor wildcards, require every dialect, and exclude deprecated rules', async t => {
-	const rule = rawRules.indent;
-	const originalMeta = rule.meta;
-	t.after(() => {
-		rule.meta = originalMeta;
-	});
+test('non-JavaScript presets honor wildcards, require every dialect, and exclude deprecated rules', t => {
+	const createTestPlugin = metadata => createPlugin({indent: {...rawRules.indent, meta: {...rawRules.indent.meta, ...metadata}}});
 
-	rule.meta = {...originalMeta, languages: ['json/*']};
-	const {default: wildcardPlugin} = await import('../index.js?json-wildcard');
+	const wildcardPlugin = createTestPlugin({languages: ['json/*']});
 	t.assert.strictEqual(wildcardPlugin.configs['recommended-json'].rules['unicorn/indent'], 'off');
 	t.assert.strictEqual(wildcardPlugin.configs['recommended-css'].rules['unicorn/indent'], undefined);
 
-	rule.meta = {...originalMeta, languages: ['json/jsonc']};
-	const {default: dialectPlugin} = await import('../index.js?jsonc-only');
+	const dialectPlugin = createTestPlugin({languages: ['json/jsonc']});
 	t.assert.strictEqual(dialectPlugin.configs['recommended-json'].rules['unicorn/indent'], undefined);
 
-	rule.meta = {...originalMeta, languages: ['*'], deprecated: true};
-	const {default: deprecatedPlugin} = await import('../index.js?deprecated-rule');
+	const deprecatedPlugin = createTestPlugin({languages: ['*'], deprecated: true});
 	for (const configName of Object.keys(nonJavaScriptConfigs)) {
 		t.assert.strictEqual(deprecatedPlugin.configs[configName].rules['unicorn/indent'], undefined);
 	}

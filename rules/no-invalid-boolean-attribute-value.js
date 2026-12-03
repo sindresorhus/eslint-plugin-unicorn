@@ -5,7 +5,9 @@ import {isCallExpression, isMemberExpression} from './ast/index.js';
 import {getArgumentRemovalRange, removeArgument} from './fix/index.js';
 import {
 	getStaticValueForControlFlow,
+	getVariableInitializerFromDefinition,
 	isGlobalIdentifier,
+	isTypeScriptTypeAssertion,
 	wouldRemoveComments,
 	withTypeInformation,
 } from './utils/index.js';
@@ -150,11 +152,6 @@ const getVariableDefinition = (node, context) => {
 	return {variable, definition: variable?.defs.length === 1 ? variable.defs[0] : undefined};
 };
 
-const getVariableInitializer = definition => definition?.type === 'Variable'
-	&& definition.node.id === definition.name
-	? definition.node.init
-	: undefined;
-
 function isDocument(node, context, visitedVariables = new Set()) {
 	if (node.type === 'Identifier') {
 		if (node.name === 'document' && isGlobalIdentifier(node, context)) {
@@ -162,7 +159,7 @@ function isDocument(node, context, visitedVariables = new Set()) {
 		}
 
 		const {variable, definition} = getVariableDefinition(node, context);
-		const initializer = definition?.parent?.kind === 'const' ? getVariableInitializer(definition) : undefined;
+		const initializer = getVariableInitializerFromDefinition(definition, 'const');
 		if (!initializer || visitedVariables.has(variable)) {
 			return false;
 		}
@@ -289,7 +286,7 @@ function getReceiverTypes(node, context, visitedVariables = new Set()) {
 		return getReceiverTypes(node.expression, context, visitedVariables);
 	}
 
-	if (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') {
+	if (isTypeScriptTypeAssertion(node)) {
 		return getTypesFromAnnotation(node.typeAnnotation, context)
 			?? getTypesFromTypeInformation(node, context);
 	}
@@ -300,7 +297,7 @@ function getReceiverTypes(node, context, visitedVariables = new Set()) {
 			return;
 		}
 
-		const initializer = getVariableInitializer(definition);
+		const initializer = getVariableInitializerFromDefinition(definition);
 		if (initializer) {
 			visitedVariables.add(variable);
 			const types = getReceiverTypes(initializer, context, visitedVariables);

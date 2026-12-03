@@ -319,7 +319,8 @@ const create = context => {
 	const blockingNames = new Set();
 	const classesWithObservableThis = new Set();
 	let hasUnknownComputedReference = false;
-	const classesWithCandidates = [];
+	// ClassBody -> its candidate members keyed by underscore name
+	const candidatesByClass = new Map();
 	const allClassBodies = [];
 
 	context.on('MemberExpression', node => {
@@ -398,15 +399,12 @@ const create = context => {
 		}
 
 		if (candidatesByName.size > 0) {
-			classesWithCandidates.push({classBody, candidatesByName});
+			candidatesByClass.set(classBody, candidatesByName);
 		}
 	});
 
 	context.onExit('Program', function * () {
-		// ClassBody -> its candidate members keyed by underscore name
-		const candidatesByClass = new Map(classesWithCandidates.map(({classBody, candidatesByName}) => [classBody, candidatesByName]));
-
-		for (const {classBody, candidatesByName} of classesWithCandidates) {
+		for (const [classBody, candidatesByName] of candidatesByClass) {
 			for (const [name, members] of candidatesByName) {
 				const replacement = `#${name.slice(1)}`;
 

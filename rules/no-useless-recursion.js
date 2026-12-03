@@ -1,11 +1,10 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {getEnclosingFunction} from './utils/index.js';
+import {getEnclosingFunction, isUsingDeclaration} from './utils/index.js';
 
 const MESSAGE_ID = 'no-useless-recursion';
 const messages = {
 	[MESSAGE_ID]: 'Use a loop instead of this recursive function call.',
 };
-const usingDeclarationKinds = new Set(['using', 'await using']);
 
 const isSelfReference = (identifier, functionNode, sourceCode) => {
 	const variable = findVariable(sourceCode.getScope(identifier), identifier);
@@ -21,8 +20,6 @@ const isInsideTryStatement = (node, functionNode) => {
 
 	return false;
 };
-
-const isUsingDeclaration = node => node?.type === 'VariableDeclaration' && usingDeclarationKinds.has(node.kind);
 
 const hasUsingDeclarationInLoopHeader = node => {
 	if (node.type === 'ForStatement') {

@@ -1,5 +1,5 @@
 import typedArray from './shared/typed-array.js';
-import {isKnownNonIterator, unwrapExpression} from './shared/iterator-helpers.js';
+import {isKnownNonIterator, isToArrayCall, unwrapExpression} from './shared/iterator-helpers.js';
 import {removeMethodCall} from './fix/index.js';
 import {getParenthesizedRange, hasOptionalChainElement, wouldRemoveComments} from './utils/index.js';
 import {
@@ -39,13 +39,8 @@ const callbackOnlyIteratorMethods = [
 const reduceMethod = 'reduce';
 
 // The call throws for a missing receiver, but consumers like `Set` accept `undefined`.
-const isToArrayCall = (node, context) =>
-	isMethodCall(node, {
-		method: 'toArray',
-		argumentsLength: 0,
-		optionalCall: false,
-		optionalMember: false,
-	})
+const isRemovableToArrayCall = (node, context) =>
+	isToArrayCall(node)
 	&& !hasOptionalChainElement(node.callee.object)
 	&& !isKnownNonIterator(node.callee.object, context);
 
@@ -79,7 +74,7 @@ const getArrayFromProblem = (node, context) => {
 			optionalCall: false,
 			optionalMember: false,
 		})
-		|| !isToArrayCall(node.arguments[0], context)
+		|| !isRemovableToArrayCall(node.arguments[0], context)
 	) {
 		return;
 	}
@@ -108,7 +103,7 @@ const getObjectFromEntriesProblem = (node, context) => {
 			optionalCall: false,
 			optionalMember: false,
 		})
-		|| !isToArrayCall(node.arguments[0], context)
+		|| !isRemovableToArrayCall(node.arguments[0], context)
 	) {
 		return;
 	}
@@ -136,7 +131,7 @@ const getPromiseProblem = (node, context) => {
 			optionalCall: false,
 			optionalMember: false,
 		})
-		|| !isToArrayCall(node.arguments[0], context)
+		|| !isRemovableToArrayCall(node.arguments[0], context)
 	) {
 		return;
 	}
@@ -192,7 +187,7 @@ const getIteratorMethodProblem = (node, context) => {
 				optionalMember: false,
 			})
 		)
-		|| !isToArrayCall(node.callee.object, context)
+		|| !isRemovableToArrayCall(node.callee.object, context)
 	) {
 		return;
 	}
@@ -229,7 +224,7 @@ const create = context => {
 				isNewExpression(node, {names: ['Map', 'WeakMap', 'Set', 'WeakSet'], argumentsLength: 1})
 				|| isNewExpression(node, {names: typedArray, minimumArguments: 1})
 			)
-			|| !isToArrayCall(node.arguments[0], context)
+			|| !isRemovableToArrayCall(node.arguments[0], context)
 		) {
 			return;
 		}
@@ -261,7 +256,7 @@ const create = context => {
 
 	// Case 3: `for (const x of iterator.toArray())`
 	context.on('ForOfStatement', node => {
-		if (!isToArrayCall(node.right, context)) {
+		if (!isRemovableToArrayCall(node.right, context)) {
 			return;
 		}
 
@@ -277,7 +272,7 @@ const create = context => {
 
 	// Case 4: `yield* iterator.toArray()`
 	context.on('YieldExpression', node => {
-		if (!node.delegate || !isToArrayCall(node.argument, context)) {
+		if (!node.delegate || !isRemovableToArrayCall(node.argument, context)) {
 			return;
 		}
 
@@ -294,7 +289,7 @@ const create = context => {
 	// Case 5: `[...iterator.toArray()]`, `call(...iterator.toArray())`
 	// Spread works on iterables — `.toArray()` is unnecessary.
 	context.on('SpreadElement', node => {
-		if (!isToArrayCall(node.argument, context)) {
+		if (!isRemovableToArrayCall(node.argument, context)) {
 			return;
 		}
 

@@ -11,7 +11,9 @@
 
 The [`await` operator](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await) should only be used on [`Promise`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise) values.
 
-Awaiting a non-promise value still pauses the function for a microtask, so removing the `await` makes the code after it run earlier. The autofix is therefore only offered when nothing runs after the `await` in its function or module. The function can still settle one microtask earlier, which only matters for code that depends on the exact order of unrelated microtasks.
+The rule autofixes only when no code or resource disposal follows the `await` in its function or module. The function can still settle one microtask earlier.
+
+The autofix also skips TypeScript string expressions that could become directives.
 
 ## Examples
 

@@ -33,6 +33,8 @@ test({
 		'process.on("SIGINT", function() { process.on("exit", function() {}); process.exit(1); })',
 		'process.on("SIGINT", () => { process.once("exit", () => {}); process.exit(1); })',
 		'require(`worker_threads`); process.exit(1);',
+		'process.exit(1); require(`worker_threads`);',
+		'process.exit(1); import "node:worker_threads";',
 		'require(`node:worker_threads`); process.exit(1);',
 		'require(`worker_\\u{74}hreads`); process.exit(1);',
 		outdent`

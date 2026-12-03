@@ -1,4 +1,5 @@
 import typedArray from './shared/typed-array.js';
+import {isToArrayCall} from './shared/iterator-helpers.js';
 import {
 	getParenthesizedRange,
 	getParenthesizedText,
@@ -6,6 +7,7 @@ import {
 	hasStringType,
 	isBuiltinSet,
 	isGlobalIdentifier,
+	isIndexedCollection,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {
@@ -80,13 +82,6 @@ const isInIterableAcceptingParent = node => {
 	);
 };
 
-const isToArrayCall = node => isMethodCall(node, {
-	method: 'toArray',
-	argumentsLength: 0,
-	optionalCall: false,
-	optionalMember: false,
-});
-
 const hasToArraySpreadElement = arrayExpression =>
 	arrayExpression.elements.some(element => isToArrayCall(element.argument));
 
@@ -115,10 +110,16 @@ const isValueStoringParent = parent =>
 		optionalMember: false,
 	});
 
-// `Iterator.concat()` evaluates every argument before consuming any iterable, so a later argument with a side effect can change an earlier iterable before it is read
-const canAutofix = (arrayExpression, context) =>
-	isValueStoringParent(arrayExpression.parent)
-	&& arrayExpression.elements.slice(1).every(element => !hasPossibleSideEffect(element.argument, context));
+const isBuiltInIterable = (node, context) => isIndexedCollection(node, context) || isBuiltinSet(node, context);
+
+// `Iterator.concat()` evaluates every argument before consuming any iterable, so a later argument with a side effect can change an earlier iterable before it is read.
+function canAutofix(arrayExpression, context) {
+	const iterables = arrayExpression.elements.map(element => element.argument);
+	return isValueStoringParent(arrayExpression.parent)
+		// These are iterable objects, and their built-in iterators do not change the values that later arguments read.
+		&& iterables.every(iterable => isBuiltInIterable(iterable, context))
+		&& iterables.slice(1).every(iterable => !hasPossibleSideEffect(iterable, context));
+}
 
 const getReplacementText = (arrayExpression, context) => {
 	const argumentsText = arrayExpression.elements

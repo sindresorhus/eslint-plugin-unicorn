@@ -1,6 +1,6 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
 import {isBooleanLiteral, isCallExpression} from './ast/index.js';
-import {createLateEventHandlerTracker} from './shared/late-event-handler.js';
+import {trackEventHandlerSuspension} from './shared/late-event-handler.js';
 import {getEnclosingFunction, getOutermostTypeScriptExpression, unwrapTypeScriptExpression} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'no-prevent-default-in-passive-listener/error';
@@ -49,7 +49,7 @@ const getPassiveLiteral = listener => {
 */
 const create = context => {
 	const {sourceCode} = context;
-	const lateEventHandlerTracker = createLateEventHandlerTracker(context);
+	const hasHandlerSuspended = trackEventHandlerSuspension(context);
 
 	context.onExit('CallExpression', node => {
 		const callee = unwrapTypeScriptExpression(node.callee);
@@ -80,8 +80,7 @@ const create = context => {
 		if (
 			!variable?.defs.some(definition => definition.type === 'Parameter' && definition.name === listener.params[0] && definition.node === listener)
 			|| variable.references.some(reference => reference.isWrite())
-			|| lateEventHandlerTracker.isFunctionSuspended(listener)
-			|| lateEventHandlerTracker.isInsideSuspendingLoop(node, listener)
+			|| hasHandlerSuspended(node, listener)
 		) {
 			return;
 		}

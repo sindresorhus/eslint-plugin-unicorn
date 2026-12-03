@@ -1,5 +1,5 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {isReferenceIdentifier} from './ast/index.js';
+import {isClassMethodFunction, isNonArrowFunction, isReferenceIdentifier} from './ast/index.js';
 import {replaceReferenceIdentifier} from './fix/index.js';
 import {
 	getOutermostTypeScriptExpression,
@@ -38,14 +38,6 @@ const messages = {
 	[SUGGESTION_MESSAGE_ID]: 'Replace `{{source}}` with `{{replacement}}`.',
 };
 
-const isMethodValue = node =>
-	node.parent.type === 'MethodDefinition'
-	&& node.parent.value === node;
-
-const isNonArrowFunction = node =>
-	node.type === 'FunctionDeclaration'
-	|| node.type === 'FunctionExpression';
-
 const getStaticMethod = node => {
 	let child = node;
 
@@ -54,7 +46,7 @@ const getStaticMethod = node => {
 			continue;
 		}
 
-		if (isNonArrowFunction(parent) && !isMethodValue(parent)) {
+		if (isNonArrowFunction(parent) && !isClassMethodFunction(parent)) {
 			return;
 		}
 

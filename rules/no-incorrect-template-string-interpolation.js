@@ -1,5 +1,5 @@
 import reservedIdentifiers from 'reserved-identifiers';
-import {isTaggedTemplateLiteral} from './ast/index.js';
+import {isClassMethodFunction, isNonArrowFunction, isTaggedTemplateLiteral} from './ast/index.js';
 
 const MESSAGE_ID = 'no-incorrect-template-string-interpolation';
 const MESSAGE_ID_SUGGESTION = 'no-incorrect-template-string-interpolation/suggestion';
@@ -16,12 +16,50 @@ const missingDollar = new RegExp(String.raw`(?<![$\\])(?<!\{)(?<!\\u)\{(?<expres
 const missingOpeningBrace = new RegExp(String.raw`(?<!\\)(?<!\{)\$(?<expression>${memberExpression})\}(?!\})`, 'gv');
 
 const reserved = reservedIdentifiers();
-const expressionKeywords = new Set(['arguments', 'eval', 'false', 'null', 'this', 'true']);
+const expressionKeywords = new Set(['eval', 'false', 'null', 'this', 'true']);
 
-const hasValidExpressionRoot = (match, allowsImportMeta) => {
+function getLexicalContext(node) {
+	for (let current = node; current.parent; current = current.parent) {
+		const {parent} = current;
+		if (isNonArrowFunction(current)) {
+			const isMethod = isClassMethodFunction(current)
+				|| (parent.type === 'Property' && parent.value === current && (parent.method || parent.kind !== 'init'));
+			return isMethod ? 'method' : 'function';
+		}
+
+		if (
+			parent.type === 'StaticBlock'
+			|| ((parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty') && parent.value === current)
+		) {
+			return 'class-initializer';
+		}
+	}
+}
+
+function hasValidExpressionRoot(match, {allowsImportMeta, lexicalContext}) {
 	const [root, property] = match.groups.expression.split('.', 2);
-	return !reserved.has(root) || expressionKeywords.has(root) || (allowsImportMeta && root === 'import' && property === 'meta');
-};
+	switch (root) {
+		case 'arguments': {
+			return lexicalContext !== 'class-initializer';
+		}
+
+		case 'import': {
+			return allowsImportMeta && property === 'meta';
+		}
+
+		case 'new': {
+			return lexicalContext !== undefined && property === 'target';
+		}
+
+		case 'super': {
+			return property !== undefined && (lexicalContext === 'method' || lexicalContext === 'class-initializer');
+		}
+
+		default: {
+			return !reserved.has(root) || expressionKeywords.has(root);
+		}
+	}
+}
 
 // `{foo}` at the start of an `import`/`export`/`const`/`let`/`var` line is a named specifier or destructuring pattern, not a missing-dollar mistake (common in code-generation templates). Requiring no `=` (or `;`/`{`/`}`) before it keeps object literals like `const x = {foo}` reported.
 const isBindingDeclaration = (raw, index) => {
@@ -68,11 +106,11 @@ const getTemplateRawWithExpressionsMasked = (node, sourceCode) => {
 	return raw;
 };
 
-const getReplacements = (raw, blockCommentRanges, rawOffset, allowsImportMeta) => [
+const getReplacements = (raw, blockCommentRanges, rawOffset, expressionContext) => [
 	...raw.matchAll(missingDollar).filter(match => !isBindingDeclaration(raw, match.index)),
 	...raw.matchAll(missingOpeningBrace),
 ]
-	.filter(match => hasValidExpressionRoot(match, allowsImportMeta) && !isInsideRanges(blockCommentRanges, rawOffset + match.index))
+	.filter(match => hasValidExpressionRoot(match, expressionContext) && !isInsideRanges(blockCommentRanges, rawOffset + match.index))
 	.map(match => ({
 		index: match.index,
 		incorrect: match[0],
@@ -93,13 +131,14 @@ const create = context => {
 
 		const templateRawStart = context.sourceCode.getRange(node)[0] + 1;
 		const blockCommentRanges = getBlockCommentRanges(getTemplateRawWithExpressionsMasked(node, context.sourceCode));
+		const expressionContext = {allowsImportMeta, lexicalContext: getLexicalContext(node)};
 
 		for (const quasi of node.quasis) {
 			const [rawStart, rawEnd] = getTemplateElementRawRange(quasi, context.sourceCode);
 			const raw = context.sourceCode.text.slice(rawStart, rawEnd);
 			const rawOffset = rawStart - templateRawStart;
 
-			for (const {index, incorrect, correct} of getReplacements(raw, blockCommentRanges, rawOffset, allowsImportMeta)) {
+			for (const {index, incorrect, correct} of getReplacements(raw, blockCommentRanges, rawOffset, expressionContext)) {
 				const start = rawStart + index;
 				const end = start + incorrect.length;
 

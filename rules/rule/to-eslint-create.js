@@ -14,7 +14,7 @@ import UnicornListeners from './unicorn-listeners.js';
 */
 
 // `checkVueTemplate` function will wrap `create` function, there is no need to wrap twice
-const wrappedFunctions = new Set();
+const wrappedFunctions = new WeakSet();
 const markFunctionWrapped = create => {
 	wrappedFunctions.add(create);
 	return create;

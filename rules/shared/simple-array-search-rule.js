@@ -179,7 +179,7 @@ export default function simpleArraySearchRule({method, replacement, checkBoolean
 				!callbackScope
 				// `parameter` is used somewhere else
 				|| findVariable(callbackScope, parameter).references.some(({identifier}) => identifier !== parameterInBinaryExpression)
-				|| isFunctionSelfUsedInside(callback, callbackScope)
+				|| isFunctionSelfUsedInside(callback, callbackScope, context)
 			) {
 				return;
 			}

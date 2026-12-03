@@ -1,5 +1,6 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {
+	hasWriteAfterInitialization,
 	escapeString,
 	getIndentString,
 	getLinebreak,
@@ -175,7 +176,7 @@ function isElementStableAcrossUsages(datasetNode, usageMembers, context) {
 	const elementVariable = resolveElement(datasetNode.object);
 
 	const isShadowed = usageMembers.some(member => resolveElement(member) !== elementVariable);
-	const isReassigned = Boolean(elementVariable?.references.some(reference => reference.isWrite() && !reference.init));
+	const isReassigned = hasWriteAfterInitialization(elementVariable);
 
 	return !isShadowed && !isReassigned;
 }

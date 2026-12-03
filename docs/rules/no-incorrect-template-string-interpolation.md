@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-Template literal interpolation uses `${expression}`. This rule catches likely mistakes where simple identifier or member-expression interpolation was written as `{name}` or `$name}` inside an untagged template literal.
+In untagged templates, the rule flags `{name}` and `$name}` as likely attempts at `${name}`. It also checks expressions such as `import.meta` and `new.target` where valid.
 
 This rule is intentionally narrow. It does not report arbitrary expression text like `{name + suffix}` or other placeholder syntaxes like `{{name}}`, and it ignores tagged template literals because tags often use braces for other languages such as HTML, CSS, GraphQL, or i18n templates. It also ignores named `import`/`export` specifiers like `import {foo} from "bar"`, destructuring declarations like `const {foo} = bar`, and braces inside block comments such as `@param {string}` in embedded JSDoc, which are all common in code-generation templates.
 

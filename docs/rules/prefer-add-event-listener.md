@@ -13,6 +13,8 @@ Enforces the use of `.addEventListener()` and `.removeEventListener()` over thei
 
 In most cases, it is safe to replace the `on`-function with the corresponding `addEventListener` counterpart, which is why this rule contains a fixer that swaps it automatically for you. For example, you might be assigning some static functionality to a UI button when the page first loads, and in this context, the functionality of the two would be equivalent.
 
+Autofix skips inline handlers and local functions that may return `false`. Use `event.preventDefault()` with `addEventListener()`.
+
 However, __if you are assigning a listener in a dynamic context, then this rule's auto-fixer will make your code bugged__. This is because the `on` assignment replaces the current listener, but the `addEventListener` adds an additional listener to the ones that are already assigned. For example, if you are dynamically updating the functionality of a button as new data comes in, then using `addEventListener` would not work, since it would cause N functions to be invoked for every previous data state. In this context, you should probably disable this lint rule and use the `on` form, since [removing existing event listeners is not possible](https://stackoverflow.com/questions/9251837/how-to-remove-all-listeners-in-an-element).
 
 ## Examples
@@ -65,7 +67,7 @@ foo.removeEventListener('click', onClick);
 ]
 ```
 
-This option lets you specify a list of packages that disable the rule when imported. By default, `koa` and `sax` are listed.
+Static imports from excluded packages disable the rule for the file. An excluded `require()` suppresses reports from that call onward. Defaults to `koa` and `sax`.
 
 With `koa`, this would still pass:
 

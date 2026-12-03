@@ -14,6 +14,8 @@ Prefer `URL.canParse()` over constructing a `URL` in a `try`/`catch` block for v
 
 This rule intentionally only reports simple boolean validation patterns. It assumes the URL input is a normal string or stringifiable value and does not rewrite arbitrary `try`/`catch` control flow. It skips obviously unsafe argument expressions, such as expressions with side effects or inline values whose stringification/conversion could throw.
 
+The rule skips array arguments held in `const` bindings because coercing an element can throw.
+
 ## Examples
 
 ```js

@@ -1,6 +1,7 @@
 import {ident} from '@eslint/css-tree';
 import {decodeHTMLAttribute} from 'entities';
 import {getStaticValueForControlFlow, isHtmlRcdataNode} from './utils/index.js';
+import {getRawHtmlAttributeValue, unquotedHtmlAttributeTokenPattern} from './shared/html-attribute-value.js';
 
 /**
 @import * as ESLint from 'eslint';
@@ -138,7 +139,7 @@ function * getCssProblems(condition, context, featureSyntaxes) {
 	}
 }
 
-function getHtmlAttributes(node, sourceCode) {
+function getHtmlAttributes(node, context) {
 	const attributes = new Map();
 	for (const attribute of node.attributes) {
 		const name = attribute.key.value.toLowerCase();
@@ -152,14 +153,8 @@ function getHtmlAttributes(node, sourceCode) {
 		}
 
 		const valueNode = attribute.value;
-		let value = valueNode ? undefined : '';
-		if (valueNode && valueNode.parts.length === 0) {
-			// Read the complete unquoted token because the HTML parser can stop before its actual end.
-			const raw = attribute.startWrapper ? valueNode.value : sourceCode.text.slice(sourceCode.getRange(valueNode)[0]).match(/^[^\t\n\f\r >]+/u)?.[0];
-			if (raw !== undefined) {
-				value = decodeHTMLAttribute(raw);
-			}
-		}
+		const raw = getRawHtmlAttributeValue(attribute, context, unquotedHtmlAttributeTokenPattern);
+		const value = raw ? decodeHTMLAttribute(raw.value) : (valueNode ? undefined : '');
 
 		attributes.set(name, {node: valueNode ?? attribute, value});
 	}
@@ -280,7 +275,7 @@ const create = context => {
 			return;
 		}
 
-		return getHtmlProblem(getHtmlAttributes(node, context.sourceCode), name, false);
+		return getHtmlProblem(getHtmlAttributes(node, context), name, false);
 	});
 	context.on('JSXOpeningElement', node => {
 		if (

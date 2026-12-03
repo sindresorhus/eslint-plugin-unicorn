@@ -7,6 +7,27 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test: ruleTest} = getTester(import.meta);
 
+ruleTest.svelte({
+	valid: [
+		{filename: 'component.svelte', code: '<script>import "koa"; element.onclick = handler;</script>'},
+		{filename: 'component.svelte', code: '<script module>import "koa";</script><script>element.onclick = handler;</script>'},
+	],
+	invalid: [],
+});
+
+ruleTest({
+	valid: [],
+	invalid: [
+		'element.onclick = () => false;',
+		'element.onclick = function (event) { if (event.cancelable) { return false; } };',
+		'const cancel = () => false; element.onclick = cancel;',
+		'element.onclick = () => accepted || false;',
+		'element.onclick = () => accepted ? undefined : false;',
+		'element.onclick = event => !event.ctrlKey;',
+		'element.onclick = function (event) { return accept(event); };',
+	].map(code => ({code, errors: 1})),
+});
+
 ruleTest({
 	valid: [],
 	invalid: [
@@ -87,6 +108,19 @@ test('commented event handlers retain delivery order and receiver binding', t =>
 });
 
 const excludeFooOptions = [{excludedPackages: ['foo']}];
+
+ruleTest({
+	valid: [
+		'element.onclick = handler; import "koa";',
+		{code: 'element.onclick = handler; import "foo";', options: excludeFooOptions},
+		'element.onclick = () => { require("koa"); };',
+	],
+	invalid: [
+		{code: 'element.onclick = handler; require(`sax`);', errors: 1, output: 'element.addEventListener(\'click\', handler); require(`sax`);'},
+		{code: 'element.onclick = handler; import("koa");', errors: 1, output: 'element.addEventListener(\'click\', handler); import("koa");'},
+		{code: 'window.onbeforeunload = () => { if (false) { return "message"; } };', errors: 1},
+	],
+});
 
 ruleTest.snapshot({
 	valid: [

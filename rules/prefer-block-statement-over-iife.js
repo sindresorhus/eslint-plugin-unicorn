@@ -1,4 +1,9 @@
-import {isDirectEvalCall, isDirective, isFunction} from './ast/index.js';
+import {
+	isDirectEvalCall,
+	isDirective,
+	isFunction,
+	isNonArrowFunction,
+} from './ast/index.js';
 import {containsNode, getCommentSafeProblem} from './utils/index.js';
 
 /**
@@ -18,10 +23,6 @@ const isFunctionContextReference = node =>
 		&& node.property.name === 'target'
 	)
 	|| (node.type === 'Identifier' && node.name === 'arguments');
-
-const isNonArrowFunction = node =>
-	isFunction(node)
-	&& node.type !== 'ArrowFunctionExpression';
 
 const isFunctionOnlyBehavior = node =>
 	node.type === 'ReturnStatement'

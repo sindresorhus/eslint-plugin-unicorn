@@ -2,7 +2,7 @@ import {findVariable} from '@eslint-community/eslint-utils';
 import {isFunction, isMemberExpression} from './ast/index.js';
 import {getEnclosingFunction, isKnownNonEvent, unwrapTypeScriptExpression} from './utils/index.js';
 import {
-	createLateEventHandlerTracker,
+	trackEventHandlerSuspension,
 	eventParameterNamePattern,
 } from './shared/late-event-handler.js';
 
@@ -18,7 +18,7 @@ const messages = {
 */
 const create = context => {
 	const {sourceCode} = context;
-	const lateEventHandlerTracker = createLateEventHandlerTracker(context);
+	const hasHandlerSuspended = trackEventHandlerSuspension(context);
 
 	context.on('MemberExpression', node => {
 		const object = unwrapTypeScriptExpression(node.object);
@@ -47,8 +47,7 @@ const create = context => {
 
 		if (
 			!isInNestedFunction
-			&& !lateEventHandlerTracker.isFunctionSuspended(handlerFunction)
-			&& !lateEventHandlerTracker.isInsideSuspendingLoop(node, handlerFunction)
+			&& !hasHandlerSuspended(node, handlerFunction)
 		) {
 			return;
 		}

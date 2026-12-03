@@ -23,6 +23,32 @@ const yieldRejectError = createError('yield', 'reject');
 test({
 	valid: [],
 	invalid: [
+		...[
+			'async function run() { using resource = open(); return await Promise.reject(error); }',
+			'async function run() { await using resource = open(); return Promise.reject(error); }',
+			'async function run() { for (using resource = open(); input;) { return await Promise.reject(error); } }',
+			'async function run() { for (const resource of resources) { return Promise.reject(error); } }',
+		].map(code => ({code, errors: [returnRejectError]})),
+		{
+			code: 'async function * run() { using resource = open(); yield Promise.reject(error); }',
+			errors: [yieldRejectError],
+		},
+		{
+			code: 'async function run() { { using resource = open(); } return await Promise.reject(error); }',
+			output: 'async function run() { { using resource = open(); } throw error; }',
+			errors: [returnRejectError],
+		},
+		{
+			code: 'async function run() { for (; input;) { return Promise.reject(error); } }',
+			output: 'async function run() { for (; input;) { throw error; } }',
+			errors: [returnRejectError],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
 		{
 			code: 'const read = async () => await(Promise.resolve(value));',
 			output: 'const read = async () => await value;',

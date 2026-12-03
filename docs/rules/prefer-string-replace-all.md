@@ -91,3 +91,5 @@ string.split(/(capture)/).join('replacement');
 ```
 
 The rule intentionally ignores `split('')` and regex separators that can change the split output through capturing groups or empty matches.
+
+A `v`-flag set with an empty class string is treated as possibly empty, even if an intersection or subtraction excludes that string.

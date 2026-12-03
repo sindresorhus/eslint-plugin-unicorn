@@ -1,4 +1,5 @@
 import {findVariable, getStaticValue} from '@eslint-community/eslint-utils';
+import {hasWriteAfterInitialization} from './utils/index.js';
 
 const MESSAGE_ID = 'no-incomplete-accessor-override';
 const UNKNOWN_NAME = Symbol('unknown name');
@@ -28,7 +29,7 @@ const getClass = (node, sourceCode) => {
 		}
 
 		const [definition] = variable.defs;
-		if (variable.references.some(reference => reference.isWrite() && !reference.init)) {
+		if (hasWriteAfterInitialization(variable)) {
 			return;
 		}
 

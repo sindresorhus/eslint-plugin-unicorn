@@ -4,24 +4,10 @@ import enquirer from 'enquirer';
 import openEditor from 'open-editor';
 import spawn from 'nano-spawn';
 import styleText from 'node-style-text';
+import {assertRuleIdAvailable, getRuleFiles, isValidRuleId} from './rule-files.js';
 
 const PROJECT_ROOT = new URL('../', import.meta.url);
 const TEMPLATE_DIRECTORY = new URL('template/', import.meta.url);
-
-function checkFiles(ruleId) {
-	const files = [
-		`docs/rules/${ruleId}.md`,
-		`rules/${ruleId}.js`,
-		`test/${ruleId}.js`,
-		`test/snapshots/${ruleId}.js.snapshot`,
-	];
-
-	for (const file of files) {
-		if (fs.existsSync(new URL(file, PROJECT_ROOT))) {
-			throw new Error(`“${file}” already exists.`);
-		}
-	}
-}
 
 async function renderTemplate({source, target}, data) {
 	const sourceUrl = new URL(source, TEMPLATE_DIRECTORY);
@@ -53,7 +39,7 @@ async function getData() {
 					return 'Rule name is required.';
 				}
 
-				if (!/^[a-z][\d\-a-z]*$/.test(value)) {
+				if (!isValidRuleId(value)) {
 					return 'Invalid rule name.';
 				}
 
@@ -106,28 +92,28 @@ async function getData() {
 const data = await getData();
 const {id} = data;
 
-checkFiles(id);
+assertRuleIdAvailable(id);
+const targets = getRuleFiles(id);
 
 const files = await Promise.all([
 	{
 		source: 'documentation.md.template.txt',
-		target: `docs/rules/${id}.md`,
+		target: targets.documentation,
 	},
 	{
 		source: 'rule.js.template.js',
-		target: `rules/${id}.js`,
+		target: targets.source,
 	},
 	{
 		source: 'test.js.template.txt',
-		target: `test/${id}.js`,
+		target: targets.test,
 	},
 ].map(template => renderTemplate(template, data)));
 
-const shouldOpenFiles = await enquirer.prompt({
-	type: 'confirm',
+const shouldOpenFiles = await new enquirer.Confirm({
 	message: 'Open files in editor?',
 	initial: true,
-});
+}).run();
 
 if (shouldOpenFiles) {
 	try {

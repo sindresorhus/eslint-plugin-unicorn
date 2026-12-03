@@ -1,8 +1,16 @@
-import {findVariable, isSemicolonToken} from '@eslint-community/eslint-utils';
+import {findVariable, getPropertyName, isSemicolonToken} from '@eslint-community/eslint-utils';
 import getClassHeadLocation from './utils/get-class-head-location.js';
 import assertToken from './utils/assert-token.js';
 import {removeSpacesAfter} from './fix/index.js';
-import {getOutermostTypeScriptExpression, getUnparenthesizedKeywordArgumentParent, needsSemicolon} from './utils/index.js';
+import {
+	containsNode,
+	getOutermostChainAndTypeScriptExpression,
+	getOutermostTypeScriptExpression,
+	getStaticPropertyName,
+	getUnparenthesizedKeywordArgumentParent,
+	isLeftHandSide,
+	isReferenceContext,
+} from './utils/index.js';
 
 const MESSAGE_ID = 'no-static-only-class';
 const messages = {
@@ -12,11 +20,6 @@ const messages = {
 const isEqualToken = ({type, value}) => type === 'Punctuator' && value === '=';
 // Keywords that only mean something inside a class, so they cannot survive the move to an object literal
 const classOnlyKeywords = ['this', 'super', 'new.target'];
-const isDeclarationOfExportDefaultDeclaration = node =>
-	node.type === 'ClassDeclaration'
-	&& node.parent.type === 'ExportDefaultDeclaration'
-	&& node.parent.declaration === node;
-
 const isPropertyDefinition = node => node.type === 'PropertyDefinition';
 const isMethodDefinition = node => node.type === 'MethodDefinition';
 
@@ -106,6 +109,34 @@ const referencesClassName = (value, id, context) => {
 	});
 };
 
+function readsDeclaredStaticMember(node, staticMembers) {
+	const expression = getOutermostTypeScriptExpression(node);
+	const {parent} = expression;
+	if (parent.type !== 'MemberExpression' || parent.object !== expression || isLeftHandSide(parent)) {
+		return false;
+	}
+
+	const member = staticMembers.get(getPropertyName(parent));
+	// Functions from fields or getters can observe the class receiver when called as a member.
+	return member !== undefined
+		&& (member.kind === 'method' || !isReferenceContext(getOutermostChainAndTypeScriptExpression(parent)));
+}
+
+function getDistinctStaticMembers(members, context) {
+	// Classes evaluate computed names before field initializers, and fields can overwrite earlier or later methods with the same name.
+	const staticMembers = new Map();
+	for (const member of members) {
+		const name = getStaticPropertyName(member, context);
+		if (name === undefined || staticMembers.has(name)) {
+			return;
+		}
+
+		staticMembers.set(name, member);
+	}
+
+	return staticMembers;
+}
+
 function switchClassToObject(node, context) {
 	const {
 		type,
@@ -130,14 +161,9 @@ function switchClassToObject(node, context) {
 		return;
 	}
 
-	const isExportDefault = isDeclarationOfExportDefaultDeclaration(node);
-
-	if (isExportDefault && id) {
-		return;
-	}
-
 	const {sourceCode} = context;
-	if (isUsedAsConstructor(node, sourceCode)) {
+	const staticMembers = getDistinctStaticMembers(body.body, context);
+	if (!staticMembers || !canReplaceClassValue(node, staticMembers, sourceCode)) {
 		return;
 	}
 
@@ -147,18 +173,26 @@ function switchClassToObject(node, context) {
 			return;
 		}
 
+		if (isMethodDefinition(member)) {
+			// After conversion, `super` would resolve against Object.prototype instead of Function.prototype.
+			// An object keeps the declared static members, but cannot preserve the class receiver or method overload declarations.
+			if (!member.value.body || containsNode(member.value, context, node =>
+				node.type === 'Super' || (node.type === 'ThisExpression' && !readsDeclaredStaticMember(node, staticMembers)))) {
+				return;
+			}
+
+			continue;
+		}
+
 		// This is a stupid way to check if the initializer of a `PropertyDefinition` uses `this`, `super` or `new.target`, which only exist in a class context
 		const valueText = member.value && sourceCode.getText(member.value);
 		const usesClassOnlyKeyword = Boolean(valueText) && classOnlyKeywords.some(keyword => valueText.includes(keyword));
 
 		if (
-			isPropertyDefinition(member)
-			&& (
-				member.typeAnnotation
-				|| usesClassOnlyKeyword
-				// A static field initializer runs after the class binding is initialized, but the `const` the class becomes is still in its temporal dead zone while it runs
-				|| referencesClassName(member, id, context)
-			)
+			member.typeAnnotation
+			|| usesClassOnlyKeyword
+			// A static field initializer runs after the class binding is initialized, but the `const` the class becomes is still in its temporal dead zone while it runs
+			|| referencesClassName(member, id, context)
 		) {
 			return;
 		}
@@ -172,8 +206,8 @@ function switchClassToObject(node, context) {
 			ruleId: 'no-static-only-class',
 		});
 
-		if (isExportDefault || type === 'ClassExpression') {
-			// A concise arrow body is an `AssignmentExpression`, so a bare `{` there would be parsed as a block body: `() => class {}` has to become `() => ({})`, and `() => class {}.a` has to become `() => ({}).a`.
+		if (type === 'ClassExpression') {
+			// A concise arrow body is an `AssignmentExpression`, so a bare `{` there would be parsed as a block body. `() => class { static a = 1 }.a` needs parentheses around the replacement object.
 			const isConciseArrowBody = sourceCode.getTokenBefore(classToken).value === '=>';
 
 			/*
@@ -184,13 +218,12 @@ function switchClassToObject(node, context) {
 					return class // comment
 					{
 						static a() {}
-					}
+						}.a
 				}
 				```
 			*/
 			if (
-				type === 'ClassExpression'
-				&& getUnparenthesizedKeywordArgumentParent(node, context)
+				getUnparenthesizedKeywordArgumentParent(node, context)
 				&& sourceCode.getLoc(body).start.line !== sourceCode.getLoc(parent).start.line
 				&& sourceCode.text.slice(sourceCode.getRange(classToken)[1], sourceCode.getRange(body)[0]).trim()
 			) {
@@ -206,7 +239,7 @@ function switchClassToObject(node, context) {
 
 						```js
 						return class
-						{};
+							{ static a = 1 }.a;
 						```
 				*/
 				yield removeSpacesAfter(classToken, context, fixer);
@@ -214,15 +247,6 @@ function switchClassToObject(node, context) {
 
 			if (isConciseArrowBody) {
 				yield fixer.insertTextAfter(body, ')');
-			}
-
-			// `export default {…}` is an expression, a following `(`, `[`, `` ` ``, `+`, `-` or `/` would continue it instead of starting a new statement.
-			if (isExportDefault) {
-				const lastToken = sourceCode.getLastToken(node);
-				const tokenAfter = sourceCode.getTokenAfter(lastToken);
-				if (needsSemicolon(lastToken, context, tokenAfter?.value ?? '')) {
-					yield fixer.insertTextAfter(lastToken, ';');
-				}
 			}
 		} else {
 			yield fixer.replaceText(classToken, 'const');
@@ -236,24 +260,33 @@ function switchClassToObject(node, context) {
 	};
 }
 
-function needsConstructor(node) {
-	const expression = getOutermostTypeScriptExpression(node);
-	const {parent} = expression;
-	return (parent.type === 'NewExpression' && parent.callee === expression)
-		|| ((parent.type === 'ClassDeclaration' || parent.type === 'ClassExpression') && parent.superClass === expression)
-		|| (parent.type === 'BinaryExpression' && parent.operator === 'instanceof' && parent.right === expression);
-}
-
-function isUsedAsConstructor(node, sourceCode) {
-	if (needsConstructor(node)) {
+function canReplaceClassValue(node, staticMembers, sourceCode) {
+	if (readsDeclaredStaticMember(node, staticMembers)) {
 		return true;
 	}
 
-	const {parent} = getOutermostTypeScriptExpression(node);
-	const declaration = node.type === 'ClassDeclaration' ? node : parent;
-	return (declaration.type === 'ClassDeclaration' || (declaration.type === 'VariableDeclarator' && declaration.id.type === 'Identifier'))
-		&& sourceCode.getDeclaredVariables(declaration).some(variable =>
-			variable.references.some(({identifier}) => needsConstructor(identifier)));
+	const expression = getOutermostTypeScriptExpression(node);
+	const {parent} = expression;
+	const isClassDeclaration = node.type === 'ClassDeclaration';
+	if (!isClassDeclaration && !(
+		parent.type === 'VariableDeclarator'
+		&& parent.init === expression
+		&& parent.id.type === 'Identifier'
+		&& ['let', 'const'].includes(parent.parent.kind)
+	)) {
+		return false;
+	}
+
+	// Exports can be used as constructors in other files. A default export of an object literal would also change the statement boundary before `(`, `[`, a backtick, `+`, `-`, or `/`.
+	const statement = isClassDeclaration ? node : parent.parent;
+	if (statement.parent.type === 'ExportNamedDeclaration' || statement.parent.type === 'ExportDefaultDeclaration') {
+		return false;
+	}
+
+	// An alias can be used as a constructor, so every use beyond initialization must read a declared static member.
+	const declaration = isClassDeclaration ? node : parent;
+	return sourceCode.getDeclaredVariables(declaration).every(variable => variable.references.every(reference =>
+		reference.init || (!reference.isTypeReference && readsDeclaredStaticMember(reference.identifier, staticMembers))));
 }
 
 function create(context) {

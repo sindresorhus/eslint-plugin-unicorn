@@ -4,6 +4,7 @@ import {
 	isFunction,
 	isLoop,
 	isNewExpression,
+	isReturnOrThrowStatement,
 } from './ast/index.js';
 import {
 	isBranchExit,
@@ -34,8 +35,6 @@ const isSupportedExecutor = node => (
 	(node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression')
 	&& !node.generator
 );
-
-const isReturnOrThrowStatement = node => node.type === 'ReturnStatement' || node.type === 'ThrowStatement';
 
 function isNonThrowingReturnBranch(node) {
 	if (node.type === 'ReturnStatement') {

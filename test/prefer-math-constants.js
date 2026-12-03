@@ -7,6 +7,11 @@ test.typescript({
 		'const value = 3.14 as const;',
 		'const value = <const>2.718;',
 		'const value = -3.14 as const;',
+		'const value = {constant: {pi: -3.14}} as const;',
+		'const value = <const>[[3.14]];',
+		'const tuple: readonly [3.14] = [...[3.14]] as const;',
+		'const tuple = [3.14] satisfies [3.14];',
+		'const value = 3.14 satisfies number;',
 		'const enum Constant {Pi = 3.14, TwicePi = 2 * 3.14}',
 		'declare enum Approximation {E = 2.718}',
 		'enum Approximation {E = 2.718, next}',
@@ -121,8 +126,8 @@ test.snapshot({
 		{code: '<div>{3.14}</div>', languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
 		// Comments around the literal must be preserved
 		'foo(/* before */ 3.14 /* after */)',
-		// TypeScript `satisfies`
-		{code: 'const x = 3.14 satisfies number;', languageOptions: {parser: parsers.typescript}},
+		// `satisfies` does not require a literal type for the argument of a call.
+		{code: 'const x = calculate(3.14) satisfies number;', languageOptions: {parser: parsers.typescript}},
 		// TypeScript
 		{code: 'const x = 3.14 as number;', languageOptions: {parser: parsers.typescript}},
 		{code: 'const x = <number>3.14;', languageOptions: {parser: parsers.typescript}},

@@ -41,7 +41,8 @@ function isBlobIdentifier(node, beforeNode, context) {
 	const initializer = node && getConstVariableInitializer(node, context);
 
 	if (
-		!initializer
+		initializer?.type !== 'NewExpression'
+		|| initializer.callee.type !== 'Identifier'
 		|| context.sourceCode.getRange(initializer)[0] > context.sourceCode.getRange(beforeNode)[0]
 	) {
 		return false;

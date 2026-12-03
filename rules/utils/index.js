@@ -26,7 +26,7 @@ export {
 export {default as assertToken} from './assert-token.js';
 export {default as canTokensBeAdjacent} from './can-tokens-be-adjacent.js';
 export {default as cartesianProductSamples} from './cartesian-product-samples.js';
-export {default as containsSuspensionPoint} from './contains-suspension-point.js';
+export {default as containsSuspensionPoint, isSuspensionPoint, isSuspendingIteration} from './contains-suspension-point.js';
 export {default as hasPossibleSideEffect} from './has-possible-side-effect.js';
 export {default as isReferencedByNestedFunction} from './is-referenced-by-nested-function.js';
 export {default as isSideEffectFreeFunction} from './is-side-effect-free-function.js';
@@ -36,8 +36,9 @@ export {default as isEscapedCharacter} from './is-escaped-character.js';
 export {default as getClassHeadLocation} from './get-class-head-location.js';
 export {default as getAvailableVariableName} from './get-available-variable-name.js';
 export {default as getCallArgumentText} from './get-call-argument-text.js';
-export {default as getCallExpressionArgumentsText} from './get-call-expression-arguments-text.js';
+export {default as getCallExpressionArgumentsText, getCallExpressionArgumentsRange} from './get-call-expression-arguments-text.js';
 export {getCallExpressionTokens, getNewExpressionTokens} from './get-call-or-new-expression-tokens.js';
+export {default as getListEndTokens} from './get-list-end-tokens.js';
 export {default as getDuplicateArrayElements, isComparableStaticValue} from './get-duplicate-array-elements.js';
 export {default as getIndentString} from './get-indent-string.js';
 export {default as getIndentUnit} from './get-indent-unit.js';
@@ -49,7 +50,7 @@ export {default as getConciseArrowBodyText} from './get-concise-arrow-body-text.
 export {default as getEnclosingFunction} from './get-enclosing-function.js';
 export {default as getParentPattern} from './get-parent-pattern.js';
 export {default as getAssignmentTargets} from './get-assignment-targets.js';
-export {getFunctionOnlyExpression, getFunctionReturnExpression} from './function-body.js';
+export {getFunctionBodyReturnStatements, getFunctionOnlyExpression, getFunctionReturnExpression} from './function-body.js';
 export {getOnlyExpression, getSingleStatement} from './single-statement.js';
 export {
 	getTypeArguments,
@@ -74,10 +75,15 @@ export {
 	hasMultilineToken,
 	isBlockScopedDeclaration,
 } from './block-scope.js';
-export {default as getConstVariableInitializer} from './get-const-variable-initializer.js';
+export {
+	default as getConstVariableInitializer,
+	getConstVariableDeclarator,
+	getVariableInitializerFromDefinition,
+} from './get-const-variable-initializer.js';
 export {default as getFunctionFromIdentifier, getFunctionFromDefinition} from './get-function-from-identifier.js';
 export {default as getPrimitiveLiteralValue} from './get-primitive-literal-value.js';
-export {default as hasJavaScriptTypeAnnotations} from './has-javascript-type-annotations.js';
+export {default as hasJavaScriptTypeAnnotations, hasJavaScriptTypeChecking} from './has-javascript-type-annotations.js';
+export {isImportOf, isRequireOf} from './module-references.js';
 export {
 	default as getStaticValueIfNoSideEffects,
 	getStaticValueForControlFlow,
@@ -130,6 +136,7 @@ export {default as isHtmlRcdataNode} from './is-html-rcdata-node.js';
 export {default as isLeftHandSide} from './is-left-hand-side.js';
 export {
 	default as isLogicalExpression,
+	getLogicalEqualityComparisons,
 	getLogicalExpressionOperands,
 	getLogicalExpressionRoot,
 	isOutermostLogicalExpression,
@@ -209,7 +216,12 @@ export {
 	default as unwrapTypeScriptExpression,
 	isTypeScriptExpressionWrapper,
 	isTypeScriptConstAssertion,
+	isInTypeScriptLiteralContext,
+	isTypeScriptTypeAssertion,
+	isTypeScriptAnnotatedExpression,
+	getTypeScriptTypeAssertion,
 	unwrapChainAndTypeScriptExpression,
+	unwrapTypeScriptNonNullExpression,
 	getOutermostTypeScriptExpression,
 	getOutermostChainAndTypeScriptExpression,
 	hasTypeScriptTypeAssertion,
@@ -227,6 +239,7 @@ export {
 } from './imports.js';
 export {
 	getIdentifierReference,
+	hasWriteAfterInitialization,
 	isDefinitionBeforeReference,
 	isUnassignedParameter,
 } from './scope.js';
@@ -273,6 +286,7 @@ export {default as shouldReportReplaceChildrenReceiver, mayBeHtmlTemplateElement
 export {default as singular} from './singular.js';
 export {default as toLocation} from './to-location.js';
 export {default as trackBranchExits} from './track-branch-exits.js';
+export {hasUsingDeclaration, isUsingDeclaration} from './using-declarations.js';
 export {default as getAncestor} from './get-ancestor.js';
 export {getPreviousNode, getNextNode, getNextStatement} from './get-sibling-node.js';
 export {default as getVisitorChildNodes, getEvaluatedChildNodes} from './get-visitor-child-nodes.js';
@@ -282,3 +296,4 @@ export * from './string-cases.js';
 export * from './numeric.js';
 export {default as getBuiltinRule} from './get-builtin-rule.js';
 export {default as trackLocalFunctionCalls} from './track-local-function-calls.js';
+export {default as trackDynamicScope} from './track-dynamic-scope.js';

@@ -78,9 +78,9 @@ export default function createPlugin(rawRules) {
 	});
 
 	const getExternalRules = rules => Object.fromEntries(
-		coreRuleReplacements
-			.filter(ruleName => rules[`unicorn/${ruleName}`] === 'error')
-			.map(ruleName => [ruleName, 'off']),
+		Object.entries(coreRuleReplacements)
+			.filter(([, replacement]) => rules[`unicorn/${replacement}`] === 'error')
+			.map(([coreRuleName]) => [coreRuleName, 'off']),
 	);
 
 	const isJavaScriptRule = rule => !rule.meta.languages || rule.meta.languages.includes('js/js') || rule.meta.languages.includes('*');

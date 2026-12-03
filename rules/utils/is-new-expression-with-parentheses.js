@@ -1,14 +1,14 @@
 import {isOpeningParenToken, isClosingParenToken} from '@eslint-community/eslint-utils';
 
 /**
-@import {TSESTree as ESTree} from '@typescript-eslint/types';
+@import {NewExpression} from '../ast/ast-node.js';
 @import * as ESLint from 'eslint';
 */
 
 /**
 Determine if a constructor function is newed-up with parens.
 
-@param {ESTree.NewExpression} node - The `NewExpression` node to be checked.
+@param {NewExpression} node - The `NewExpression` node to be checked.
 @param {ESLint.Rule.RuleContext} context - The ESLint rule context object.
 @returns {boolean} True if the constructor is called with parens.
 
@@ -20,9 +20,10 @@ export default function isNewExpressionWithParentheses(node, context) {
 	}
 
 	const {sourceCode} = context;
-	const [penultimateToken, lastToken] = sourceCode.getLastTokens(node, 2);
+	const sourceNode = /** @type {import('estree').NewExpression} */ (node);
+	const [penultimateToken, lastToken] = sourceCode.getLastTokens(sourceNode, 2);
 	// The expression should end with its own parens, for example, `new new Foo()` is not a new expression with parens.
 	return isOpeningParenToken(penultimateToken)
 		&& isClosingParenToken(lastToken)
-		&& sourceCode.getRange(node.callee)[1] < sourceCode.getRange(node)[1];
+		&& sourceCode.getRange(sourceNode.callee)[1] < sourceCode.getRange(sourceNode)[1];
 }
