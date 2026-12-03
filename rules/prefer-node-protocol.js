@@ -30,6 +30,7 @@ const create = context => {
 				)
 				&& node.parent.source === node
 			)
+			|| (node.parent.type === 'TSExternalModuleReference' && node.parent.expression === node)
 			|| (
 				(
 					isMethodCall(node.parent, {

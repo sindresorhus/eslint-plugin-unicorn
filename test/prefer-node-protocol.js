@@ -147,8 +147,15 @@ test.typescript({
 		'type fs = typeof import("node:fs");',
 		'type fs = typeof SomeType<"fs">;',
 		'type fs = typeof fs;',
+		'import fs = require("node:fs");',
+		'import custom = require("./custom.js");',
 	],
 	invalid: [
+		{
+			code: 'import fs = require("fs");',
+			output: 'import fs = require("node:fs");',
+			errors: [{messageId: 'prefer-node-protocol'}],
+		},
 		{
 			code: 'const fs = require("fs") as typeof import("fs");',
 			output: 'const fs = require("node:fs") as typeof import("node:fs");',
