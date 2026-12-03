@@ -7,10 +7,12 @@ import {
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	getFunctionReturnExpression,
+	getStaticValueForControlFlow,
 	hasOptionalChainElement,
 	isInUnparenthesizedNewExpressionCallee,
 	isKnownBigIntTypedArray,
 	isKnownNonIndexedCollection,
+	isKnownNonNumber,
 	isLeftHandSide,
 	isSameReference,
 	isStrongPrecedenceNode,
@@ -64,6 +66,12 @@ const getSortDirection = comparator => {
 	}
 };
 
+// A subtracting comparator can sort strings or other coercible values without converting the returned element.
+const hasKnownNonNumericElements = (node, context) => {
+	const values = getStaticValueForControlFlow(node, context)?.value;
+	return Array.isArray(values) && values.some(value => typeof value !== 'number');
+};
+
 const getSortedSource = (callExpression, context) => {
 	if (!isMethodCall(callExpression, {
 		methods: ['sort', 'toSorted'],
@@ -88,6 +96,8 @@ const getSortedSource = (callExpression, context) => {
 	if (
 		isKnownNonIndexedCollection(callExpression.callee.object, context)
 		|| isKnownBigIntTypedArray(callExpression.callee.object, context)
+		|| comparator.params.some(parameter => isKnownNonNumber(parameter, context))
+		|| hasKnownNonNumericElements(callExpression.callee.object, context)
 	) {
 		return;
 	}

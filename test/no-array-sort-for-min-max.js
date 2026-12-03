@@ -276,3 +276,16 @@ nodeTest('min/max suggestions preserve the actual number constructor', t => {
 		t.assert.deepStrictEqual(linter.verify(output, config), []);
 	}
 });
+
+test({
+	valid: [
+		'const first = [\'12\', \'2\'].toSorted((left, right) => left - right)[0];',
+		'const last = [true, false].sort((left, right) => left - right).at(-1);',
+		'const first = [2, `1`].sort((left, right) => left - right).at(0);',
+		{
+			code: 'function f(values: bigint[]) { return values.sort((left: bigint, right: bigint) => left - right)[0]; }',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [],
+});
