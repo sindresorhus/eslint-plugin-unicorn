@@ -174,3 +174,17 @@ test('reports abusive `eslint-disable` in non-JavaScript files', t => {
 		);
 	}
 });
+
+ruleTest({
+	valid: [
+		'/* eslint-disable , "no-eval", */\neval();',
+		'eval(); // eslint-disable-line "", no-eval,',
+	],
+	invalid: [
+		{code: '/* eslint-disable , */\neval();'},
+		{code: '// eslint-disable-next-line "", \'\' -- Reason\neval();'},
+		{code: 'eval(); // eslint-disable-line \'\''},
+		{code: '# eslint-disable ,,\nvalue = 1', ...languages.toml},
+		{code: '<!-- eslint-disable "" -->\n# Title', ...languages.markdown},
+	].map(testCase => ({...testCase, errors: [{messageId: 'no-abusive-eslint-disable'}]})),
+});

@@ -14,7 +14,8 @@ const messages = {
 const create = context => {
 	onRoot(context, function * () {
 		for (const directive of getEslintDisableDirectives(context)) {
-			if (directive.value) {
+			// ESLint ignores empty entries and empty quoted strings in a comma-separated rule list.
+			if (directive.value.split(',').some(ruleId => !/^(?:''|"")?$/u.test(ruleId.trim()))) {
 				continue;
 			}
 

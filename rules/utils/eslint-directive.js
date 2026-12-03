@@ -5,14 +5,26 @@ const ESLINT_DISABLE_DIRECTIVE_TYPES = new Set([
 	'disable-line',
 ]);
 
+const directiveCache = new WeakMap();
+
+function getDirectives({sourceCode}) {
+	// Some language plugins parse all directives on every call, including calls for ordinary comments.
+	let directives = directiveCache.get(sourceCode);
+	if (!directives) {
+		({directives} = sourceCode.getDisableDirectives());
+		directiveCache.set(sourceCode, directives);
+	}
+
+	return directives;
+}
+
 function getEslintDisableDirectives(context) {
-	const {directives} = context.sourceCode.getDisableDirectives();
-	return directives.filter(({type}) => ESLINT_DISABLE_DIRECTIVE_TYPES.has(type));
+	return getDirectives(context).filter(({type}) => ESLINT_DISABLE_DIRECTIVE_TYPES.has(type));
 }
 
 function isEslintDisableOrEnableDirective(context, comment) {
 	const {sourceCode} = context;
-	const {directives} = sourceCode.getDisableDirectives();
+	const directives = getDirectives(context);
 	return directives.some(({node}) => {
 		if (node === comment) {
 			return true;

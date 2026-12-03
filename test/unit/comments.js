@@ -199,3 +199,26 @@ test('comment checks use Vue template comments even when the script has comments
 		t.assert.strictEqual(inspected, true);
 	}
 });
+
+test('loads disable directives once for a source file', t => {
+	inspectComments('foo(/* eslint-disable */ /* ordinary comment */ value);', ({sourceCode}, node) => {
+		let reads = 0;
+		const context = {
+			sourceCode: {
+				text: sourceCode.text,
+				getRange: node => sourceCode.getRange(node),
+				getDisableDirectives() {
+					reads++;
+					return sourceCode.getDisableDirectives();
+				},
+			},
+		};
+		const [directive, ordinaryComment] = sourceCode.getCommentsInside(node);
+		for (let index = 0; index < 32; index++) {
+			t.assert.strictEqual(isEslintDisableOrEnableDirective(context, {...directive}), true);
+			t.assert.strictEqual(isEslintDisableOrEnableDirective(context, ordinaryComment), false);
+		}
+
+		t.assert.strictEqual(reads, 1);
+	});
+});
