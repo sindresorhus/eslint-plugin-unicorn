@@ -2,6 +2,7 @@ import globals from 'globals';
 import {
 	functionTypes,
 	getStaticStringValue,
+	isInTypeQuery,
 	isMemberExpression,
 	isMethodCall,
 } from './ast/index.js';
@@ -211,7 +212,7 @@ const create = context => {
 		for (const reference of nodeScope.through) {
 			const {identifier} = reference;
 
-			if (identifier.parent.type === 'TSTypeReference' || identifier.parent.type === 'TSTypeQuery') {
+			if (reference.isValueReference === false || identifier.parent.type === 'TSTypeReference' || isInTypeQuery(identifier)) {
 				continue;
 			}
 

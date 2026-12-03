@@ -885,3 +885,11 @@ test('an empty `selectors` entry is rejected by the schema', t => {
 		);
 	}
 });
+
+ruleTest.typescript({
+	valid: [
+		'namespace External { export type Count = number; } workerize(() => { const count: External.Count = 1; return count; });',
+		'const source = {count: 1}; workerize(() => { const count: typeof source.count = 1; return count; });',
+	],
+	invalid: [],
+});
