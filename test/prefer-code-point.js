@@ -7,6 +7,24 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: [],
+	invalid: [
+		...['-1', '1.5', '0x110000', '65, -1', '1e999', 'Number.POSITIVE_INFINITY', 'NaN', '"-1"', '"1.5"', '"invalid"', 'undefined'].map(argumentsText => ({
+			code: `String.fromCharCode(${argumentsText});`,
+			errors: [{messageId: 'error/fromCharCode', suggestions: []}],
+		})),
+		{
+			code: 'String.fromCharCode(0x1F984);',
+			errors: [{messageId: 'error/fromCharCode', suggestions: [{messageId: 'suggestion/fromCodePoint', output: 'String.fromCodePoint(0x1F984);'}]}],
+		},
+		{
+			code: 'String.fromCharCode("65", null, true);',
+			errors: [{messageId: 'error/fromCharCode', suggestions: [{messageId: 'suggestion/fromCodePoint', output: 'String.fromCodePoint("65", null, true);'}]}],
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'"🦄".codePointAt(0)',

@@ -4,7 +4,12 @@ import {
 	isMethodCall,
 	isNumericUnaryOperator,
 } from './ast/index.js';
-import {isTypeScriptExpressionWrapper} from './utils/index.js';
+import {
+	getOutermostTypeScriptExpression,
+	getStaticValueIfNoSideEffects,
+	isComparableStaticValue,
+	isTypeScriptExpressionWrapper,
+} from './utils/index.js';
 
 const messages = {
 	'error/charCodeAt': 'Prefer `String#codePointAt()` over `String#charCodeAt()`.',
@@ -71,6 +76,21 @@ const isResultUsedNumerically = node => {
 	}
 };
 
+const isInvalidCodePoint = (node, context) => {
+	const result = getStaticValueIfNoSideEffects(node, context);
+	if (!result || !isComparableStaticValue(result.value)) {
+		return false;
+	}
+
+	const {value} = result;
+	if (typeof value === 'bigint' || typeof value === 'symbol') {
+		return true;
+	}
+
+	const codePoint = Number(value);
+	return !Number.isSafeInteger(codePoint) || codePoint < 0 || codePoint > 0x10_FF_FF;
+};
+
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -90,7 +110,13 @@ const create = context => {
 			property: 'fromCharCode',
 			optional: false,
 		})) {
-			return getProblem(node.property, 'fromCodePoint');
+			const callee = getOutermostTypeScriptExpression(node);
+			const {parent} = callee;
+			// `fromCharCode()` wraps and truncates numbers, while `fromCodePoint()` throws for invalid code points.
+			const wouldThrow = parent.type === 'CallExpression'
+				&& parent.callee === callee
+				&& parent.arguments.some(argument => isInvalidCodePoint(argument, context));
+			return getProblem(node.property, 'fromCodePoint', !wouldThrow);
 		}
 	});
 };
