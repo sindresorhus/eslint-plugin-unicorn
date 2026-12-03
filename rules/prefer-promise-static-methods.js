@@ -1,6 +1,7 @@
 import {isCallExpression, isNewExpression} from './ast/index.js';
 import {
 	getFunctionOnlyExpression,
+	getStaticValueForControlFlow,
 	getTypeArgumentsText,
 	hasTypeArguments,
 	isGlobalIdentifier,
@@ -54,7 +55,8 @@ const getFix = (newExpression, callExpression, method, context) => {
 		executor.params.some(parameter => parameter.typeAnnotation)
 		|| executor.returnType
 		|| executor.typeParameters
-		|| (method === 'resolve' && hasTypeArguments(newExpression))
+		// `Promise.resolve(existingPromise)` can return that promise directly, unlike the executor form.
+		|| (method === 'resolve' && (hasTypeArguments(newExpression) || (value?.type === 'Identifier' && !getStaticValueForControlFlow(value, context))))
 		|| wouldRemoveComments(context, newExpression, value ? [value] : [])
 	) {
 		return;

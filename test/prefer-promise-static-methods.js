@@ -41,16 +41,16 @@ ruleTest({
 		{code: 'new Promise(function (this: object, resolve) { resolve(value); });', languageOptions: {parser: parsers.typescript}},
 	],
 	invalid: [
-		{code: 'new Promise(resolve => resolve(value));', errors: [resolveError], output: 'Promise.resolve(value);'},
-		{code: 'function enclosing() { return new Promise(resolve => resolve(arguments)); }', errors: [resolveError], output: 'function enclosing() { return Promise.resolve(arguments); }'},
+		{code: 'new Promise(resolve => resolve(value));', errors: [resolveError]},
+		{code: 'function enclosing() { return new Promise(resolve => resolve(arguments)); }', errors: [resolveError]},
 		{code: 'new Promise(resolve => resolve());', errors: [resolveError], output: 'Promise.resolve();'},
 		{code: 'new Promise(resolve => { resolve(1); });', errors: [resolveError], output: 'Promise.resolve(1);'},
 		{code: 'new Promise((resolve, reject) => reject(error));', errors: [rejectError], output: 'Promise.reject(error);'},
 		{code: 'new Promise((reject, resolve) => resolve(error));', errors: [rejectError], output: 'Promise.reject(error);'},
 		{code: 'new Promise((unused, reject) => reject());', errors: [rejectError], output: 'Promise.reject();'},
-		{code: 'new Promise(function (resolve) { resolve(value); });', errors: [resolveError], output: 'Promise.resolve(value);'},
+		{code: 'new Promise(function (resolve) { resolve(value); });', errors: [resolveError]},
 		{code: 'new Promise((resolve, reject) => resolve(false));', errors: [resolveError], output: 'Promise.resolve(false);'},
-		{code: '(new Promise(resolve => resolve(value))).then(callback);', errors: [resolveError], output: '(Promise.resolve(value)).then(callback);'},
+		{code: '(new Promise(resolve => resolve(1))).then(callback);', errors: [resolveError], output: '(Promise.resolve(1)).then(callback);'},
 		{code: 'const value = new Promise((unused, reject) => reject(null));', errors: [rejectError], output: 'const value = Promise.reject(null);'},
 		{code: 'new Promise(resolve => resolve(`value`));', errors: [resolveError], output: 'Promise.resolve(`value`);'},
 		{code: 'new Promise(resolve => resolve(/* keep */ value));', errors: [resolveError]},
@@ -109,4 +109,23 @@ test('static promise fixes preserve constructor receivers', async t => {
 		t.assert.deepStrictEqual(messages, []);
 		t.assert.strictEqual(await runInNewContext(output), await runInNewContext(code));
 	}));
+});
+
+ruleTest({
+	valid: [],
+	invalid: [
+		{
+			code: 'const existing = Promise.resolve(1); const wrapped = new Promise(resolve => resolve(existing));',
+			errors: [resolveError],
+		},
+		{
+			code: 'function wrap(value) { return new Promise(resolve => resolve(value)); }',
+			errors: [resolveError],
+		},
+		{
+			code: 'const value = false; new Promise(resolve => resolve(value));',
+			output: 'const value = false; Promise.resolve(value);',
+			errors: [resolveError],
+		},
+	],
 });
