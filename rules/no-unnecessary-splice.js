@@ -11,9 +11,11 @@ import {
 	getUnnecessarySpliceReplacement,
 } from './shared/splice-replacements.js';
 import {
+	getLastTrailingCommentOnSameLine,
 	getMemberExpressionObjectText,
 	getParenthesizedText,
 	hasOptionalChainElement,
+	isBigInt,
 	isValueNotUsable,
 	shouldSkipKnownNonArrayReceiver,
 	unwrapTypeScriptExpression,
@@ -52,18 +54,6 @@ const isRemovableStatement = node =>
 	node.parent.type === 'Program'
 	|| node.parent.type === 'BlockStatement';
 
-function hasCommentsOnSameLineAfter(node, sourceCode) {
-	const [, nodeEnd] = sourceCode.getRange(node);
-	const nodeEndLine = sourceCode.getLoc(node).end.line;
-
-	return sourceCode.getAllComments().some(comment => {
-		const [commentStart] = sourceCode.getRange(comment);
-		const commentStartLine = sourceCode.getLoc(comment).start.line;
-
-		return commentStart >= nodeEnd && commentStartLine === nodeEndLine;
-	});
-}
-
 function getFix(callExpression, replacement, context) {
 	if (!isValueNotUsable(callExpression) || hasCommentsInside(callExpression, context.sourceCode)) {
 		return;
@@ -75,7 +65,7 @@ function getFix(callExpression, replacement, context) {
 		if (
 			!isRemovableStatement(callExpression.parent)
 			|| hasCommentsInside(callExpression.parent, context.sourceCode)
-			|| hasCommentsOnSameLineAfter(callExpression.parent, context.sourceCode)
+			|| getLastTrailingCommentOnSameLine(context, callExpression.parent)
 			|| hasSideEffect(object, context.sourceCode)
 			|| callExpression.arguments.some(argument => hasSideEffect(argument, context.sourceCode))
 		) {
@@ -132,7 +122,13 @@ const create = context => {
 		}
 
 		const replacement = getUnnecessarySpliceReplacement(callExpression);
-		if (!replacement || shouldSkipKnownNonArrayReceiver(object, context)) {
+		const [start] = callExpression.arguments;
+		if (
+			!replacement
+			// `splice()` converts the start even when the delete count is zero.
+			|| (replacement.messageId === MESSAGE_ID_NO_OP && start && isBigInt(start, context))
+			|| shouldSkipKnownNonArrayReceiver(object, context)
+		) {
 			return;
 		}
 

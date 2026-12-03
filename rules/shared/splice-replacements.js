@@ -75,7 +75,7 @@ function getMethodReplacement(arguments_, object) {
 
 	if (
 		arguments_.length === 2
-		&& isLengthMinusOneOf(arguments_[0], object)
+		&& (getStaticNumberValue(arguments_[0]) === -1 || isLengthMinusOneOf(arguments_[0], object))
 		&& isOne(arguments_[1])
 	) {
 		return {

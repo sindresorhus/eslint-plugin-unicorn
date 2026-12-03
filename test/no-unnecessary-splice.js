@@ -5,6 +5,14 @@ import {getTester, parsers} from './utils/test.js';
 
 const {test, rule} = getTester(import.meta);
 
+test({
+	valid: ['array.splice(-1, 2, value);'],
+	invalid: [
+		{code: 'array.splice(-1, 1);', output: 'array.pop();', errors: [{messageId: 'pop'}]},
+		{code: 'const removed = array.splice(-1, 1);', errors: [{messageId: 'pop'}]},
+	],
+});
+
 test.typescript({
 	valid: [],
 	invalid: [
@@ -217,4 +225,32 @@ test({
 		output: '({array: [1]}.array).unshift(2);',
 		errors: 1,
 	}],
+});
+
+test({
+	valid: [
+		'array.splice(1n, 0);',
+		'const start = -1n; array.splice(start, 0);',
+		{
+			code: 'function run(array: number[], start: bigint) { array.splice(start, 0); }',
+			languageOptions: {parser: parsers.typescript},
+		},
+	],
+	invalid: [{code: 'array.splice(-1, 0);', output: '', errors: [{messageId: 'no-op'}]}],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'array.splice(); consume(array); // Explain consumption.',
+			output: ' consume(array); // Explain consumption.',
+			errors: [{messageId: 'no-op'}],
+		},
+		{
+			code: 'array.splice(); consume(/* Keep this. */ array);',
+			output: ' consume(/* Keep this. */ array);',
+			errors: [{messageId: 'no-op'}],
+		},
+	],
 });
