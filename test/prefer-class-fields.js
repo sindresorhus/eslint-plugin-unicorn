@@ -659,6 +659,16 @@ test({
 			`,
 			errors: [{messageId: 'prefer-class-fields/error', suggestions: []}],
 		},
+		{
+			code: 'class Model { @observe accessor value; constructor() { this.value = 42; } }',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'prefer-class-fields/error', suggestions: []}],
+		},
+		{
+			code: 'class Model { @observe value = 0; constructor() { this.value = 42; } }',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'prefer-class-fields/error', suggestions: []}],
+		},
 		// A field with `declare`, `abstract`, or a definite assignment assertion cannot have an initializer.
 		{
 			code: outdent`
@@ -827,6 +837,12 @@ test({
 			languageOptions: {parser: parsers.typescript},
 			output: 'class Point {\n\t#x = 0;\n\tconstructor(private x: number) {\n\t}\n}',
 			errors: 1,
+		},
+		// A later field decorator can observe the field before the constructor assignment.
+		{
+			code: 'function observe(_, {addInitializer}) { addInitializer(function () { seen.push(this.value); }); } class Model { value; @observe other; constructor() { this.value = 42; } }',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'prefer-class-fields/error', suggestions: []}],
 		},
 		// An `accessor` field gets the initializer, not a second field
 		{

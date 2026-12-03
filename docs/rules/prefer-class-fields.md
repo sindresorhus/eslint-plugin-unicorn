@@ -13,7 +13,7 @@ Enforces declaring property defaults with class fields instead of setting them i
 
 Class fields keep property initialization next to the declaration and avoid boilerplate in constructors.
 
-Checks leading literal defaults for distinct properties, including nested literals and literal bracket keys. Fixes move one assignment at a time. Comments and class member conflicts can prevent edits.
+The rule checks leading literal assignments to distinct fields, including nested literals and literal bracket keys. Fixes move one assignment at a time. Comments, decorators, and member conflicts can block edits.
 
 In TypeScript and JavaScript with JSDoc types or `@ts-check`, array, object, signed numeric, and computed-key defaults are report-only. TypeScript const assertions are also report-only.
 

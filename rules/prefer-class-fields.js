@@ -1,5 +1,5 @@
 import {getStringIfConstant, isSemicolonToken} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isNumericLiteral, isStringLiteral} from './ast/index.js';
+import {getStaticStringValue, isNumericLiteral} from './ast/index.js';
 import {removeStatement} from './fix/index.js';
 import {
 	getEslintDisableDirectives,
@@ -10,7 +10,6 @@ import {
 	hasMultilineToken,
 	isNodeContainsLexicalThis,
 	isNumeric,
-	isParenthesized,
 	isTypeScriptConstAssertion,
 	isTypeScriptFile,
 	reindentText,
@@ -23,26 +22,6 @@ const messages = {
 		'Prefer class field declaration over `this` assignment in constructor for static values.',
 	[MESSAGE_ID_SUGGESTION]:
 		'Encountered same-named class field declaration and `this` assignment in constructor. Replace the class field declaration with the value from `this` assignment.',
-};
-
-/**
-@param {import('eslint').Rule.Node} node
-@param {import('eslint').Rule.RuleContext} context
-@param {import('eslint').Rule.RuleFixer} fixer
-*/
-const removeFieldAssignment = (node, context, fixer) => {
-	const [firstStatement, nextStatement] = node.parent.body;
-	// Keep a following string literal out of the directive prologue.
-	if (
-		node === firstStatement
-		&& nextStatement?.type === 'ExpressionStatement'
-		&& isStringLiteral(nextStatement.expression)
-		&& !isParenthesized(nextStatement.expression, context)
-	) {
-		return fixer.replaceText(node, ';');
-	}
-
-	return removeStatement(node, context, fixer);
 };
 
 // `TSAbstractPropertyDefinition` is a declaration-only field and cannot have an initializer.
@@ -166,6 +145,8 @@ const create = context => {
 		if (
 			existingProperties.length > 1
 			|| (existingProperty && cannotHaveInitializer(existingProperty))
+			// Decorators can transform initializers and intercept writes to auto-accessors.
+			|| existingProperty?.decorators?.length > 0
 		) {
 			return;
 		}
@@ -183,12 +164,13 @@ const create = context => {
 			return;
 		}
 
-		// Later fields can observe the moved value or overwrite a public field through an unknown key.
+		// Later fields can observe the moved value in an initializer or decorator, or overwrite a public field through an unknown key.
 		if (existingProperty && classBody.body.slice(classBody.body.indexOf(existingProperty) + 1).some(member =>
 			fieldTypes.has(member.type)
 			&& !member.static
 			&& (
-				(member.value && !isLiteralValue(member.value))
+				member.decorators?.length > 0
+				|| (member.value && !isLiteralValue(member.value))
 				|| (
 					member.computed
 					&& left.property.type !== 'PrivateIdentifier'
@@ -206,7 +188,8 @@ const create = context => {
 			@param {import('eslint').Rule.RuleFixer} fixer
 			*/
 		function * fix(fixer) {
-			yield removeFieldAssignment(node, context, fixer);
+			// Keep a following string literal out of the directive prologue.
+			yield removeStatement(node, context, fixer);
 			const indent = existingProperty ? getLineIndent(existingProperty, context) : getIndentString(constructor, context);
 			const valueText = sourceCode.getText(right);
 			const propertyValue = hasMultilineToken(right, context)
