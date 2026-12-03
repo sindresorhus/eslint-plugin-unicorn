@@ -37,8 +37,12 @@ const getTextForIndentDetection = (lines, ignoredLines = new Set()) => lines
 
 const getFileIndent = sourceCode => detectIndent(getTextForIndentDetection(sourceCode.lines, getIgnoredTemplateLiteralLines(sourceCode))).indent;
 
+// JavaScript normalizes CRLF and CR to LF in template values, including tagged raw values.
+const lineEndingPattern = /\r\n?|\n/u;
+const outerLineEndingsPattern = new RegExp(`^(?:${lineEndingPattern.source})|(?:${lineEndingPattern.source})[\t ]*$`, 'gu');
+
 const getTemplateIndent = template => {
-	const text = getTextForIndentDetection(template.split(/\r?\n/));
+	const text = getTextForIndentDetection(template.split(lineEndingPattern));
 	return detectIndent(stripIndent(text)).indent || detectIndent(text).indent;
 };
 
@@ -78,7 +82,7 @@ const create = context => {
 			})
 			.join(delimiter);
 
-		const eolMatch = joined.match(/\r?\n/);
+		const eolMatch = joined.match(lineEndingPattern);
 		if (!eolMatch || joined.slice(0, eolMatch.index).trim() !== '') {
 			return;
 		}
@@ -100,14 +104,21 @@ const create = context => {
 			indent = getDefaultIndent(fileIndent, parentMargin, joined);
 		}
 
-		const dedented = stripIndent(joined);
-		const trimmed = dedented.replaceAll(new RegExp(`^${eol}|${eol}[ \t]*$`, 'g'), '');
+		const format = template => {
+			const trimmed = stripIndent(template).replaceAll(outerLineEndingsPattern, '');
+			return eol + indentString(trimmed, 1, {indent: parentMargin + indent}) + eol + parentMargin;
+		};
 
-		const fixed
-			= eol
-				+ indentString(trimmed, 1, {indent: parentMargin + indent})
-				+ eol
-				+ parentMargin;
+		const normalizeLineEndings = text => text.split(lineEndingPattern).join(eol);
+		const normalized = normalizeLineEndings(joined);
+		let fixed = format(joined);
+		if (normalized !== joined) {
+			const normalizedFixed = format(normalized);
+			// Removing whitespace can bring a bare CR and LF together, merging two line endings.
+			if (normalizeLineEndings(fixed) !== normalizedFixed) {
+				fixed = normalizedFixed;
+			}
+		}
 
 		if (fixed === joined) {
 			return;
@@ -170,8 +181,9 @@ const schema = [
 				oneOf: [
 					{
 						type: 'string',
-						pattern: /^\s+$/.source,
-						description: 'Whitespace string to use as indentation.',
+						minLength: 1,
+						not: {pattern: /[^\t ]/.source},
+						description: 'Nonempty string of spaces or tabs to use as indentation.',
 					},
 					{
 						type: 'integer',

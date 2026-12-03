@@ -97,6 +97,41 @@ ruleTest({
 			`),
 		},
 		{
+			name: 'Preserves CR line endings and relative indentation',
+			code: ['dedent`', '\t\tfirst', '\t\t\tsecond', '`'].join('\r'),
+			options: [{indent: '\t'}],
+			errors,
+			output: ['dedent`', '\tfirst', '\t\tsecond', '`'].join('\r'),
+		},
+		{
+			name: 'Preserves content when the boundary line endings differ',
+			code: 'dedent`\r\nfirst\rsecond\n`',
+			options: [{indent: 2}],
+			errors,
+			output: 'dedent`\r\n  first\r  second\r\n`',
+		},
+		{
+			name: 'Keeps a blank line between different opening line endings',
+			code: 'stripIndent(`\r  \n  first\r`)',
+			options: [{indent: 2}],
+			errors,
+			output: 'stripIndent(`\r\r  first\r`)',
+		},
+		{
+			name: 'Keeps a blank line when the closing backtick follows text',
+			code: 'stripIndent(`\r  \n  first`)',
+			options: [{indent: 2}],
+			errors,
+			output: 'stripIndent(`\r\r  first\r`)',
+		},
+		{
+			name: 'Keeps a blank line before the closing line ending',
+			code: 'stripIndent(`\n  first\r  \r`)',
+			options: [{indent: 2}],
+			errors,
+			output: 'stripIndent(`\n  first\n\n`)',
+		},
+		{
 			code: ['dedent`', 'one', 'two', '`'].join('\r\n'),
 			errors,
 			output: ['dedent`', '  one', '  two', '`'].join('\r\n'),
@@ -1038,3 +1073,13 @@ test('an empty `selectors` entry is rejected by the schema', t => {
 		);
 	}
 });
+
+for (const indent of ['', '\f', ' \u00A0', '\n', ' \r\n', '\t\r', ' \u2028', '\u2029 ']) {
+	test(`rejects invalid template indentation ${JSON.stringify(indent)}`, t => {
+		const linter = new Linter();
+		t.assert.throws(() => linter.verify('dedent`\ntext\n`', {
+			plugins: {unicorn: plugin},
+			rules: {'unicorn/template-indent': ['error', {indent}]},
+		}), /Key "unicorn\/template-indent"/u);
+	});
+}

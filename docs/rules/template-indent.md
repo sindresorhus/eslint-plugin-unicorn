@@ -121,7 +121,7 @@ You can use a selector for custom use-cases, like indenting _all_ template liter
 }
 ```
 
-Indentation is inferred from the surrounding source code. If there is no surrounding indentation signal, a template literal at the root of the file uses the indentation of its content, and other template literals use tabs or spaces depending on the line of code that the template literal starts at. You can override this by supplying an `indent`, which should be either a number (of spaces) or a string consisting only of whitespace characters:
+The rule infers indentation from surrounding code. Without a signal, it uses the content’s indentation for top-level templates and the starting line’s whitespace style elsewhere. Set `indent` to a number of spaces or a nonempty string of spaces and tabs.
 
 ```js
 {
