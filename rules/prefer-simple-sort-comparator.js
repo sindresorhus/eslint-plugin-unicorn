@@ -1,5 +1,14 @@
 import {isFunction, isMethodCall, isNumericLiteral} from './ast/index.js';
-import {isKnownBigIntTypedArray, isSameReference, shouldSkipKnownNonArrayReceiver} from './utils/index.js';
+import {
+	getConstVariableInitializer,
+	hasStringType,
+	isBigInt,
+	isKnownBigIntTypedArray,
+	isNumber,
+	isSameReference,
+	shouldSkipKnownNonArrayReceiver,
+	unwrapTypeScriptExpression,
+} from './utils/index.js';
 
 /**
 @import * as ESLint from 'eslint';
@@ -172,6 +181,31 @@ function branchSignsMatchSubtraction(branch, minuend, subtrahend) {
 	);
 }
 
+function hasStringOrBigIntOperands(receiver, minuend, subtrahend, context) {
+	const isStringOrBigInt = node => hasStringType(node, context) || isBigInt(node, context, {treatMixedUnionAsTarget: true});
+	if (isStringOrBigInt(minuend) || isStringOrBigInt(subtrahend)) {
+		return true;
+	}
+
+	receiver = unwrapTypeScriptExpression(receiver);
+	const initializer = unwrapTypeScriptExpression(getConstVariableInitializer(receiver, context) ?? receiver);
+	return initializer.type === 'ArrayExpression'
+		&& initializer.elements.some(element => element && element.type !== 'SpreadElement' && isStringOrBigInt(element));
+}
+
+function canUseSubtraction(callExpression, minuend, subtrahend, context) {
+	const {object} = callExpression.callee;
+	const [comparator] = callExpression.arguments;
+	const comparesElements = minuend.type === 'Identifier' && subtrahend.type === 'Identifier';
+	// Replacing the whole function would drop any comments inside it, so only suggest when there are none.
+	return context.sourceCode.getCommentsInside(comparator).length === 0
+		&& !isKnownBigIntTypedArray(object, context)
+		// Relational comparisons sort strings lexically, and Array#sort rejects a BigInt subtraction result.
+		&& (comparesElements
+			? !hasStringOrBigIntOperands(object, minuend, subtrahend, context)
+			: isNumber(minuend, context) && isNumber(subtrahend, context));
+}
+
 /**
 @param {ESLint.Rule.RuleContext} context
 */
@@ -250,11 +284,7 @@ const create = context => {
 			messageId: MESSAGE_ID_ERROR,
 		};
 
-		// Replacing the whole function would drop any comments inside it, so only suggest when there are none.
-		if (
-			sourceCode.getCommentsInside(comparator).length === 0
-			&& !isKnownBigIntTypedArray(callExpression.callee.object, context)
-		) {
+		if (canUseSubtraction(callExpression, minuend, subtrahend, context)) {
 			problem.suggest = [
 				{
 					messageId: MESSAGE_ID_SUGGESTION,

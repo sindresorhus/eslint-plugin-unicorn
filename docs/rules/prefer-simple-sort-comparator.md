@@ -13,6 +13,8 @@ A comparison function passed to [`Array#sort()`](https://developer.mozilla.org/e
 
 This rule only offers a suggestion, never an autofix, because the verbose form also works for strings, whereas subtraction only works for numbers. Switch to `a.localeCompare(b)` instead when sorting strings.
 
+Property comparisons get a subtraction suggestion only for known numbers.
+
 Multi-key comparators (comparing different properties as tiebreakers), `Math.random()` based shuffles, and operands using optional chaining are intentionally not reported.
 
 ## Examples

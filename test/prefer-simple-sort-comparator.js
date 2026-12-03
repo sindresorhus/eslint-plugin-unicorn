@@ -1,7 +1,37 @@
 import outdent from 'outdent';
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
+
+test({
+	valid: [],
+	invalid: [
+		'const labels = ["2", "10"]; labels.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);',
+		'[2n, 1n].toSorted((a, b) => a > b ? 1 : a < b ? -1 : 0);',
+		'const rows = [{id: 2n}, {id: 1n}]; rows.sort((a, b) => a.id > b.id ? 1 : a.id < b.id ? -1 : 0);',
+		'const rows = [{id: "2"}, {id: "10"}]; rows.sort((a, b) => a.id > b.id ? 1 : a.id < b.id ? -1 : 0);',
+		{code: 'records.sort((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0);', languageOptions: {parser: parsers.typescript}},
+		{code: 'records.sort((a: number | string, b: number | string) => a < b ? -1 : a > b ? 1 : 0);', languageOptions: {parser: parsers.typescript}},
+		{code: 'records.sort((a: number | bigint, b: number | bigint) => a < b ? -1 : a > b ? 1 : 0);', languageOptions: {parser: parsers.typescript}},
+	].map(input => ({...(typeof input === 'string' ? {code: input} : input), errors: [{messageId: 'prefer-simple-sort-comparator/error', suggestions: 0}]})),
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: 'const rows = [{id: 2}, {id: 1}]; rows.sort((a, b) => a.id > b.id ? 1 : a.id < b.id ? -1 : 0);',
+		filename: 'sort-comparator.ts',
+		languageOptions: {parser: typescriptEslintParser, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}},
+		errors: [{
+			messageId: 'prefer-simple-sort-comparator/error',
+			suggestions: [{
+				messageId: 'prefer-simple-sort-comparator/suggestion',
+				output: 'const rows = [{id: 2}, {id: 1}]; rows.sort((a, b) => a.id - b.id);',
+			}],
+		}],
+	}],
+});
 
 test.snapshot({
 	valid: [

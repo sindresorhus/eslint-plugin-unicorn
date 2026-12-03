@@ -79,9 +79,6 @@ Message:
 > 1 | array.sort((a, b) => a.foo > b.foo ? 1 : -1)
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a simple comparison function for \`Array#sort()\`.
 
-Suggestion 1/1: Replace with \`(a, b) => a.foo - b.foo\`.:
-  1 | array.sort((a, b) => a.foo - b.foo)
-
 `;
 
 exports[`prefer-simple-sort-comparator > invalid(13): array.sort((a, b) => a[0] > b[0] ? 1 : -1) 1`] = `
@@ -95,9 +92,6 @@ exports[`prefer-simple-sort-comparator > invalid(13): array.sort((a, b) => a[0] 
 Message:
 > 1 | array.sort((a, b) => a[0] > b[0] ? 1 : -1)
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a simple comparison function for \`Array#sort()\`.
-
-Suggestion 1/1: Replace with \`(a, b) => a[0] - b[0]\`.:
-  1 | array.sort((a, b) => a[0] - b[0])
 
 `;
 
@@ -113,9 +107,6 @@ Message:
 > 1 | array.sort((a, b) => a[i] > b[i] ? 1 : -1)
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a simple comparison function for \`Array#sort()\`.
 
-Suggestion 1/1: Replace with \`(a, b) => a[i] - b[i]\`.:
-  1 | array.sort((a, b) => a[i] - b[i])
-
 `;
 
 exports[`prefer-simple-sort-comparator > invalid(15): array.sort((a, b) => a.foo.bar < b.foo.bar ? -1 : 1) 1`] = `
@@ -129,9 +120,6 @@ exports[`prefer-simple-sort-comparator > invalid(15): array.sort((a, b) => a.foo
 Message:
 > 1 | array.sort((a, b) => a.foo.bar < b.foo.bar ? -1 : 1)
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a simple comparison function for \`Array#sort()\`.
-
-Suggestion 1/1: Replace with \`(a, b) => a.foo.bar - b.foo.bar\`.:
-  1 | array.sort((a, b) => a.foo.bar - b.foo.bar)
 
 `;
 
