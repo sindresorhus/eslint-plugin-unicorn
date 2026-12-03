@@ -1,15 +1,10 @@
-import {isMethodCall} from './ast/index.js';
-import {isIteratorExpression, unwrapExpression} from './shared/iterator-helpers.js';
+import isArrayIterationCall from './shared/array-iteration-call.js';
+import {unwrapExpression} from './shared/iterator-helpers.js';
 
 const MESSAGE_ID = 'no-duplicate-loops';
 const messages = {
 	[MESSAGE_ID]: 'Do not use `.{{method}}()` directly in a `{{loopKind}}` loop header. It creates an intermediate array before the loop.',
 };
-
-const duplicateIterationMethods = [
-	'filter',
-	'map',
-];
 
 /**
 @param {import('eslint').Rule.RuleContext} context
@@ -18,17 +13,7 @@ const create = context => {
 	context.on('ForOfStatement', node => {
 		const right = unwrapExpression(node.right);
 
-		if (!isMethodCall(right, {
-			methods: duplicateIterationMethods,
-			minimumArguments: 1,
-			optionalCall: false,
-			optionalMember: false,
-			computed: false,
-		})) {
-			return;
-		}
-
-		if (isIteratorExpression(right.callee.object, context)) {
+		if (!isArrayIterationCall(right, context)) {
 			return;
 		}
 

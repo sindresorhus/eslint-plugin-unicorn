@@ -4,6 +4,14 @@ import {getTester, parsers} from './utils/test.js';
 const {test} = getTester(import.meta);
 
 test({
+	valid: ['const source = { *map(callback) { yield callback(1); } }; for (const value of source.map(callback)) { use(value); }'],
+	invalid: [{
+		code: 'const source = { *map(callback) { yield callback(1); } }; for (const value of source.map(value => transform(value))) { use(value); }',
+		errors: [{messageId: 'no-unreadable-for-of-expression'}],
+	}],
+});
+
+test({
 	valid: [
 		'for (const character of `unicorn`) {}',
 		'for await (const character of ``) {}',

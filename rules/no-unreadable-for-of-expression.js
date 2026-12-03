@@ -1,15 +1,11 @@
-import {getStaticStringValue, isMethodCall} from './ast/index.js';
-import {isIteratorExpression, isLazyIteratorHelperCall, unwrapExpression} from './shared/iterator-helpers.js';
+import {getStaticStringValue} from './ast/index.js';
+import isArrayIterationCall from './shared/array-iteration-call.js';
+import {isLazyIteratorHelperCall, unwrapExpression} from './shared/iterator-helpers.js';
 
 const MESSAGE_ID = 'no-unreadable-for-of-expression';
 const messages = {
 	[MESSAGE_ID]: 'Move the complex iterable expression out of the `{{loopKind}}` loop header.',
 };
-
-const arrayIterationMethods = [
-	'filter',
-	'map',
-];
 
 const isSimpleProperty = node =>
 	node.type === 'Identifier'
@@ -53,7 +49,6 @@ function isSimpleArgumentExpression(node) {
 const isSimpleCallExpression = node =>
 	node.type === 'CallExpression'
 	&& !node.optional
-	&& !shouldSkipDuplicateLoopCase(node)
 	&& (
 		node.callee.type === 'Identifier'
 		|| isSimpleMemberExpression(node.callee)
@@ -83,19 +78,6 @@ function isSimpleIterableExpression(node) {
 	);
 }
 
-const shouldSkipDuplicateLoopCase = node =>
-	isMethodCall(node, {
-		methods: arrayIterationMethods,
-		minimumArguments: 1,
-		optionalCall: false,
-		optionalMember: false,
-		computed: false,
-	});
-
-const isDuplicateLoopCase = (node, context) =>
-	shouldSkipDuplicateLoopCase(node)
-	&& !isIteratorExpression(node.callee.object, context);
-
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -106,7 +88,7 @@ const create = context => {
 		if (
 			!isLazyIteratorHelperCall(right, context)
 			&& (
-				isDuplicateLoopCase(right, context)
+				isArrayIterationCall(right, context)
 				|| isSimpleIterableExpression(right)
 			)
 		) {
