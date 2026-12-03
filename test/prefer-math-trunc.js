@@ -7,6 +7,18 @@ import {getTester, parsers} from './utils/test.js';
 const {test, rule} = getTester(import.meta);
 
 test({
+	valid: [
+		'~~42n;',
+		'const value = BigInt(input); ~~value;',
+		'42n | 0;',
+		'Number.parseInt(String(42n), 10);',
+		{code: 'function fn(value: bigint) { return ~~value; }', languageOptions: {parser: parsers.typescript}},
+		{code: 'let value: bigint = 42n; value >>= 0;', languageOptions: {parser: parsers.typescript}},
+	],
+	invalid: [],
+});
+
+test({
 	valid: [],
 	invalid: [
 		...[

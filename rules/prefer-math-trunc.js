@@ -11,6 +11,7 @@ import {
 	getCallExpressionArgumentsText,
 	getCallExpressionTokens,
 	getParenthesizedRange,
+	isBigInt,
 	wouldRemoveComments,
 } from './utils/index.js';
 
@@ -107,6 +108,7 @@ const create = context => {
 		if (
 			!isStringCall(stringCall, sourceCode)
 			|| !isLiteral(radix, 10)
+			|| isBigInt(stringCall.arguments[0], context)
 		) {
 			return;
 		}
@@ -137,6 +139,7 @@ const create = context => {
 		if (
 			!isLiteral(node.right, 0)
 			|| !bitwiseOperators.has(getArithmeticOrBitwiseOperator(node))
+			|| isBigInt(node.left, context)
 		) {
 			return;
 		}
@@ -187,6 +190,7 @@ const create = context => {
 			!isBitwiseNot(node)
 			|| !isBitwiseNot(node.argument)
 			|| isBitwiseNot(node.argument.argument)
+			|| isBigInt(node.argument.argument, context)
 		) {
 			return;
 		}
