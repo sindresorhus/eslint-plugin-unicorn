@@ -27,9 +27,6 @@ Message:
 > 1 | const foo = v => String(v)
     |               ^^ arrow function 'foo' is equivalent to \`String\`. Use \`String\` directly.
 
-Output:
-  1 | const foo = String
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(1): const foo = v => {\n\treturn String(v);\n}\n/^a/.test(s) && log(1); 1`] = `
@@ -50,10 +47,6 @@ Message:
   3 | }
   4 | /^a/.test(s) && log(1);
 
-Output:
-  1 | const foo = String;
-  2 | /^a/.test(s) && log(1);
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(1): const toString = value => String(value) satisfies string; 1`] = `
@@ -67,9 +60,6 @@ exports[`prefer-native-coercion-functions > invalid(1): const toString = value =
 Message:
 > 1 | const toString = value => String(value) satisfies string;
     |                        ^^ arrow function 'toString' is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | const toString = String;
 
 `;
 
@@ -99,10 +89,6 @@ exports[`prefer-native-coercion-functions > invalid(10): class A { m(v) { return
 Message:
 > 1 | class A { m(v) { return String(v); } }
     |           ^ method 'm' is equivalent to \`String\`. Use \`String\` directly.
-  2 | log(1);
-
-Suggestion 1/1: Replace with \`String\`.:
-  1 | class A { m = String; }
   2 | log(1);
 
 `;
@@ -159,13 +145,6 @@ Message:
   6 | 	bar() {}
   7 | }
 
-Suggestion 1/1: Replace with \`String\`.:
-  1 | class A {
-  2 | 	foo = String;
-  3 |
-  4 | 	bar() {}
-  5 | }
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(11): q ? function f(v) { return String(v); } : 0 1`] = `
@@ -179,9 +158,6 @@ exports[`prefer-native-coercion-functions > invalid(11): q ? function f(v) { ret
 Message:
 > 1 | q ? function f(v) { return String(v); } : 0
     |     ^^^^^^^^^^ function 'f' is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | q ? String : 0
 
 `;
 
@@ -226,13 +202,6 @@ Message:
   6 | 	bar() {}
   7 | }
 
-Suggestion 1/1: Replace with \`String\`.:
-  1 | class A {
-  2 | 	static foo = String;
-  3 |
-  4 | 	bar() {}
-  5 | }
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(12): const o = {k: function (v) { return String(v); }}; 1`] = `
@@ -247,9 +216,6 @@ Message:
 > 1 | const o = {k: function (v) { return String(v); }};
     |            ^^^^^^^^^^^^ method 'k' is equivalent to \`String\`. Use \`String\` directly.
 
-Output:
-  1 | const o = {k: String};
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(13): \`\${v => { return String(v); }}\` 1`] = `
@@ -263,9 +229,6 @@ exports[`prefer-native-coercion-functions > invalid(13): \`\${v => { return Stri
 Message:
 > 1 | \`\${v => { return String(v); }}\`
     |      ^^ arrow function is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | \`\${String}\`
 
 `;
 
@@ -293,13 +256,6 @@ Message:
   6 | 	bar() {}
   7 | }
 
-Suggestion 1/1: Replace with \`String\`.:
-  1 | class A {
-  2 | 	#foo = String;
-  3 |
-  4 | 	bar() {}
-  5 | }
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(14): class A {\n\tstatic #foo(v) {\n\t\treturn String(v);\n\t}\n\n\tbar() {}\n} 1`] = `
@@ -325,13 +281,6 @@ Message:
   5 |
   6 | 	bar() {}
   7 | }
-
-Suggestion 1/1: Replace with \`String\`.:
-  1 | class A {
-  2 | 	static #foo = String;
-  3 |
-  4 | 	bar() {}
-  5 | }
 
 `;
 
@@ -394,12 +343,6 @@ Message:
   5 | 	bar
   6 | }
 
-Output:
-  1 | object = {
-  2 | 	foo: String,
-  3 | 	bar
-  4 | }
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(16): foo = function (v) { return String(v); } + bar; 1`] = `
@@ -413,9 +356,6 @@ exports[`prefer-native-coercion-functions > invalid(16): foo = function (v) { re
 Message:
 > 1 | foo = function (v) { return String(v); } + bar;
     |       ^^^^^^^^^ function is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | foo = String + bar;
 
 `;
 
@@ -441,12 +381,6 @@ Message:
   5 | 	bar
   6 | }
 
-Output:
-  1 | object = {
-  2 | 	foo: String,
-  3 | 	bar
-  4 | }
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(17): foo = function (v) { return String(v); }[bar]; 1`] = `
@@ -460,9 +394,6 @@ exports[`prefer-native-coercion-functions > invalid(17): foo = function (v) { re
 Message:
 > 1 | foo = function (v) { return String(v); }[bar];
     |       ^^^^^^^^^ function is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | foo = String[bar];
 
 `;
 
@@ -480,11 +411,6 @@ Message:
   1 | object = {
 > 2 | 	[function(v) {return String(v);}]: 1,
     | 	^^^^^^^^^ function is equivalent to \`String\`. Use \`String\` directly.
-  3 | }
-
-Output:
-  1 | object = {
-  2 | 	[String]: 1,
   3 | }
 
 `;
@@ -514,9 +440,6 @@ exports[`prefer-native-coercion-functions > invalid(18): foo = function (v) { re
 Message:
 > 1 | foo = function (v) { return String(v); }\`bar\`;
     |       ^^^^^^^^^ function is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | foo = String\`bar\`;
 
 `;
 
@@ -583,9 +506,6 @@ Message:
 > 1 | const foo = v => Number(v)
     |               ^^ arrow function 'foo' is equivalent to \`Number\`. Use \`Number\` directly.
 
-Output:
-  1 | const foo = Number
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(2): const foo = v => String(v);\n/^a/.test(s); 1`] = `
@@ -602,10 +522,6 @@ Message:
     |               ^^ arrow function 'foo' is equivalent to \`String\`. Use \`String\` directly.
   2 | /^a/.test(s);
 
-Output:
-  1 | const foo = String;
-  2 | /^a/.test(s);
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(2): const toString = value => String(value)!; 1`] = `
@@ -619,9 +535,6 @@ exports[`prefer-native-coercion-functions > invalid(2): const toString = value =
 Message:
 > 1 | const toString = value => String(value)!;
     |                        ^^ arrow function 'toString' is equivalent to \`String\`. Use \`String\` directly.
-
-Output:
-  1 | const toString = String;
 
 `;
 
@@ -704,10 +617,6 @@ Message:
     |               ^^ arrow function 'foo' is equivalent to \`String\`. Use \`String\` directly.
   2 | [1, 2].forEach(log);
 
-Output:
-  1 | const foo = String;
-  2 | [1, 2].forEach(log);
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(4): array.findLast(v => v) 1`] = `
@@ -778,10 +687,6 @@ Message:
   2 | 	return String(v);
   3 | }
   4 | (bar);
-
-Output:
-  1 | foo = String;
-  2 | (bar);
 
 `;
 
@@ -858,10 +763,6 @@ Message:
   3 | }
   4 | [bar] = baz;
 
-Output:
-  1 | foo = String;
-  2 | [bar] = baz;
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(6): array.findIndex(v => v) 1`] = `
@@ -897,9 +798,6 @@ Message:
   2 | 	return String(v);
   3 | }
 
-Output:
-  1 | const foo = String
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(6): foo = v => {\n\treturn String(v);\n}\n\`bar\`; 1`] = `
@@ -919,10 +817,6 @@ Message:
   2 | 	return String(v);
   3 | }
   4 | \`bar\`;
-
-Output:
-  1 | foo = String;
-  2 | \`bar\`;
 
 `;
 
@@ -959,9 +853,6 @@ Message:
   2 | 	return String(v);
   3 | }
 
-Output:
-  1 | const foo = String
-
 `;
 
 exports[`prefer-native-coercion-functions > invalid(7): foo = v => {\n\treturn String(v);\n}\n-bar; 1`] = `
@@ -981,10 +872,6 @@ Message:
   2 | 	return String(v);
   3 | }
   4 | -bar;
-
-Output:
-  1 | foo = String;
-  2 | -bar;
 
 `;
 
@@ -1030,12 +917,6 @@ Message:
   4 | 	}
   5 | 	[bar] = 1;
   6 | }
-
-Output:
-  1 | class A {
-  2 | 	foo = String;
-  3 | 	[bar] = 1;
-  4 | }
 
 `;
 
@@ -1086,10 +967,6 @@ exports[`prefer-native-coercion-functions > invalid(9): const foo = v => String(
 Message:
 > 1 | const foo = v => String(v);
     |               ^^ arrow function 'foo' is equivalent to \`String\`. Use \`String\` directly.
-  2 | log(1);
-
-Output:
-  1 | const foo = String;
   2 | log(1);
 
 `;

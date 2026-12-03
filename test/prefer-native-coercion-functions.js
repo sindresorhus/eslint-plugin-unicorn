@@ -23,7 +23,7 @@ test({
 test({
 	valid: [],
 	invalid: [
-		['delete [value => String(value)][0];', 'delete [String][0];'],
+		['delete [value => Boolean(value)][0];', 'delete [Boolean][0];'],
 		['delete (value => String(value))(1);', 'delete (String)(1);'],
 	].map(([code, output]) => ({code, output, errors: 1})),
 });
@@ -32,8 +32,8 @@ test({
 	valid: [],
 	invalid: [
 		{
-			code: 'const formatters = /** Formatters. @type-example string */ ({format: value => String(value)});',
-			output: 'const formatters = /** Formatters. @type-example string */ ({format: String});',
+			code: 'const formatters = /** Formatters. @type-example boolean */ ({format: value => Boolean(value)});',
+			output: 'const formatters = /** Formatters. @type-example boolean */ ({format: Boolean});',
 			errors: [{messageId: 'prefer-native-coercion-functions'}],
 		},
 	],
@@ -43,9 +43,9 @@ test({
 test({
 	valid: [],
 	invalid: [
-		['function getConverter() { return(value) => Number(value); }', 'function getConverter() { return Number; }'],
-		['function getConverter() { return((value) => Number(value)); }', 'function getConverter() { return (Number); }'],
-		['for (const item of(value) => Number(value));', 'for (const item of Number);'],
+		['function getConverter() { return(value) => Boolean(value); }', 'function getConverter() { return Boolean; }'],
+		['function getConverter() { return((value) => Boolean(value)); }', 'function getConverter() { return (Boolean); }'],
+		['for (const item of(value) => Boolean(value));', 'for (const item of Boolean);'],
 	].map(([code, output]) => ({code, output, errors: 1})),
 });
 
@@ -360,5 +360,35 @@ test.snapshot({
 		'foo = function (v) { return String(v); }[bar];',
 		'foo = function (v) { return String(v); }`bar`;',
 		'foo = (v => { return String(v); })\n(bar);',
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'const convert = value => String(value); convert();',
+		'const convert = value => Number(value); convert();',
+		'((value) => String(value))();',
+		'((value) => Number(value))(...values);',
+	].map(code => ({code, errors: [{messageId: 'prefer-native-coercion-functions'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: '[1, 2].map(value => String(value));',
+			output: '[1, 2].map(String);',
+			errors: 1,
+		},
+		{
+			code: 'const values = [1, 2]; values.map(value => Number(value));',
+			output: 'const values = [1, 2]; values.map(Number);',
+			errors: 1,
+		},
+		{
+			code: 'const custom = {map(callback) { return callback(); }}; custom.map(value => String(value));',
+			errors: 1,
+		},
 	],
 });

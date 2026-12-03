@@ -1,5 +1,5 @@
 import {findVariable, getFunctionHeadLocation, getFunctionNameWithKind} from '@eslint-community/eslint-utils';
-import {functionTypes} from './ast/index.js';
+import {functionTypes, isMethodCall} from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	arrayMethodsWithTypePredicates,
@@ -14,6 +14,7 @@ import {
 	hasJSDocumentExpressionType,
 	hasTypeScriptTypeAssertion,
 	isGlobalIdentifier,
+	isIndexedCollection,
 	unwrapTypeScriptExpression,
 } from './utils/index.js';
 
@@ -25,6 +26,7 @@ const messages = {
 };
 
 const nativeCoercionFunctionNames = new Set(['String', 'Number', 'BigInt', 'Boolean', 'Symbol']);
+const arrayValueCallbackMethods = ['map', 'flatMap', 'forEach', ...arrayPredicateMethods];
 
 const isNativeCoercionFunctionCall = (node, firstArgumentName, context) =>
 	node?.type === 'CallExpression'
@@ -54,6 +56,20 @@ const isArrayIdentityCallback = node =>
 	&& node.parent.callee.property.type === 'Identifier'
 	&& arrayPredicateMethods.has(node.parent.callee.property.name)
 	&& isIdentityFunction(node, node.parent.callee.property.name);
+
+const receivesArgument = node =>
+	node.parent.type === 'CallExpression'
+	&& node.parent.callee === node
+	&& node.parent.arguments.length > 0
+	&& node.parent.arguments[0].type !== 'SpreadElement';
+
+const receivesArrayValue = (node, context) => {
+	const call = node.parent;
+	return isMethodCall(call, {methods: arrayValueCallbackMethods, optionalCall: false, optionalMember: false})
+		&& call.arguments[0] === node
+		&& isIndexedCollection(call.callee.object, context)
+		&& !hasCustomArrayPredicateSignatures(call, context);
+};
 
 const isTypeScriptTypePredicateFunction = node =>
 	node.returnType?.type === 'TSTypeAnnotation'
@@ -137,7 +153,12 @@ function getCoercionFunctionProblem(node, context) {
 
 	const problem = {replacementFunction: name};
 
-	if (node.type === 'FunctionDeclaration' || callExpression.arguments.length !== 1) {
+	if (
+		node.type === 'FunctionDeclaration'
+		|| callExpression.arguments.length !== 1
+		// These built-ins distinguish an omitted argument from the explicit `undefined` that a wrapper passes.
+		|| ((name === 'String' || name === 'Number') && !receivesArgument(node) && !receivesArrayValue(node, context))
+	) {
 		return problem;
 	}
 
