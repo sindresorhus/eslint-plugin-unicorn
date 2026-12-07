@@ -38,6 +38,17 @@ test('reads updated and newly created package metadata in the same process', t =
 	fs.mkdirSync(nested);
 	const outerPackage = path.join(directory, 'package.json');
 	const innerPackage = path.join(nested, 'package.json');
+	const {statSync} = fs;
+	// A file's timestamps can stay the same across rapid writes on Windows.
+	t.mock.method(fs, 'statSync', (filename, options) => {
+		const stats = statSync(filename, options);
+		if (filename === outerPackage && options?.bigint) {
+			stats.mtimeNs = 0n;
+			stats.ctimeNs = 0n;
+		}
+
+		return stats;
+	});
 	const readVersion = () => readPackageJson(nested)?.packageJson.version;
 
 	t.assert.strictEqual(readVersion(), undefined);
@@ -68,7 +79,7 @@ test('rejects package metadata that is not an object', t => {
 	}
 });
 
-test('caches the exact package metadata it validated', t => {
+test('returns the exact package metadata it validated', t => {
 	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unicorn-package-json-read-once-'));
 	t.after(() => {
 		fs.rmSync(directory, {recursive: true, force: true});

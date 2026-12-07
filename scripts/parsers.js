@@ -111,9 +111,7 @@ function createLazyParser(packageName) {
 		get meta() {
 			return getParser().meta;
 		},
-		parseForESLint(...arguments_) {
-			return getParser().parseForESLint(...arguments_);
-		},
+		parseForESLint: (...arguments_) => getParser().parseForESLint(...arguments_),
 	};
 }
 

@@ -103,8 +103,7 @@ const create = context => {
 			return;
 		}
 
-		const tryBlock = tryBlockStack.pop();
-		const {complexity} = tryBlock;
+		const {complexity} = tryBlockStack.pop();
 
 		if (complexity <= max) {
 			return;

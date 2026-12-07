@@ -136,15 +136,25 @@ const config = [
 	{
 		files: [
 			'rules/no-unnecessary-default-arguments.js',
+			'test/catch-error-name.js',
+			'test/no-array-method-this-argument.js',
+			'test/no-null.js',
 			'test/no-unnecessary-nested-ternary.js',
 			'test/no-useless-fallback-in-spread.js',
 			'test/unit/get-primitive-literal-value.js',
+			'test/unit/has-write-after-initialization.js',
 			'test/prefer-continue.js',
 			'test/prefer-early-return.js',
+			'test/prefer-export-from.js',
+			'test/prefer-response-static-json.js',
 			'test/prefer-simplified-conditions.js',
+			'test/prefer-string-starts-ends-with.js',
 			'test/prefer-ternary-readability.js',
 			'test/prefer-ternary.js',
 			'test/prefer-ternary-destructuring.js',
+			'test/require-module-attributes.js',
+			'test/require-module-specifiers.js',
+			'test/string-content.js',
 		],
 		rules: {
 			// Literal readers and runtime fixtures test JavaScript's `null` value, and RuleTester uses it to assert that a problem is not autofixable.
@@ -236,7 +246,22 @@ const config = [
 		},
 	},
 	{
+		files: ['rules/string-content.js', 'test/**/*.js'],
+		rules: {
+			// String matching uses a fresh RegExp to preserve lastIndex. Tests use short-lived Linter instances directly.
+			'unicorn/no-unreadable-new-expression': 'off',
+		},
+	},
+	{
+		files: ['test/consistent-function-scoping.js'],
+		rules: {
+			// The instrumented rule follows ESLint's create(context) convention.
+			'unicorn/prefer-short-arrow-method': 'off',
+		},
+	},
+	{
 		files: [
+			'rules/fix/replace-string-raw.js',
 			'rules/string-content.js',
 			'test/**/*.js',
 		],

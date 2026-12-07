@@ -382,7 +382,7 @@ function getTypeAliasProblem(declaration, context) {
 
 function isTypeScriptModule({sourceCode}) {
 	const {ast, parserServices} = sourceCode;
-	// Vue components have their own scope even when TypeScript parses the embedded script as a global script.
+	// Vue.js components have their own scope even when TypeScript parses the embedded script as a global script.
 	if (parserServices.getDocumentFragment?.()) {
 		return true;
 	}

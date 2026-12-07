@@ -25,8 +25,7 @@ Get the `openingParenthesisToken`, `closingParenthesisToken`, and `trailingComma
 */
 function getCallOrNewExpressionTokens(callOrNewExpression, context) {
 	const {sourceCode} = context;
-	const {callee, typeArguments} = callOrNewExpression;
-	const startNode = /** @type {Node} */ (typeArguments ?? callee);
+	const startNode = /** @type {Node} */ (callOrNewExpression.typeArguments ?? callOrNewExpression.callee);
 	const openingParenthesisToken = /** @type {ESLint.AST.Token} */ (sourceCode.getTokenAfter(startNode, isOpeningParenToken));
 	const {closingToken: closingParenthesisToken, trailingCommaToken} = getListEndTokens(callOrNewExpression, context);
 

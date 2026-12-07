@@ -18,6 +18,6 @@ test('distinguishes declaration initialization from writes to existing bindings'
 		t.assert.strictEqual(hasWriteAfterInitialization(moduleVariables.get('nested')), true);
 		t.assert.strictEqual(hasWriteAfterInitialization(functionVariables.get('parameter')), false);
 		t.assert.strictEqual(hasWriteAfterInitialization(null), false);
-		t.assert.strictEqual(hasWriteAfterInitialization(undefined), false);
+		t.assert.strictEqual(hasWriteAfterInitialization(), false);
 	}
 });

@@ -110,10 +110,11 @@ const files = await Promise.all([
 	},
 ].map(template => renderTemplate(template, data)));
 
-const shouldOpenFiles = await new enquirer.Confirm({
+const openFilesConfirmation = new enquirer.Confirm({
 	message: 'Open files in editor?',
 	initial: true,
-}).run();
+});
+const shouldOpenFiles = await openFilesConfirmation.run();
 
 if (shouldOpenFiles) {
 	try {

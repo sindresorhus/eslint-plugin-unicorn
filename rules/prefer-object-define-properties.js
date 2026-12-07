@@ -280,13 +280,14 @@ const create = context => {
 			sourceCode.getRange(expressionStatements.at(-1))[1],
 		];
 		const keys = calls.map(call => getStaticPropertyKey(call.arguments[1], context));
+		const {size: uniqueKeyCount} = new Set(keys);
 
 		if (
 			// An earlier write can redirect a later member-expression target.
 			calls.every(call => hasStableTarget(call))
 			// Static keys let us check for collisions and safely evaluate later keys before the first write.
 			&& keys.every(key => key !== undefined)
-			&& new Set(keys).size === keys.length
+			&& uniqueKeyCount === keys.length
 			&& !hasCommentInRange(context, range)
 			// Reindenting a line inside a template literal, line-continued string or JSX attribute would change its value. Comments already block the fix.
 			&& calls.every(call => !hasMultilineToken(call.arguments[2], context))
