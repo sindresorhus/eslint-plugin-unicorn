@@ -47,8 +47,9 @@ function getPreviousMessageAssignmentTargets(node, variable, context) {
 		return [];
 	}
 
-	const previousIndex = statements.indexOf(node) - 1;
-	for (let index = previousIndex; index >= 0; index--) {
+	const throwIndex = statements.indexOf(node);
+	let target;
+	for (let index = 0; index < throwIndex; index++) {
 		const statement = statements[index];
 		if (controlTransferStatementTypes.has(statement.type)) {
 			return [];
@@ -58,13 +59,14 @@ function getPreviousMessageAssignmentTargets(node, variable, context) {
 			continue;
 		}
 
-		const target = getMessageAssignmentTarget(statement.expression, variable, context);
-		if (target) {
-			return [target];
-		}
+		target = getMessageAssignmentTarget(statement.expression, variable, context) ?? target;
 	}
 
-	const previous = statements[previousIndex];
+	if (target) {
+		return [target];
+	}
+
+	const previous = statements[throwIndex - 1];
 	if (previous?.type !== 'IfStatement') {
 		return [];
 	}

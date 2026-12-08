@@ -30,6 +30,7 @@ test.snapshot({
 		'try { work(); } catch (error) { if (enabled) { error.message = "context"; throw replacement; } throw error; }',
 		'try { work(); } catch (error) { if (enabled) { error.message = "context"; } log(error); throw error; }',
 		'function run() { try { work(); } catch (error) { error.message = "context"; return; throw error; } }',
+		'function run() { try { work(); } catch (error) { return; error.message = "context"; throw error; } }',
 		'function run() { try { work(); } catch (error) { return; if (enabled) error.message = "context"; throw error; } }',
 		'try { work(); } catch (error) { error.message = "context"; throw replacement; throw error; }',
 		'try { work(); } catch (error) { switch (kind) { case 0: error.message = "context"; break; throw error; } }',
@@ -72,5 +73,6 @@ test.snapshot({
 		'try { work(); } catch (error) { error.message = "first"; if (enabled) { error.message = "second"; } throw error; }',
 		'try { work(); } catch (error) { if (enabled) { error.message = "context"; throw error; } throw error; }',
 		'try { work(); } catch (error) { if (enabled) throw replacement; else error.message = "context"; throw error; }',
+		'try { work(); } catch (error) { switch (kind) { case 0: throw replacement; case 1: error.message = "context"; throw error; } }',
 	],
 });

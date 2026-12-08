@@ -174,6 +174,20 @@ Message:
 
 `;
 
+exports[`no-caught-error-message-rewrite > invalid(20): try { work(); } catch (error) { switch (kind) { case 0: throw replacement; case 1: error.message = \"context\"; throw error; } } 1`] = `
+
+  1 | try { work(); } catch (error) { switch (kind) { case 0: throw replacement; case 1: error.message = "context"; throw error; } }
+
+`;
+
+exports[`no-caught-error-message-rewrite > invalid(20): try { work(); } catch (error) { switch (kind) { case 0: throw replacement; case 1: error.message = \"context\"; throw error; } } 2`] = `
+
+Message:
+> 1 | try { work(); } catch (error) { switch (kind) { case 0: throw replacement; case 1: error.message = "context"; throw error; } }
+    |                                                                                    ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+
+`;
+
 exports[`no-caught-error-message-rewrite > invalid(3): try { work(); } catch (error) { error[\`message\`] ||= \"context\"; throw error; } 1`] = `
 
   1 | try { work(); } catch (error) { error[\`message\`] ||= "context"; throw error; }
