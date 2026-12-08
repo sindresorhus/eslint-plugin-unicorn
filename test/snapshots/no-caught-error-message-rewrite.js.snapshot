@@ -82,17 +82,17 @@ Message:
 
 `;
 
-exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (error instanceof Error) { error.message = \"context\"; } throw error; } 1`] = `
+exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (alias) { (error as Error).message += context; } throw error; } 1`] = `
 
-  1 | try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }
+  1 | try { work(); } catch (error) { if (alias) { (error as Error).message += context; } throw error; }
 
 `;
 
-exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (error instanceof Error) { error.message = \"context\"; } throw error; } 2`] = `
+exports[`no-caught-error-message-rewrite > invalid(15): try { work(); } catch (error) { if (alias) { (error as Error).message += context; } throw error; } 2`] = `
 
 Message:
-> 1 | try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }
-    |                                                               ^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
+> 1 | try { work(); } catch (error) { if (alias) { (error as Error).message += context; } throw error; }
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^^ Avoid rewriting the message of a caught error before rethrowing it.
 
 `;
 

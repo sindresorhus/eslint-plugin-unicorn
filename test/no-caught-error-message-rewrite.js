@@ -68,7 +68,10 @@ test.snapshot({
 		'try { work(); } catch (error) { error.message = "context"; if (!error.code) { error.code = "ERR_WORK"; } throw error; }',
 		'try { work(); } catch (error) { error.message = "context"; log(error); throw error; }',
 		'try { work(); } catch (error) { error.message = "first"; log(error); error.message += " context"; log(error); throw error; throw error; }',
-		'try { work(); } catch (error) { if (error instanceof Error) { error.message = "context"; } throw error; }',
+		{
+			code: 'try { work(); } catch (error) { if (alias) { (error as Error).message += context; } throw error; }',
+			languageOptions: {parser: parsers.typescript},
+		},
 		'try { work(); } catch (error) { if (enabled) error.message = "first"; else { error["message"] += " second"; } throw error; }',
 		'try { work(); } catch (error) { error.message = "first"; if (enabled) { error.message = "second"; } throw error; }',
 		'try { work(); } catch (error) { if (enabled) { error.message = "context"; throw error; } throw error; }',
