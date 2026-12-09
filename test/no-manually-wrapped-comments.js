@@ -103,15 +103,34 @@ test.snapshot({
 			console.log("unicorn"); // I don't like long lines.
 		`,
 		outdent`
-			// This is a local explanation but
-			// it is attached to the statement below
-			console.log("unicorn");
+			// Send a notification for any change
+			// requiresToken: true,
+			subscribe();
 		`,
 		outdent`
-			console.log("unicorn");
-			// This is a local explanation but
-			// it is attached to the statement above
+			// Update the toast order
+			// rAF also allows the browser to paint.
+			showToast();
 		`,
+		outdent`
+			// const first = 1
+			// const second = 2
+			run();
+		`,
+		outdent`
+			// Example:
+			// show one line
+			// beside another line
+			run();
+		`,
+		outdent`
+			//    this line has extra indentation
+			//    and so does this line
+			run();
+		`,
+		'// This line ends with a Markdown break  \n// and this is a new line.\nrun();',
+		'// This line ends with a Markdown break\\\n// and this is a new line.\nrun();',
+		'// A comment (with parentheses) that\n// continues here.\nrun();',
 		'/* This is a long comment but I don\'t like long lines. */',
 		outdent`
 			/* This is a long comment.
@@ -244,6 +263,8 @@ test.snapshot({
 			#!/usr/bin/env node
 			// This is a single comment.
 		`,
+		'#!node\n// explain why this runs\nrun();',
+		'#!node\u2028// explain why this runs\nrun();',
 		outdent`
 			/// <reference types="node" />
 			/// <reference types="mocha" />
@@ -283,6 +304,12 @@ test.snapshot({
 		`,
 		outdent`
 			// This is a single comment
+			// eslint-disable-next-line no-console
+			console.log("unicorn");
+		`,
+		outdent`
+			// Keep this call separate
+			// from other logging
 			// eslint-disable-next-line no-console
 			console.log("unicorn");
 		`,
@@ -550,7 +577,64 @@ test.snapshot({
 			/* This is a long comment but
 			   I don't like long lines */ const foo = 1;
 		`,
+		outdent`
+			// This is a local explanation but
+			// it is attached to the statement below
+			console.log("unicorn");
+		`,
+		outdent`
+			console.log("unicorn");
+			// This is a local explanation but
+			// it is attached to the statement above
+		`,
 	],
+});
+
+test({
+	valid: [],
+	invalid: [{
+		code: outdent`
+			function getResult() {
+				// Sanitize the result so that
+				// possibly-sensitive information stays local.
+				return previousResult;
+			}
+		`,
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: outdent`
+					function getResult() {
+						// Sanitize the result so that possibly-sensitive information stays local.
+						return previousResult;
+					}
+				`,
+			}],
+		}],
+	}, {
+		code: '// Keep the previous result\r\n// until the request completes.\r\n{}',
+		language: languages.jsonc.language,
+		plugins: languages.jsonc.plugins,
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '// Keep the previous result until the request completes.\r\n{}',
+			}],
+		}],
+	}, {
+		code: '# A YAML comment attached\r\n# to the following key\r\nkey: 1',
+		language: languages.yaml.language,
+		plugins: languages.yaml.plugins,
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '# A YAML comment attached to the following key\r\nkey: 1',
+			}],
+		}],
+	}],
 });
 
 // CSS support
@@ -660,8 +744,6 @@ test.snapshot({
 		'# A wrapped sentence\n#\n# separated by an empty comment',
 		'# A wrapped sentence\n  # with different indentation',
 		'key = 1 # An inline comment\n# followed by another comment',
-		'# A comment attached\n# to the following key\nkey = 1',
-		'key = 1\n# A comment attached\n# to the previous key',
 		'# TODO: Some work\n# FIXME: Other work',
 		'# - First item\n# - Second item',
 		'# SPDX-License-Identifier: MIT\n# Copyright 2026 Example',
@@ -675,6 +757,8 @@ test.snapshot({
 		'  # A wrapped sentence\n  # continues on another line\n  # and ends here.',
 		'#A wrapped sentence\r\n#   continued here\r\n\r\nkey = 1',
 		'# A wrapped sentence\n# continued here\n\nkey = 1\n\n# Another sentence\n# continues here',
+		'# A comment attached\n# to the following key\nkey = 1',
+		'key = 1\n# A comment attached\n# to the previous key',
 	].map(code => ({code, filename: 'example.toml', language: languages.toml})),
 });
 
@@ -683,7 +767,6 @@ test.snapshot({
 		'# A complete YAML sentence.\n# Another complete sentence.',
 		'# A YAML sentence\n\n# separated by a blank line',
 		'key: 1 # An inline YAML comment\n# followed by another comment',
-		'# A YAML comment attached\n# to the following key\nkey: 1',
 		'# TODO: Some YAML work\n# FIXME: Other work',
 		'# yamllint disable rule:line-length\n# A separate explanation',
 		'# yamllint enable rule:line-length\n# A separate explanation',

@@ -9,8 +9,10 @@ import {
 import isToolingDirective from './shared/comment-directive.js';
 
 const MESSAGE_ID = 'no-manually-wrapped-comments';
+const SUGGESTION_ID = 'join-comment-lines';
 const messages = {
 	[MESSAGE_ID]: 'Avoid manually wrapping comments.',
+	[SUGGESTION_ID]: 'Join the comment lines.',
 };
 
 // Trailing `:` marks a complete line (heading, label, list intro), not a wrapped sentence.
@@ -25,6 +27,7 @@ const listCommentPattern = /^(?:[*+\-]\s|\d+(?:\.|\))\s)/v;
 const separatorCommentPattern = /^[#*\-=_~]{3,}$/v;
 const urlPattern = /\bhttps?:\/\/|www\./v;
 const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
+const continuationPattern = /^\p{Lowercase_Letter}[\p{Decimal_Number}\p{Lowercase_Letter}\p{Mark}'\-’]*,?[\t ]+\p{Letter}/v;
 const blockLineEndPattern = new RegExp(`${linebreakPattern.source}|$`, 'gv');
 // The Unicode separators are not line endings in CSS.
 const cssBlockLineEndPattern = /\r\n|[\n\r]|$/gv;
@@ -52,11 +55,13 @@ const getLinePrefix = (sourceCode, comment) => {
 
 const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
-const isStandaloneLineComment = (sourceCode, comment) => (
-	(comment.type === 'Line' || sourceCode.getText(comment).startsWith('#'))
-	&& isProseText(getCommentText(comment))
-	&& getLinePrefix(sourceCode, comment).trim() === ''
-);
+const isStandaloneLineComment = (sourceCode, comment) => {
+	const text = sourceCode.getText(comment);
+	// Parsers can expose a hashbang as a line comment.
+	return (text.startsWith('//') || (text.startsWith('#') && !text.startsWith('#!')))
+		&& isProseText(getCommentText(comment))
+		&& getLinePrefix(sourceCode, comment).trim() === '';
+};
 
 const isStandaloneMultilineBlockComment = (sourceCode, comment) => {
 	const {start, end} = sourceCode.getLoc(comment);
@@ -107,6 +112,29 @@ const isSeparatedAfterCommentGroup = (sourceCode, comment) => {
 const isSeparatedCommentGroup = (sourceCode, comments) =>
 	isSeparatedBeforeCommentGroup(sourceCode, comments[0])
 	&& isSeparatedAfterCommentGroup(sourceCode, comments.at(-1));
+
+const isStandaloneCommentOnLine = (sourceCode, comment, line) => {
+	if (!comment) {
+		return false;
+	}
+
+	const {start, end} = sourceCode.getLoc(comment);
+	return start.line <= line && line <= end.line
+		&& (start.line < line || getLinePrefix(sourceCode, comment).trim() === '');
+};
+
+const canSuggestJoining = (sourceCode, group, previousComment, nextComment) => {
+	const {start} = sourceCode.getLoc(group[0]);
+	const {end} = sourceCode.getLoc(group.at(-1));
+	return !isStandaloneCommentOnLine(sourceCode, previousComment, start.line - 1)
+		&& !isStandaloneCommentOnLine(sourceCode, nextComment, end.line + 1)
+		&& group.slice(1).every(comment => continuationPattern.test(getCommentText(comment)))
+		&& group.every(comment => {
+			const rawText = sourceCode.getText(comment).slice(getLineCommentPrefix(sourceCode, comment).length);
+			// Preserve explicit indentation and Markdown hard line breaks.
+			return !/^(?:\t| [\t ])|(?: {2}|\\)$/v.test(rawText) && !/=|;$/v.test(getCommentText(comment));
+		});
+};
 
 const isWrappedCommentBoundary = (context, firstComment, secondComment) => {
 	const {sourceCode} = context;
@@ -237,13 +265,15 @@ const create = context => {
 				continue;
 			}
 
+			const previousComment = comments[index - 1];
 			index += group.length - 1;
 
-			if (!isSeparatedCommentGroup(sourceCode, group)) {
+			const canAutofix = isSeparatedCommentGroup(sourceCode, group);
+			if (!canAutofix && !canSuggestJoining(sourceCode, group, previousComment, comments[index + 1])) {
 				continue;
 			}
 
-			const text = group.map(comment => getCommentText(comment)).join(' ');
+			const text = group.map(getCommentText).join(' ');
 			if (isToolingDirective(text)) {
 				continue;
 			}
@@ -251,11 +281,12 @@ const create = context => {
 			const [firstComment] = group;
 			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
 			const replacement = `${getLineCommentPrefix(sourceCode, firstComment)} ${text}`;
+			const fix = fixer => fixer.replaceTextRange(range, replacement);
 
 			yield {
 				node: firstComment,
 				messageId: MESSAGE_ID,
-				fix: fixer => fixer.replaceTextRange(range, replacement),
+				...(canAutofix ? {fix} : {suggest: [{messageId: SUGGESTION_ID, fix}]}),
 			};
 		}
 	});
@@ -274,6 +305,7 @@ const config = {
 			recommended: false,
 		},
 		fixable: 'whitespace',
+		hasSuggestions: true,
 		messages,
 		languages: [
 			'js/js',
