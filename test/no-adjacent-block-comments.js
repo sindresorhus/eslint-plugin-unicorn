@@ -45,6 +45,7 @@ ruleTest({
 		'/* First. */\n/* Second. */ doSomething();',
 		'/*\nFirst.\nSecond.\n*/\n/* Third. */',
 		'/* v8 */\n/* ignore next */',
+		'/* node:coverage */\n/* ignore file for this module. */',
 		{
 			code: '/* Notes on @jsx*/\n/* h */\nconst view = <div />;',
 			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},

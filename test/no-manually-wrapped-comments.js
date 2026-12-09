@@ -684,6 +684,8 @@ test({
 		'// Use /* node:coverage disable */ during setup\n// then use /* node:coverage enable */ before running.\nrun();',
 		'// We use v8 ignore\n// start for this example.\nrun();',
 		'/* When using istanbul ignore\n   start for a range, also use a stop marker. */\nrun();',
+		'// node:coverage ignore\n// file for this module.\nrun();',
+		'/* node:coverage\n   ignore file for this module. */\nrun();',
 	],
 	invalid: [{
 		code: codeWithBothCommentGroups,

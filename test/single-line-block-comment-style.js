@@ -78,6 +78,7 @@ ruleTest.snapshot({
 		'/* v8 ignore next */',
 		'/* node:coverage ignore next */',
 		'/* node:coverage ignore next 3 */',
+		'/* node:coverage ignore file */',
 		'/* node:coverage disable */',
 		'/* node:coverage enable */',
 		'/* biome-ignore lint/suspicious/noExplicitAny */',
