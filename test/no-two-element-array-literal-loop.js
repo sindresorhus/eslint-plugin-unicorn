@@ -24,5 +24,6 @@ test.snapshot({
 		'for (const value of ([first, second,])) use?.(value);',
 		'for (const value of [first(), second()]) use(value);',
 		{code: 'for (const value of ([first, second] as const)) use(value);', languageOptions: {parser: parsers.typescript}},
+		'for (target.value of [first, second]) use(target.value);',
 	],
 });

@@ -13,7 +13,7 @@ This rule reports synchronous `for…of` loops over array literals with exactly 
 
 This rule is opt-in because a two-element loop can intentionally group values that share one operation. For example, a loop can run the same test assertions for two inputs without duplicating the test body.
 
-When rewriting a reported loop, preserve the evaluation order. The original loop evaluates both element expressions before running the first operation.
+When rewriting a reported loop, evaluate both element expressions before the first operation. Preserve any assignments to existing variables or properties made by the loop header.
 
 ## Examples
 
