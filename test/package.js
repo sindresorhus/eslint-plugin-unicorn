@@ -422,6 +422,7 @@ for (const [ruleName, code, recommendedSeverity] of [
 	['no-async-promise-finally', 'promise.finally(async () => { await cleanup(); });', 'off'],
 	['no-shorthand-property-overrides', 'const element = <div style={{paddingLeft: 1, padding: 2}} />;', 'error'],
 	['no-missing-local-resource', 'new URL("./missing-resource-for-package-test.svg", import.meta.url);', 'off'],
+	['no-two-element-array-literal-loop', 'for (const value of [first, second]) use(value);', 'off'],
 ]) {
 	test(`${ruleName} reports JavaScript problems and is configured in JavaScript presets`, t => {
 		const linter = new Linter();
