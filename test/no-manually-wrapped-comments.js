@@ -279,6 +279,8 @@ test.snapshot({
 		`,
 		'#!node\n// explain why this runs\nrun();',
 		'#!node\u2028// explain why this runs\nrun();',
+		'//! Keep this notice with redistributed copies\n// and include it in the documentation.\nexport const value = 1;',
+		'// Keep the redistribution notice below\n//! This notice must stay in the build output.\n\nexport const value = 1;',
 		outdent`
 			/// <reference types="node" />
 			/// <reference types="mocha" />
@@ -838,6 +840,8 @@ test.snapshot({
 		'key: value\u2028 # Keep the previous result\n            # until the request completes\nother: 1',
 		'# Keep the previous result\rold: 1\n# until the request completes.\nnew: 2',
 		'# Keep the previous result\rold: 1\n# until the request completes.\n\nnew: 2',
+		'#cloud-config\n# configure the default user\nusers:\n  - default',
+		'#cloud-config\n# configure the default user\n\nusers:\n  - default',
 		'# TODO: Some YAML work\n# FIXME: Other work',
 		'# yamllint disable rule:line-length\n# A separate explanation',
 		'# yamllint enable rule:line-length\n# A separate explanation',

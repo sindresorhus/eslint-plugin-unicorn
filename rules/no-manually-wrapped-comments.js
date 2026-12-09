@@ -18,6 +18,7 @@ const messages = {
 const sentenceEndPattern = /(?:[\p{Extended_Pictographic}!.:?]\p{Variation_Selector}?|\p{RGI_Emoji})$/v;
 // Also treat partial directive prefixes and Emacs modelines without a closing `-*-` as non-prose.
 const directivePrefixPattern = /^(?:[#\/@]|-\*-|eslint(?:$|\s|-)|globals?\b|exported\b|noinspection\b|yamllint(?:$|\s)|(?:c8|istanbul|v8)\s+ignore\b|(?:biome|deno|dprint|oxlint|prettier)-)/v;
+const protectedLineCommentPrefixPattern = /^(?:#!|\/\/!|#cloud-config)/v;
 const annotationCommentPattern = /^[A-Z]{2,}(?:\([^\)]+\))?:/v;
 const spdxCommentPattern = /^SPDX-/v;
 const copyrightCommentPattern = /^(?:©|copyright\b)/iv;
@@ -58,12 +59,14 @@ const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
 const isStandaloneProseLineComment = (sourceCode, comment) => {
 	const text = sourceCode.getText(comment);
-	// Parsers can expose hashbangs as line comments or include source past a line break in the comment.
+	// Parsers can include source past a line break in the comment.
 	const isLineComment = text.startsWith('#')
-		? !text.startsWith('#!') && !/[\n\r]/v.test(text)
+		? !/[\n\r]/v.test(text)
 		: comment.type === 'Line' && !linebreakPattern.test(text);
 
+	// Some parsers expose hashbangs as line comments. Other tooling also depends on exact markers.
 	return isLineComment
+		&& !protectedLineCommentPrefixPattern.test(text)
 		&& isProseText(getCommentText(comment))
 		&& isAtStartOfLine(sourceCode, comment);
 };
