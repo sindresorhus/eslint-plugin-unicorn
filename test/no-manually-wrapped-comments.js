@@ -412,6 +412,7 @@ test.snapshot({
 			// vim: set ft=javascript:
 			// I don't like long lines
 		`,
+		'// To use list mode, set vim: list\n// nowrap number\nrun();',
 		outdent`
 			// -*- mode: javascript -*-
 			// I don't like long lines

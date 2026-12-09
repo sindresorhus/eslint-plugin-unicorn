@@ -81,6 +81,7 @@ ruleTest.snapshot({
 		'/* node:coverage ignore file */',
 		'/* node:coverage disable */',
 		'/* node:coverage enable */',
+		'/* Display options.\tvim: set list: */',
 		'/* biome-ignore lint/suspicious/noExplicitAny */',
 		'/* deno-lint-ignore no-explicit-any */',
 		'/* deno-lint-ignore-file */',

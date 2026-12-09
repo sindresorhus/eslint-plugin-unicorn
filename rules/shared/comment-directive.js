@@ -2,7 +2,8 @@ const DIRECTIVE_PATTERNS = [
 	/^\s*[#@]\s*source(?:Mapping)?URL=/v,
 	/^\s*#(?:end)?region\b/v,
 	/-\*-.*-\*-/v,
-	/^\s*(?:vim?:|Vim:|ex:)/v,
+	// Vim modelines can also follow other text on the same line.
+	/(?:^|[\t ])(?:vim?:|Vim:|ex:)/mv,
 	// A parser can miss an ESLint directive when it reports a shortened comment range.
 	/^\s*eslint(?:-env|-enable|-disable(?:-(?:next-)?line)?)?(?:\s|:|$)/v,
 	/^\s*(?:jshint|[jt]slint|jscs|globals?|exported|no default|noinspection)(?:\s|:|$)/v,

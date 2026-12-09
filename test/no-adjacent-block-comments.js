@@ -38,6 +38,7 @@ ruleTest({
 			'/* !rtl:ignore */',
 			'/* @vite-ignore */',
 			'/* #region Layout */',
+			'/* Display options. Vim: set list: */',
 			'/* webpackChunkName: "details" */',
 		].map(boundary => `/* First. */\n${boundary}\n/* Second. */`),
 		'/* First. */\n  /* Second. */',
