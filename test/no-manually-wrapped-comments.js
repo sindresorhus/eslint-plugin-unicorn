@@ -678,6 +678,17 @@ const codeWithVimModeline = outdent`
 	cleanup();
 `;
 
+const codeWithEslintDisableNextLine = outdent`
+	prepare(); // eslint-disable-next-line no-warning-comments
+	// Keep the cached result
+	// until TODO is ready.
+	run();
+
+	// Report the current result
+	// to the rest of the application.
+	notify();
+`;
+
 const issueExample = outdent`
 	const a = 1;
 
@@ -728,6 +739,34 @@ test({
 			suggestions: [{
 				messageId: 'join-comment-lines',
 				output: codeWithVimModeline.replace('\n// until', ' until'),
+			}],
+		}],
+	}, {
+		code: codeWithEslintDisableNextLine,
+		output: codeWithEslintDisableNextLine.replace('\n// to the rest', ' to the rest'),
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: codeWithEslintDisableNextLine.replace('\n// until', ' until'),
+			}],
+		}, {messageId: 'no-manually-wrapped-comments'}],
+	}, {
+		code: 'prepare(); /* eslint-disable-next-line no-warning-comments */\n/* Keep the cached result\n   until TODO is ready. */\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'prepare(); /* eslint-disable-next-line no-warning-comments */\n/* Keep the cached result until TODO is ready. */\nrun();',
+			}],
+		}],
+	}, {
+		code: '/* Keep the cached result\n   until TODO is ready. */ /* eslint-disable-line no-warning-comments */\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '/* Keep the cached result until TODO is ready. */ /* eslint-disable-line no-warning-comments */\nrun();',
 			}],
 		}],
 	}, {

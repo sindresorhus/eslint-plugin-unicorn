@@ -1,7 +1,8 @@
 import reservedIdentifiers from 'reserved-identifiers';
 import {
-	isEslintDisableOrEnableDirective,
 	getComments,
+	getEslintDisableDirectives,
+	isEslintDisableOrEnableDirective,
 	linebreakPattern,
 	normalizeComment,
 	onRoot,
@@ -231,7 +232,7 @@ const isLicenseLine = ({text}) => copyrightCommentPattern.test(text) || spdxComm
 
 const getJoinEdit = (fix, canAutofix) => canAutofix ? {fix} : {suggest: [{messageId: SUGGESTION_ID, fix}]};
 
-function * getBlockCommentProblems(context, comment, canAutofix) {
+function * getBlockCommentProblems(context, comment, canAutofixBetweenLines) {
 	const {sourceCode} = context;
 	const lines = getBlockCommentLines(sourceCode, comment);
 
@@ -276,14 +277,15 @@ function * getBlockCommentProblems(context, comment, canAutofix) {
 		}
 
 		const range = [group[0].start, group.at(-1).end];
+		const loc = {
+			start: sourceCode.getLocFromIndex(range[0]),
+			end: sourceCode.getLocFromIndex(range[1]),
+		};
 
 		yield {
-			loc: {
-				start: sourceCode.getLocFromIndex(range[0]),
-				end: sourceCode.getLocFromIndex(range[1]),
-			},
+			loc,
 			messageId: MESSAGE_ID,
-			...getJoinEdit(fixer => fixer.replaceTextRange(range, text), canAutofix),
+			...getJoinEdit(fixer => fixer.replaceTextRange(range, text), canAutofixBetweenLines(loc.start.line, loc.end.line)),
 		};
 	}
 }
@@ -300,10 +302,22 @@ const create = context => {
 		// CSpell can disable checks on a specific source line.
 		// Vim only reads modelines near the start or end of the file.
 		const hasLineSensitiveDirective = lineSensitiveDirectivePatterns.some(pattern => pattern.test(sourceCode.text));
+		const eslintDisabledLines = new Set();
+		for (const {type, node} of getEslintDisableDirectives(context)) {
+			if (type === 'disable-line') {
+				eslintDisabledLines.add(sourceCode.getLoc(node).start.line);
+			} else if (type === 'disable-next-line') {
+				eslintDisabledLines.add(sourceCode.getLoc(node).end.line + 1);
+			}
+		}
+
+		const canAutofixBetweenLines = (startLine, endLine) => !hasLineSensitiveDirective
+			&& !eslintDisabledLines.has(startLine)
+			&& !eslintDisabledLines.has(endLine);
 
 		for (let index = 0; index < comments.length; index++) {
 			if (isStandaloneMultilineBlockComment(sourceCode, comments[index])) {
-				yield * getBlockCommentProblems(context, comments[index], !hasLineSensitiveDirective);
+				yield * getBlockCommentProblems(context, comments[index], canAutofixBetweenLines);
 				continue;
 			}
 
@@ -339,10 +353,12 @@ const create = context => {
 			}
 
 			const [firstComment] = group;
-			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
+			const lastComment = group.at(-1);
+			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(lastComment)[1]];
 			const replacement = `${getLineCommentPrefix(sourceCode.getText(firstComment))} ${text}`;
 			// Parenthetical prose is only eligible for suggestions.
-			const canAutofix = !hasLineSensitiveDirective && !hasParenthetical
+			const canAutofix = !hasParenthetical
+				&& canAutofixBetweenLines(sourceCode.getLoc(firstComment).start.line, sourceCode.getLoc(lastComment).end.line)
 				&& (isSeparated || (
 					proseOpeningPattern.test(getCommentText(firstComment))
 					&& group.every(comment => !startsLikeCode(getCommentText(comment)))

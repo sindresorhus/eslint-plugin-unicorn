@@ -11,7 +11,9 @@
 
 This rule reports comments that look manually wrapped. End separate comments with `.`, `!`, `?`, `:`, or an emoji-like symbol. Use blank lines between paragraphs in block comments.
 
-The rule autofixes clear prose next to code in standalone `//` or `#` comments. It suggests joins for less certain matches and simple parenthetical asides. In files with recognized coverage directives, CSpell enable or disable directives, or Vim modelines, all joins are suggestions. Nearby comments, extra indentation, and Markdown hard breaks can prevent a join.
+For standalone `//` or `#` comments next to code, the rule autofixes clear prose and suggests joins for less certain matches and simple parenthetical asides. Nearby comments, extra indentation, and Markdown hard breaks can prevent a join.
+
+Joins that start or end on a line covered by `eslint-disable-line` or `eslint-disable-next-line` are suggestions. In files with recognized coverage directives, CSpell enable or disable directives, or Vim modelines, all joins are suggestions.
 
 This rule also supports CSS comments when linting with [`@eslint/css`](https://github.com/eslint/css), JSONC and JSON5 comments when linting with [`@eslint/json`](https://github.com/eslint/json), SOML `#` and block comments when linting with [`eslint-soml`](https://github.com/soml-lang/eslint-soml), TOML `#` comments when linting with [`eslint-plugin-toml`](https://github.com/ota-meshi/eslint-plugin-toml), and YAML `#` comments when linting with [`eslint-plugin-yml`](https://github.com/ota-meshi/eslint-plugin-yml).
 
