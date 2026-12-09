@@ -1,9 +1,11 @@
+// Vim modelines can follow other text on the same line and include a version condition.
+export const vimModelinePattern = /(?:^|[\t ])(?:vi|ex|[Vv]im(?:[<=>]?\d+)?):/mv;
+
 const DIRECTIVE_PATTERNS = [
 	/^\s*[#@]\s*source(?:Mapping)?URL=/v,
 	/^\s*#(?:end)?region\b/v,
 	/-\*-.*-\*-/v,
-	// Vim modelines can follow other text on the same line and include a version condition.
-	/(?:^|[\t ])(?:vi|ex|[Vv]im(?:[<=>]?\d+)?):/mv,
+	vimModelinePattern,
 	// A parser can miss an ESLint directive when it reports a shortened comment range.
 	/^\s*eslint(?:-env|-enable|-disable(?:-(?:next-)?line)?)?(?:\s|:|$)/v,
 	/^\s*(?:jshint|[jt]slint|jscs|globals?|exported|no default|noinspection)(?:\s|:|$)/v,

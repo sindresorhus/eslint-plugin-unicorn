@@ -6,7 +6,7 @@ import {
 	normalizeComment,
 	onRoot,
 } from './utils/index.js';
-import isToolingDirective from './shared/comment-directive.js';
+import isToolingDirective, {vimModelinePattern} from './shared/comment-directive.js';
 
 const MESSAGE_ID = 'no-manually-wrapped-comments';
 const SUGGESTION_ID = 'join-comment-lines';
@@ -296,11 +296,12 @@ const create = context => {
 	onRoot(context, function * () {
 		const comments = getComments(context).map(comment => normalizeComment(comment, context));
 		// Coverage tools read raw source and can split lines differently from the parser.
-		const hasCoverageDirective = coverageDirectivePattern.test(sourceCode.text);
+		// Vim only reads modelines near the start or end of the file.
+		const hasLineSensitiveDirective = coverageDirectivePattern.test(sourceCode.text) || vimModelinePattern.test(sourceCode.text);
 
 		for (let index = 0; index < comments.length; index++) {
 			if (isStandaloneMultilineBlockComment(sourceCode, comments[index])) {
-				yield * getBlockCommentProblems(context, comments[index], !hasCoverageDirective);
+				yield * getBlockCommentProblems(context, comments[index], !hasLineSensitiveDirective);
 				continue;
 			}
 
@@ -339,7 +340,7 @@ const create = context => {
 			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
 			const replacement = `${getLineCommentPrefix(sourceCode.getText(firstComment))} ${text}`;
 			// Parenthetical prose is only eligible for suggestions.
-			const canAutofix = !hasCoverageDirective && !hasParenthetical
+			const canAutofix = !hasLineSensitiveDirective && !hasParenthetical
 				&& (isSeparated || (
 					proseOpeningPattern.test(getCommentText(firstComment))
 					&& group.every(comment => !startsLikeCode(getCommentText(comment)))

@@ -660,6 +660,21 @@ const codeWithBothCommentGroups = outdent`
 	// comment on one line.
 `;
 
+const codeWithVimModeline = outdent`
+	// Keep the previous result
+	// until the request completes.
+	prepare();
+	run();
+	readResult();
+	// vim: nowrap
+	notify();
+	saveResult();
+	clearCache();
+	reset();
+	finish();
+	cleanup();
+`;
+
 const issueExample = outdent`
 	const a = 1;
 
@@ -703,6 +718,15 @@ test({
 		code: issueExample,
 		output: issueExample.replaceAll(/\n\t?\/\/ possibly-sensitive/gv, ' possibly-sensitive'),
 		errors: 3,
+	}, {
+		code: codeWithVimModeline,
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: codeWithVimModeline.replace('\n// until', ' until'),
+			}],
+		}],
 	}, {
 		code: 'console.log("/* node:coverage ignore next 3 */");\n// Keep the previous result\n// until the request completes.\nrun();',
 		errors: [{
