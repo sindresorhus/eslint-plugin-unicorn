@@ -23,9 +23,20 @@ test('importing the plugin and validating presets leaves unused rule implementat
 		import {registerHooks, createRequire} from 'node:module';
 
 		const ruleDirectory = new URL('./rules/', import.meta.url).href;
+		const adapterUrl = new URL('rule/to-eslint-create.js', ruleDirectory).href;
+		const vueAdapterUrl = adapterUrl + '?vue';
+		const vueWrapperUrl = new URL('utils/rule.js', ruleDirectory).href;
 		const loadedRules = [];
 		const loadedModules = new Set();
 		registerHooks({
+			resolve(specifier, context, nextResolve) {
+				const result = nextResolve(specifier, context);
+				// Simulate a loader that evaluates the Vue wrapper's adapter separately.
+				if (result.url === adapterUrl && context.parentURL === vueWrapperUrl) {
+					return {...result, url: vueAdapterUrl};
+				}
+				return result;
+			},
 			load(url, context, nextLoad) {
 				loadedModules.add(url);
 				if (url.startsWith(ruleDirectory) && !url.slice(ruleDirectory.length).includes('/') && !url.endsWith('/index.js')) {
@@ -69,6 +80,8 @@ test('importing the plugin and validating presets leaves unused rule implementat
 		}, {filename: 'fixture.vue'});
 		assert.equal(vueResult.output, '<template><div>{{ list.includes(value) }}</div></template>');
 		assert.deepEqual(vueResult.messages, []);
+		assert.equal(loadedModules.has(adapterUrl), true);
+		assert.equal(loadedModules.has(vueAdapterUrl), true);
 
 		console.log(JSON.stringify(loadedRules.toSorted()));
 	`;
