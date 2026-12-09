@@ -707,6 +707,24 @@ test({
 			}],
 		}],
 	}, {
+		code: 'prepare(); /* node:coverage disable */\u2028// Keep the previous result\n// until the request completes.\u2028finish(); /* node:coverage enable */\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'prepare(); /* node:coverage disable */\u2028// Keep the previous result until the request completes.\u2028finish(); /* node:coverage enable */\nrun();',
+			}],
+		}],
+	}, {
+		code: '/* c8 ignore start */\n\n/* Keep the previous result\n   until the request completes. */\nrun();\n/* c8 ignore stop */',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '/* c8 ignore start */\n\n/* Keep the previous result until the request completes. */\nrun();\n/* c8 ignore stop */',
+			}],
+		}],
+	}, {
 		code: 'type Source =\n\t// Keep the existing keys for the caller\n\t// keyof Registry\n\tstring;',
 		languageOptions: {parser: parsers.typescript},
 		errors: [{

@@ -19,7 +19,7 @@ const messages = {
 const sentenceEndPattern = /(?:[\p{Extended_Pictographic}!.:?]\p{Variation_Selector}?|\p{RGI_Emoji})$/v;
 // Also treat partial directive prefixes and Emacs modelines without a closing `-*-` as non-prose.
 const directivePrefixPattern = /^(?:[#\/@]|-\*-|eslint(?:$|\s|-)|globals?\b|exported\b|noinspection\b|yamllint(?:$|\s)|(?:c8|istanbul|v8)\s+ignore\b|(?:biome|deno|dprint|oxlint|prettier)-)/v;
-const coverageLineDirectivePattern = /\b(?:node:coverage|c8|v8)\s+ignore\s+next\b/v;
+const coverageDirectivePattern = /\b(?:node:coverage\s+(?:disable|enable|ignore\s+next)|[cv]8\s+ignore\s+(?:next|start|stop))\b/v;
 const protectedLineCommentPrefixPattern = /^(?:#!|\/\/!|#cloud-config)/v;
 const annotationCommentPattern = /^[A-Z]{2,}(?:\([^\)]+\))?:/v;
 const spdxCommentPattern = /^SPDX-/v;
@@ -292,12 +292,12 @@ const create = context => {
 
 	onRoot(context, function * () {
 		const comments = getComments(context).map(comment => normalizeComment(comment, context));
-		// Coverage tools can recognize directives in raw source, even inside strings.
-		const hasCoverageLineDirective = coverageLineDirectivePattern.test(sourceCode.text);
+		// Coverage tools read raw source and can split lines differently from the parser.
+		const hasCoverageDirective = coverageDirectivePattern.test(sourceCode.text);
 
 		for (let index = 0; index < comments.length; index++) {
 			if (isStandaloneMultilineBlockComment(sourceCode, comments[index])) {
-				yield * getBlockCommentProblems(context, comments[index], !hasCoverageLineDirective);
+				yield * getBlockCommentProblems(context, comments[index], !hasCoverageDirective);
 				continue;
 			}
 
@@ -336,7 +336,7 @@ const create = context => {
 			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
 			const replacement = `${getLineCommentPrefix(sourceCode.getText(firstComment))} ${text}`;
 			// Parenthetical prose is only eligible for suggestions.
-			const canAutofix = !hasCoverageLineDirective && !hasParenthetical
+			const canAutofix = !hasCoverageDirective && !hasParenthetical
 				&& (isSeparated || (
 					proseOpeningPattern.test(getCommentText(firstComment))
 					&& group.every(comment => !startsLikeCode(getCommentText(comment)))
