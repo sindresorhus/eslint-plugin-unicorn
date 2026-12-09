@@ -59,6 +59,8 @@ const config = [
 			'unicorn/no-array-front-mutation': 'off',
 			'unicorn/no-invalid-argument-count': 'off',
 			'unicorn/no-unreadable-for-of-expression': 'off',
+			// Test matrices and shared operations intentionally loop over two values.
+			'unicorn/no-two-element-array-literal-loop': 'off',
 			// Internal AST walkers intentionally use empty iterable fallbacks.
 			'unicorn/iteration-fallback-style': 'off',
 			'unicorn/try-complexity': 'off',

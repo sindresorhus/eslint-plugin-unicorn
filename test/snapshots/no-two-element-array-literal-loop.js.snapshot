@@ -1,0 +1,69 @@
+exports[`no-two-element-array-literal-loop > invalid(1): for (const type of [\"pointerup\", \"pointercancel\"]) { document.addEventListener(type, stop, {signal}); } 1`] = `
+
+  1 | for (const type of ["pointerup", "pointercancel"]) { document.addEventListener(type, stop, {signal}); }
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(1): for (const type of [\"pointerup\", \"pointercancel\"]) { document.addEventListener(type, stop, {signal}); } 2`] = `
+
+Message:
+> 1 | for (const type of ["pointerup", "pointercancel"]) { document.addEventListener(type, stop, {signal}); }
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Write the two operations directly.
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(2): for (const key of [\"width\", \"height\"]) { delete options[key]; } 1`] = `
+
+  1 | for (const key of ["width", "height"]) { delete options[key]; }
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(2): for (const key of [\"width\", \"height\"]) { delete options[key]; } 2`] = `
+
+Message:
+> 1 | for (const key of ["width", "height"]) { delete options[key]; }
+    |                   ^^^^^^^^^^^^^^^^^^^ Write the two operations directly.
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(3): for (const value of ([first, second,])) use?.(value); 1`] = `
+
+  1 | for (const value of ([first, second,])) use?.(value);
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(3): for (const value of ([first, second,])) use?.(value); 2`] = `
+
+Message:
+> 1 | for (const value of ([first, second,])) use?.(value);
+    |                      ^^^^^^^^^^^^^^^^ Write the two operations directly.
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(4): for (const value of [first(), second()]) use(value); 1`] = `
+
+  1 | for (const value of [first(), second()]) use(value);
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(4): for (const value of [first(), second()]) use(value); 2`] = `
+
+Message:
+> 1 | for (const value of [first(), second()]) use(value);
+    |                     ^^^^^^^^^^^^^^^^^^^ Write the two operations directly.
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(5): for (const value of ([first, second] as const)) use(value); 1`] = `
+
+  1 | for (const value of ([first, second] as const)) use(value);
+
+`;
+
+exports[`no-two-element-array-literal-loop > invalid(5): for (const value of ([first, second] as const)) use(value); 2`] = `
+
+Message:
+> 1 | for (const value of ([first, second] as const)) use(value);
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^ Write the two operations directly.
+
+`;
