@@ -39,6 +39,7 @@ ruleTest({
 			'/* @vite-ignore */',
 			'/* #region Layout */',
 			'/* Display options. Vim: set list: */',
+			'/* Allow the name with spellchecker: ignore example */',
 			'/* webpackChunkName: "details" */',
 		].map(boundary => `/* First. */\n${boundary}\n/* Second. */`),
 		'/* First. */\n  /* Second. */',

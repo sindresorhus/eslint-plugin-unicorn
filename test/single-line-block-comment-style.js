@@ -92,6 +92,7 @@ ruleTest.snapshot({
 		'/* oxlint-enable no-console */',
 		'/* biome-ignore-all lint/suspicious/noExplicitAny */',
 		'/* cspell:ignore foo */',
+		'/* Allow the name with spell:ignore example */',
 		'/* spell-checker:ignore foo */',
 		'/**/',
 		'/* */',

@@ -404,6 +404,7 @@ test.snapshot({
 			// cspell:disable-next-line
 			// I don't like long lines
 		`,
+		'// Allow the project name with cSpell:ignore example\n// foobarglerm appears below.\nrun();',
 		outdent`
 			// spell-checker: disable
 			// I don't like long lines

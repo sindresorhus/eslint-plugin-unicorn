@@ -16,7 +16,8 @@ const DIRECTIVE_PATTERNS = [
 	/^\s*node:coverage\s+(?:disable|enable)(?:\s|$)/v,
 	/^\s*(?:biome|deno|dprint|oxlint|prettier)-(?:ignore|lint-ignore|disable|enable)(?:-(?:line|next-line|start|end|file|all))?(?:\s|$)/v,
 	/^\s*stylelint-(?:disable|enable)\b/v,
-	/^\s*(?:cspell|spell-checker):/v,
+	// CSpell recognizes directives anywhere on a source line.
+	/\b(?:spell-?checker|c?spell):/iv,
 	// TypeScript accepts extra slashes and asterisks before these directives.
 	/^\s*(?:[*\/]+\s*)?@ts-(?:ignore|expect-error)/v,
 	// TypeScript can recognize JSX pragmas anywhere in a leading block comment.
