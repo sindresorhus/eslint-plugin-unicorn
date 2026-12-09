@@ -4,7 +4,7 @@
 
 🚫 Disabled by default.
 
-🔧 This rule is automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/latest/user-guide/command-line-interface#--fix).
+🔧💡 This rule is automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/latest/user-guide/command-line-interface#--fix) and manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
 
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
@@ -196,7 +196,7 @@ class CustomError extends Error {
 }
 ```
 
-A superclass can shadow the prototype name with an instance property. The autofix inserts a missing `name` field only in classes without static blocks.
+A non-enumerable prototype name matches the property attributes of `Error.prototype.name`. An instance name set by a superclass can shadow it. The missing-name autofix only runs in classes without static blocks.
 
 When defining a custom `message` accessor, don't pass the message to `super()` as it would shadow the accessor with an own `message` property. Store the message somewhere else instead.
 
@@ -225,6 +225,30 @@ class CustomError extends Error {
 
 	get message() {
 		return this.#message;
+	}
+}
+```
+
+## Options
+
+### checkNamePlacement
+
+Type: `boolean`\
+Default: `false`
+
+Whether to prefer a non-enumerable prototype `name` for direct subclasses of built-in errors. The rule suggests moving simple literal instance names and uses the prototype form when autofixing an eligible class with a missing name.
+
+```js
+// ✅ With checkNamePlacement: false
+// ❌ With checkNamePlacement: true
+class ValidationError extends Error {
+	name = 'ValidationError';
+}
+
+// ✅ Suggested with checkNamePlacement: true
+class ValidationError extends Error {
+	static {
+		Object.defineProperty(this.prototype, 'name', {value: 'ValidationError', writable: true, configurable: true});
 	}
 }
 ```

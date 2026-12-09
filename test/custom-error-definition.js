@@ -2367,7 +2367,7 @@ test('forwards options after fixing the message assignment in multiple passes', 
 	t.assert.deepStrictEqual(result.messages, []);
 });
 
-const fixCode = code => {
+const fixCode = (code, options = []) => {
 	const linter = new Linter();
 	return linter.verifyAndFix(code, {
 		plugins: {
@@ -2378,10 +2378,158 @@ const fixCode = code => {
 			},
 		},
 		rules: {
-			'test/custom-error-definition': 'error',
+			'test/custom-error-definition': ['error', ...options],
 		},
 	});
 };
+
+const namePlacementOptions = [{checkNamePlacement: true}];
+const instanceNameError = {messageId: 'preferPrototypeName'};
+
+ruleTest({
+	valid: [
+		{
+			code: 'class FooError extends Error { constructor() { super(); this.name = \'FooError\'; } }',
+			options: namePlacementOptions,
+			languageOptions: {ecmaVersion: 2021},
+		},
+		...[
+			'class FooError extends CustomError { name = \'FooError\'; }',
+			'const Error = CustomError; class FooError extends Error { name = \'FooError\'; }',
+			'function create(globalThis) { class FooError extends globalThis.Error { name = \'FooError\'; } }',
+			'class FooError extends Error { get name() { return \'FooError\'; } }',
+			'class FooError extends Error { static { Object.defineProperty(this.prototype, \'name\', {value: \'FooError\'}); } }',
+			'class FooError extends Error { static { Object.defineProperties(this.prototype, {name: {value: \'FooError\'}}); } }',
+			'class FooError extends Error { name = \'FooError\'; static { register(this); } }',
+			'class FooError extends Error { name = \'FooError\'; constructor() { super(); this.name = \'FooError\'; } }',
+			'class FooError extends Error { constructor() { super(); report(this); this.name = \'FooError\'; } }',
+			'class FooError extends Error { label = this.name; name = \'FooError\'; }',
+			'class FooError extends Error { label = this.name; constructor() { super(); this.name = \'FooError\'; } }',
+			'class FooError extends Error { constructor() { super(); this.name = \'FooError\'; Object.defineProperty(this, \'name\', {enumerable: false}); } }',
+			'class FooError extends Error { constructor() { super(); this.name = \'FooError\'; this.info = Object.defineProperty(this, \'name\', {enumerable: false}); } }',
+		].map(code => ({code, options: namePlacementOptions})),
+	],
+	invalid: [
+		{
+			code: outdent`
+				class FooError extends globalThis.TypeError {
+				  ['name'] = 'FooError';
+				}
+			`.replaceAll('\n', '\r\n'),
+			errors: [{
+				...instanceNameError,
+				suggestions: [{
+					messageId: 'moveNameToPrototype',
+					output: outdent`
+						class FooError extends globalThis.TypeError {
+						  static {
+						    Object.defineProperty(this.prototype, 'name', {value: 'FooError', writable: true, configurable: true});
+						  }
+						}
+					`.replaceAll('\n', '\r\n'),
+				}],
+			}],
+		},
+		{
+			code: outdent`
+				class FooError extends Error {
+					constructor(message, options) {
+						super(message, options);
+						this.name = \`FooError\`;
+						this.code = 'ERR_FOO';
+					}
+				}
+			`,
+			errors: [{
+				...instanceNameError,
+				suggestions: [{
+					messageId: 'moveNameToPrototype',
+					output: outdent`
+						class FooError extends Error {
+							static {
+								Object.defineProperty(this.prototype, 'name', {value: 'FooError', writable: true, configurable: true});
+							}
+							constructor(message, options) {
+								super(message, options);
+								this.code = 'ERR_FOO';
+							}
+						}
+					`,
+				}],
+			}],
+		},
+		{
+			code: 'class FooError extends Error { name = /* keep this note */ \'FooError\'; }',
+			errors: [{...instanceNameError, suggestions: []}],
+		},
+		{
+			code: 'class FooError extends Error { name = \'FooError\'; } // eslint-disable-line no-unused-vars',
+			errors: [{...instanceNameError, suggestions: []}],
+		},
+	].map(testCase => ({...testCase, options: namePlacementOptions})),
+});
+
+ruleTest.typescript({
+	valid: [
+		'class FooError extends Error { override readonly name: \'FooError\' = \'FooError\'; }',
+		'class FooError extends Error { name = \'FooError\'; static accessor capturedName = new this().name; }',
+	].map(code => ({code, options: namePlacementOptions})),
+	invalid: [],
+});
+
+test('inserts the opted-in prototype name with the file line ending and indentation', t => {
+	const descriptor = 'Object.defineProperty(this.prototype, \'name\', {value: \'FooError\', writable: true, configurable: true});';
+	const output = `class FooError extends Error {\n\tstatic {\n\t\t${descriptor}\n\t}\n}`;
+	t.assert.strictEqual(fixCode('class FooError extends Error {\r\n}', namePlacementOptions).output, output.replaceAll('\n', '\r\n'));
+	t.assert.strictEqual(fixCode('class FooError extends Error {\n}', namePlacementOptions).output, output);
+	const result = fixCode('class FooError extends Error {}', namePlacementOptions);
+	t.assert.strictEqual(result.output, output);
+	t.assert.deepStrictEqual(result.messages, []);
+	t.assert.strictEqual(
+		fixCode('class FooError extends Error {\n  bar() {}\n}', namePlacementOptions).output,
+		`class FooError extends Error {\n  static {\n    ${descriptor}\n  }\n  bar() {}\n}`,
+	);
+});
+
+test('uses an instance field when a prototype name cannot be inserted', t => {
+	const result = fixCode(outdent`
+		const key = 'name';
+		class ComputedError extends Error {
+			get [key]() { return 'Label'; }
+		}
+		function create(Object) {
+			class ShadowedError extends Error {}
+			return ShadowedError;
+		}
+	`, namePlacementOptions);
+	t.assert.strictEqual(result.output, outdent`
+		const key = 'name';
+		class ComputedError extends Error {
+			name = 'ComputedError';
+			get [key]() { return 'Label'; }
+		}
+		function create(Object) {
+			class ShadowedError extends Error {
+				name = 'ShadowedError';
+			}
+			return ShadowedError;
+		}
+	`);
+	t.assert.deepStrictEqual(result.messages, []);
+});
+
+test('fixes a missing name on a subclass of a shadowed Error', t => {
+	const result = fixCode(outdent`
+		const Error = class extends globalThis.Error {
+			name = 'BaseError';
+		};
+		class FooError extends Error {}
+	`, namePlacementOptions);
+	t.assert.deepStrictEqual(result.messages, []);
+	const error = runInNewContext(`${result.output}\nnew FooError()`);
+	t.assert.strictEqual(error.name, 'FooError');
+	t.assert.strictEqual(Object.hasOwn(error, 'name'), true);
+});
 
 ruleTest({
 	valid: [
