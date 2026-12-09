@@ -681,10 +681,10 @@ test({
 test({
 	testerOptions: {languageOptions: {sourceType: 'script'}},
 	valid: [
-		'"use strict";\n\n<!-- Keep the previous result\n<!-- until the request completes.\nrun();',
+		'"use strict";\n\n<!-- Keep the previous result\n--> until the request completes.\nrun();',
 	],
 	invalid: [{
-		code: '"use strict";\n\n<!-- Keep the previous result\n<!-- until the request completes.\n\nrun();',
+		code: '"use strict";\n\n<!-- Keep the previous result\n--> until the request completes.\n\nrun();',
 		output: '"use strict";\n\n// Keep the previous result until the request completes.\n\nrun();',
 		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}],

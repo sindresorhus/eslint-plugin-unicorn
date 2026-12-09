@@ -168,10 +168,10 @@ const isWrappedCommentBoundary = (context, firstComment, secondComment) => {
 
 	return isStandaloneProseLineComment(sourceCode, firstComment)
 		&& isStandaloneProseLineComment(sourceCode, secondComment)
-		&& !isEslintDisableOrEnableDirective(context, firstComment)
-		&& !isEslintDisableOrEnableDirective(context, secondComment)
 		&& isConsecutiveComment(sourceCode, firstComment, secondComment)
-		&& !endsWithSentencePunctuation(firstComment);
+		&& !endsWithSentencePunctuation(firstComment)
+		&& !isEslintDisableOrEnableDirective(context, firstComment)
+		&& !isEslintDisableOrEnableDirective(context, secondComment);
 };
 
 /**
