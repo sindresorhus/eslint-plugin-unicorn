@@ -6,7 +6,7 @@ import {
 	normalizeComment,
 	onRoot,
 } from './utils/index.js';
-import isToolingDirective, {vimModelinePattern} from './shared/comment-directive.js';
+import isToolingDirective, {cspellLineDirectivePattern, vimModelinePattern} from './shared/comment-directive.js';
 
 const MESSAGE_ID = 'no-manually-wrapped-comments';
 const SUGGESTION_ID = 'join-comment-lines';
@@ -20,6 +20,7 @@ const sentenceEndPattern = /(?:[\p{Extended_Pictographic}!.:?]\p{Variation_Selec
 // Also treat partial directive prefixes and Emacs modelines without a closing `-*-` as non-prose.
 const directivePrefixPattern = /^(?:[#\/@]|-\*-|eslint(?:$|\s|-)|globals?\b|exported\b|noinspection\b|yamllint(?:$|\s)|(?:c8|istanbul|v8)\s+ignore\b|(?:biome|deno|dprint|oxlint|prettier)-)/v;
 const coverageDirectivePattern = /(?:node:coverage\s+(?:disable|enable)|(?:node:coverage|istanbul|[cv]8)\s+ignore\s+(?:next|start|stop))\b/v;
+const lineSensitiveDirectivePatterns = [coverageDirectivePattern, cspellLineDirectivePattern, vimModelinePattern];
 const protectedLineCommentPrefixPattern = /^(?:#!|\/\/!|#cloud-config)/v;
 const annotationCommentPattern = /^[A-Z]{2,}(?:\([^\)]+\))?:/v;
 const spdxCommentPattern = /^SPDX-/v;
@@ -296,8 +297,9 @@ const create = context => {
 	onRoot(context, function * () {
 		const comments = getComments(context).map(comment => normalizeComment(comment, context));
 		// Coverage tools read raw source and can split lines differently from the parser.
+		// CSpell can disable checks on a specific source line.
 		// Vim only reads modelines near the start or end of the file.
-		const hasLineSensitiveDirective = coverageDirectivePattern.test(sourceCode.text) || vimModelinePattern.test(sourceCode.text);
+		const hasLineSensitiveDirective = lineSensitiveDirectivePatterns.some(pattern => pattern.test(sourceCode.text));
 
 		for (let index = 0; index < comments.length; index++) {
 			if (isStandaloneMultilineBlockComment(sourceCode, comments[index])) {

@@ -405,6 +405,8 @@ test.snapshot({
 			// I don't like long lines
 		`,
 		'// Allow the project name with cSpell:ignore example\n// foobarglerm appears below.\nrun();',
+		'// Allow the project name with LocalWords: example\n// foobarglerm appears below.\nrun();',
+		'// The spell checker uses cspell-checker:disable-line\n// only on the current line.\nrun();',
 		outdent`
 			// spell-checker: disable
 			// I don't like long lines
@@ -728,6 +730,19 @@ test({
 				output: codeWithVimModeline.replace('\n// until', ' until'),
 			}],
 		}],
+	}, {
+		code: 'prepare(); // cSpell:disable-next-line\n// Keep the cached result\n// until the request completes.\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'prepare(); // cSpell:disable-next-line\n// Keep the cached result until the request completes.\nrun();',
+			}],
+		}],
+	}, {
+		code: 'prepare(); // cSpell:ignore example\n// Keep the cached result\n// until the request completes.\nrun();',
+		output: 'prepare(); // cSpell:ignore example\n// Keep the cached result until the request completes.\nrun();',
+		errors: 1,
 	}, {
 		code: 'console.log("/* node:coverage ignore next 3 */");\n// Keep the previous result\n// until the request completes.\nrun();',
 		errors: [{

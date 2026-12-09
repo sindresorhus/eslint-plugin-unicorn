@@ -1,6 +1,9 @@
 // Vim modelines can follow other text on the same line and include a version condition.
 export const vimModelinePattern = /(?:^|[\t ])(?:vi|ex|[Vv]im(?:[<=>]?\d+)?):/mv;
 
+const cspellDirectivePattern = /\bc?spell(?:-?checker)?:/iv;
+export const cspellLineDirectivePattern = new RegExp(String.raw`${cspellDirectivePattern.source}:?\s*(?:disable|enable)\b`, cspellDirectivePattern.flags);
+
 const DIRECTIVE_PATTERNS = [
 	/^\s*[#@]\s*source(?:Mapping)?URL=/v,
 	/^\s*#(?:end)?region\b/v,
@@ -17,7 +20,8 @@ const DIRECTIVE_PATTERNS = [
 	/^\s*(?:biome|deno|dprint|oxlint|prettier)-(?:ignore|lint-ignore|disable|enable)(?:-(?:line|next-line|start|end|file|all))?(?:\s|$)/v,
 	/^\s*stylelint-(?:disable|enable)\b/v,
 	// CSpell recognizes directives anywhere on a source line.
-	/\b(?:spell-?checker|c?spell):/iv,
+	cspellDirectivePattern,
+	/\bLocalWords:/v,
 	// TypeScript accepts extra slashes and asterisks before these directives.
 	/^\s*(?:[*\/]+\s*)?@ts-(?:ignore|expect-error)/v,
 	// TypeScript can recognize JSX pragmas anywhere in a leading block comment.
