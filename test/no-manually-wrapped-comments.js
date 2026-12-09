@@ -682,6 +682,8 @@ test({
 		'// Use this marker /* node:coverage\n// ignore next 3 */ when testing.\nrun();',
 		'// Use this marker /* node:coverage\n// disable */ when testing.\n\nrun();',
 		'// Use /* node:coverage disable */ during setup\n// then use /* node:coverage enable */ before running.\nrun();',
+		'// We use v8 ignore\n// start for this example.\nrun();',
+		'/* When using istanbul ignore\n   start for a range, also use a stop marker. */\nrun();',
 	],
 	invalid: [{
 		code: codeWithBothCommentGroups,
@@ -722,6 +724,15 @@ test({
 			suggestions: [{
 				messageId: 'join-comment-lines',
 				output: '/* c8 ignore start */\n\n/* Keep the previous result until the request completes. */\nrun();\n/* c8 ignore stop */',
+			}],
+		}],
+	}, {
+		code: 'const marker = "istanbul ignore start";\n// Keep the previous result\n// until the request completes.\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'const marker = "istanbul ignore start";\n// Keep the previous result until the request completes.\nrun();',
 			}],
 		}],
 	}, {

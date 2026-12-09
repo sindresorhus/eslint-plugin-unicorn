@@ -19,7 +19,7 @@ const messages = {
 const sentenceEndPattern = /(?:[\p{Extended_Pictographic}!.:?]\p{Variation_Selector}?|\p{RGI_Emoji})$/v;
 // Also treat partial directive prefixes and Emacs modelines without a closing `-*-` as non-prose.
 const directivePrefixPattern = /^(?:[#\/@]|-\*-|eslint(?:$|\s|-)|globals?\b|exported\b|noinspection\b|yamllint(?:$|\s)|(?:c8|istanbul|v8)\s+ignore\b|(?:biome|deno|dprint|oxlint|prettier)-)/v;
-const coverageDirectivePattern = /\b(?:node:coverage\s+(?:disable|enable|ignore\s+next)|[cv]8\s+ignore\s+(?:next|start|stop))\b/v;
+const coverageDirectivePattern = /(?:node:coverage\s+(?:disable|enable)|(?:node:coverage|istanbul|[cv]8)\s+ignore\s+(?:next|start|stop))\b/v;
 const protectedLineCommentPrefixPattern = /^(?:#!|\/\/!|#cloud-config)/v;
 const annotationCommentPattern = /^[A-Z]{2,}(?:\([^\)]+\))?:/v;
 const spdxCommentPattern = /^SPDX-/v;
@@ -42,6 +42,9 @@ const cssBlockLineEndPattern = /\r\n|[\n\f\r]|$/gv;
 const getCommentText = comment => comment.value.trim();
 
 const startsLikeCode = text => codeKeywords.has(text.split(/[\t ]/v, 1)[0]) || codeOperatorPattern.test(text);
+
+// Some coverage tools recognize directives even without comment delimiters.
+const isJoinedToolingDirective = text => isToolingDirective(text) || coverageDirectivePattern.test(text);
 
 const endsWithSentencePunctuation = comment => sentenceEndPattern.test(getCommentText(comment));
 
@@ -267,7 +270,7 @@ function * getBlockCommentProblems(context, comment, canAutofix) {
 		}
 
 		const text = group.map(line => line.text).join(' ');
-		if (isToolingDirective(text)) {
+		if (isJoinedToolingDirective(text)) {
 			continue;
 		}
 
@@ -328,7 +331,7 @@ const create = context => {
 				continue;
 			}
 
-			if (isToolingDirective(text)) {
+			if (isJoinedToolingDirective(text)) {
 				continue;
 			}
 
