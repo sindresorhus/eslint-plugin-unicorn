@@ -1,5 +1,5 @@
 import {unwrapExpression} from './shared/iterator-helpers.js';
-import {getOnlyExpression} from './utils/index.js';
+import {getOnlyExpression, isUsingDeclaration} from './utils/index.js';
 
 const MESSAGE_ID = 'no-two-element-array-literal-loop';
 const messages = {
@@ -11,7 +11,7 @@ const messages = {
 */
 const create = context => {
 	context.on('ForOfStatement', node => {
-		if (node.await) {
+		if (node.await || isUsingDeclaration(node.left)) {
 			return;
 		}
 

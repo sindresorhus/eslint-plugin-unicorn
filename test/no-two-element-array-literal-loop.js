@@ -12,6 +12,8 @@ test.snapshot({
 		'for (const value of [first, ,]) use(value);',
 		'for (const value of [first, ...values]) use(value);',
 		'for await (const value of [first, second]) use(value);',
+		'for (using resource of [first, second]) use(resource);',
+		'async function run() { for (await using resource of [first, second]) use(resource); }',
 		'for (const key in [first, second]) use(key);',
 		'for (const value of [first, second]) {}',
 		'for (const value of [first, second]) if (value) use(value);',
