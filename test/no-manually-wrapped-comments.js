@@ -125,6 +125,19 @@ test.snapshot({
 			run();
 		`,
 		outdent`
+			/* preceding notes */ /* other notes */
+			// Keep the previous result
+			// until the request completes.
+			run();
+		`,
+		outdent`
+			run(); /* preceding notes
+			continue here */ /* other notes */
+			// Keep the previous result
+			// until the request completes.
+			run();
+		`,
+		outdent`
 			//    this line has extra indentation
 			//    and so does this line
 			run();
@@ -594,7 +607,7 @@ test.snapshot({
 
 const codeWithBothCommentGroups = outdent`
 	function getResult() {
-		const previousResult = getPreviousResult(); // Reuse the cached result.
+		const previousResult = getPreviousResult(); /* Cached. */ // Reuse the cached result.
 		// Sanitize the result so that
 		// possibly-sensitive information stays local.
 		return previousResult; // Return the cached value.

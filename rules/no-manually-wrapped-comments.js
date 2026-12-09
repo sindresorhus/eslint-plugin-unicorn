@@ -113,21 +113,27 @@ const isSeparatedCommentGroup = (sourceCode, comments) =>
 	isSeparatedBeforeCommentGroup(sourceCode, comments[0])
 	&& isSeparatedAfterCommentGroup(sourceCode, comments.at(-1));
 
-const isStandaloneCommentOnLine = (sourceCode, comment, line) => {
-	if (!comment) {
-		return false;
+const hasStandaloneCommentOnLine = (sourceCode, comments, lastCommentIndex, line) => {
+	for (let index = lastCommentIndex; index >= 0 && index < comments.length; index--) {
+		const comment = comments[index];
+		const {start, end} = sourceCode.getLoc(comment);
+		if (start.line > line || end.line < line) {
+			break;
+		}
+
+		if (start.line < line || isAtStartOfLine(sourceCode, comment)) {
+			return true;
+		}
 	}
 
-	const {start, end} = sourceCode.getLoc(comment);
-	return start.line <= line && line <= end.line
-		&& (start.line < line || isAtStartOfLine(sourceCode, comment));
+	return false;
 };
 
-const canSuggestJoining = (sourceCode, group, previousComment, nextComment) => {
+const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {
 	const {start} = sourceCode.getLoc(group[0]);
 	const {end} = sourceCode.getLoc(group.at(-1));
-	return !isStandaloneCommentOnLine(sourceCode, previousComment, start.line - 1)
-		&& !isStandaloneCommentOnLine(sourceCode, nextComment, end.line + 1)
+	return !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex - 1, start.line - 1)
+		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex + group.length, end.line + 1)
 		&& group.slice(1).every(comment => continuationPattern.test(getCommentText(comment)))
 		&& group.every(comment => {
 			const rawText = sourceCode.getText(comment).slice(getLineCommentPrefix(sourceCode, comment).length);
@@ -265,11 +271,11 @@ const create = context => {
 				continue;
 			}
 
-			const previousComment = comments[index - 1];
+			const firstCommentIndex = index;
 			index += group.length - 1;
 
 			const canAutofix = isSeparatedCommentGroup(sourceCode, group);
-			if (!canAutofix && !canSuggestJoining(sourceCode, group, previousComment, comments[index + 1])) {
+			if (!canAutofix && !canSuggestJoining(sourceCode, group, comments, firstCommentIndex)) {
 				continue;
 			}
 
