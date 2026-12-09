@@ -1,7 +1,6 @@
 import {
 	isEslintDisableOrEnableDirective,
 	getComments,
-	getLineStart,
 	linebreakPattern,
 	normalizeComment,
 	onRoot,
@@ -50,7 +49,9 @@ const isIgnoredCommentText = text =>
 
 const isAtStartOfLine = (sourceCode, comment) => {
 	const [start] = sourceCode.getRange(comment);
-	return sourceCode.text.slice(getLineStart(sourceCode.text, start), start).trim() === '';
+	const {start: {column}} = sourceCode.getLoc(comment);
+	// Some language plugins use one-based columns.
+	return sourceCode.text.slice(Math.max(0, start - column), start).trim() === '';
 };
 
 const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
@@ -118,6 +119,7 @@ const isSeparatedCommentGroup = (sourceCode, comments) =>
 	&& isSeparatedAfterCommentGroup(sourceCode, comments.at(-1));
 
 const hasStandaloneCommentOnLine = (sourceCode, comments, lastCommentIndex, line) => {
+	let firstComment;
 	for (let index = lastCommentIndex; index >= 0 && index < comments.length; index--) {
 		const comment = comments[index];
 		const {start, end} = sourceCode.getLoc(comment);
@@ -125,12 +127,14 @@ const hasStandaloneCommentOnLine = (sourceCode, comments, lastCommentIndex, line
 			break;
 		}
 
-		if (start.line < line || isAtStartOfLine(sourceCode, comment)) {
+		if (start.line < line) {
 			return true;
 		}
+
+		firstComment = comment;
 	}
 
-	return false;
+	return firstComment !== undefined && isAtStartOfLine(sourceCode, firstComment);
 };
 
 const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {

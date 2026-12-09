@@ -607,6 +607,7 @@ test.snapshot({
 
 const codeWithBothCommentGroups = outdent`
 	function getResult() {
+		/* Start with the cached result. */
 		const previousResult = getPreviousResult(); /* Cached. */ // Reuse the cached result.
 		// Sanitize the result so that
 		// possibly-sensitive information stays local.
@@ -693,6 +694,10 @@ test.snapshot({
 // JSONC / JSON5 support
 test.snapshot({
 	valid: [
+		{
+			code: '{} // Keep the previous result\n   // until the request completes.',
+			language: languages.jsonc,
+		},
 		{
 			code: '{\n  // Keep the previous result\u2028  old: 1,\n  // until the request completes.\n}',
 			language: languages.json5,
@@ -810,6 +815,7 @@ test.snapshot({
 		'# A complete YAML sentence.\n# Another complete sentence.',
 		'# A YAML sentence\n\n# separated by a blank line',
 		'key: 1 # An inline YAML comment\n# followed by another comment',
+		'key: value\u2028 # Keep the previous result\n            # until the request completes\nother: 1',
 		'# TODO: Some YAML work\n# FIXME: Other work',
 		'# yamllint disable rule:line-length\n# A separate explanation',
 		'# yamllint enable rule:line-length\n# A separate explanation',
