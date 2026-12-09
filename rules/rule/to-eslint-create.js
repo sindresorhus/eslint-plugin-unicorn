@@ -14,9 +14,10 @@ import UnicornListeners from './unicorn-listeners.js';
 */
 
 // `checkVueTemplate` function will wrap `create` function, there is no need to wrap twice
-const wrappedFunctions = new WeakSet();
+// Use the same marker when a loader evaluates this module more than once.
+const wrappedCreateMarker = Symbol.for('eslint-plugin-unicorn.wrapped-create');
 const markFunctionWrapped = create => {
-	wrappedFunctions.add(create);
+	create[wrappedCreateMarker] = true;
 	return create;
 };
 
@@ -27,7 +28,7 @@ Convert Unicorn style of `create` to ESLint style
 @returns {EslintCreate}
 */
 export default function toEslintCreate(unicornCreate) {
-	if (wrappedFunctions.has(unicornCreate)) {
+	if (Object.hasOwn(unicornCreate, wrappedCreateMarker)) {
 		return unicornCreate;
 	}
 
