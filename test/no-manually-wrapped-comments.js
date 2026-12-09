@@ -664,6 +664,15 @@ test({
 			}],
 		}],
 	}, {
+		code: '// Use the schedules from the\n// Évora office (during winter) unless the\n// local team overrides them.',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '// Use the schedules from the Évora office (during winter) unless the local team overrides them.',
+			}],
+		}],
+	}, {
 		code: '// A comment (with parentheses) that\n// continues here.\nrun();',
 		errors: [{
 			messageId: 'no-manually-wrapped-comments',

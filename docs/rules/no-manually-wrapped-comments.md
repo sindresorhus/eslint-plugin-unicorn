@@ -11,7 +11,7 @@
 
 This rule reports comments that look manually wrapped. End separate comments with `.`, `!`, `?`, `:`, or an emoji-like symbol. Use blank lines between paragraphs in block comments.
 
-For standalone `//` or `#` comments, the rule suggests joins next to code or in prose with simple parenthetical asides. Nearby comments, single-token first lines, extra indentation, and Markdown hard breaks can prevent a suggestion. Joining lines can affect coverage directives that count lines.
+For standalone `//` or `#` comments, the rule suggests joins next to code or when prose surrounds a simple parenthetical on the same line. Nearby comments, single-token first lines, extra indentation, and Markdown hard breaks can prevent a suggestion. Joining lines can affect coverage directives that count lines.
 
 This rule also supports CSS comments when linting with [`@eslint/css`](https://github.com/eslint/css), JSONC and JSON5 comments when linting with [`@eslint/json`](https://github.com/eslint/json), SOML `#` and block comments when linting with [`eslint-soml`](https://github.com/soml-lang/eslint-soml), TOML `#` comments when linting with [`eslint-plugin-toml`](https://github.com/ota-meshi/eslint-plugin-toml), and YAML `#` comments when linting with [`eslint-plugin-yml`](https://github.com/ota-meshi/eslint-plugin-yml).
 
