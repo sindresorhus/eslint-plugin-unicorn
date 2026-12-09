@@ -1,3 +1,4 @@
+import reservedIdentifiers from 'reserved-identifiers';
 import {
 	isEslintDisableOrEnableDirective,
 	getComments,
@@ -18,6 +19,7 @@ const messages = {
 const sentenceEndPattern = /(?:[\p{Extended_Pictographic}!.:?]\p{Variation_Selector}?|\p{RGI_Emoji})$/v;
 // Also treat partial directive prefixes and Emacs modelines without a closing `-*-` as non-prose.
 const directivePrefixPattern = /^(?:[#\/@]|-\*-|eslint(?:$|\s|-)|globals?\b|exported\b|noinspection\b|yamllint(?:$|\s)|(?:c8|istanbul|v8)\s+ignore\b|(?:biome|deno|dprint|oxlint|prettier)-)/v;
+const coverageLineDirectivePattern = /\b(?:node:coverage|c8|v8)\s+ignore\s+next\b/v;
 const protectedLineCommentPrefixPattern = /^(?:#!|\/\/!|#cloud-config)/v;
 const annotationCommentPattern = /^[A-Z]{2,}(?:\([^\)]+\))?:/v;
 const spdxCommentPattern = /^SPDX-/v;
@@ -29,12 +31,19 @@ const urlPattern = /\bhttps?:\/\/|www\./v;
 const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
 // Require prose words on both sides of a words-only parenthetical.
 const proseParentheticalPattern = /(?<!\p{Letter})(\p{Letter}+[\t ]+\p{Letter}+[\t ]+)\(\p{Letter}+(?:[\t ]+\p{Letter}+)+\)(?=,?[\t ]+\p{Letter})/v;
+const proseOpeningPattern = /^\p{Uppercase_Letter}\p{Letter}+[\t ]+\p{Lowercase_Letter}/v;
+const codeOperatorPattern = /^[\p{ID_Continue}$]+[\t ]+(?:as|in|instanceof|satisfies)\b/v;
+const codeKeywords = new Set([...reservedIdentifiers(), 'asserts', 'infer', 'keyof', 'readonly', 'unique']);
 const continuationPattern = /^\p{Lowercase_Letter}[\p{Decimal_Number}\p{Lowercase_Letter}\p{Mark}'\-’]*,?[\t ]+\p{Letter}/v;
 const blockLineEndPattern = new RegExp(`${linebreakPattern.source}|$`, 'gv');
 // CSS treats form feeds as line endings, and Unicode line and paragraph separators as regular characters.
 const cssBlockLineEndPattern = /\r\n|[\n\f\r]|$/gv;
 
 const getCommentText = comment => comment.value.trim();
+
+const startsLikeCode = text => codeKeywords.has(text.split(/[\t ]/v, 1)[0]) || codeOperatorPattern.test(text);
+
+const isJoinedToolingDirective = text => isToolingDirective(text) || coverageLineDirectivePattern.test(text);
 
 const endsWithSentencePunctuation = comment => sentenceEndPattern.test(getCommentText(comment));
 
@@ -155,7 +164,7 @@ const hasStandaloneCommentOnLine = (sourceCode, comments, lastCommentIndex, line
 	return firstComment !== undefined && isAtStartOfLine(sourceCode, firstComment);
 };
 
-const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {
+const canJoinLineComments = (sourceCode, group, comments, firstCommentIndex) => {
 	const [firstComment] = group;
 	const {start} = sourceCode.getLoc(firstComment);
 	const {end} = sourceCode.getLoc(group.at(-1));
@@ -218,7 +227,9 @@ const isBlankLineOrCommentEdge = line => line === undefined || line.text === '';
 // License headers are standard texts that should stay verbatim, including their wrapping.
 const isLicenseLine = ({text}) => copyrightCommentPattern.test(text) || spdxCommentPattern.test(text) || text.startsWith('@license');
 
-function * getBlockCommentProblems(context, comment) {
+const getJoinEdit = (fix, canAutofix) => canAutofix ? {fix} : {suggest: [{messageId: SUGGESTION_ID, fix}]};
+
+function * getBlockCommentProblems(context, comment, canAutofix) {
 	const {sourceCode} = context;
 	const lines = getBlockCommentLines(sourceCode, comment);
 
@@ -258,7 +269,7 @@ function * getBlockCommentProblems(context, comment) {
 		}
 
 		const text = group.map(line => line.text).join(' ');
-		if (isToolingDirective(text)) {
+		if (isJoinedToolingDirective(text)) {
 			continue;
 		}
 
@@ -270,7 +281,7 @@ function * getBlockCommentProblems(context, comment) {
 				end: sourceCode.getLocFromIndex(range[1]),
 			},
 			messageId: MESSAGE_ID,
-			fix: fixer => fixer.replaceTextRange(range, text),
+			...getJoinEdit(fixer => fixer.replaceTextRange(range, text), canAutofix),
 		};
 	}
 }
@@ -283,10 +294,12 @@ const create = context => {
 
 	onRoot(context, function * () {
 		const comments = getComments(context).map(comment => normalizeComment(comment, context));
+		// Coverage tools can recognize directives in raw source, even inside strings.
+		const hasCoverageLineDirective = coverageLineDirectivePattern.test(sourceCode.text);
 
 		for (let index = 0; index < comments.length; index++) {
 			if (isStandaloneMultilineBlockComment(sourceCode, comments[index])) {
-				yield * getBlockCommentProblems(context, comments[index]);
+				yield * getBlockCommentProblems(context, comments[index], !hasCoverageLineDirective);
 				continue;
 			}
 
@@ -311,26 +324,30 @@ const create = context => {
 				continue;
 			}
 
-			// Parenthetical prose is only eligible for suggestions.
-			const canAutofix = isSeparated && group.every(comment => !getCommentText(comment).includes('('));
-			if (!canAutofix && !canSuggestJoining(sourceCode, group, comments, firstCommentIndex)) {
+			const text = group.map(comment => getCommentText(comment)).join(' ');
+			const hasParenthetical = text.includes('(');
+			if ((!isSeparated || hasParenthetical) && !canJoinLineComments(sourceCode, group, comments, firstCommentIndex)) {
 				continue;
 			}
 
-			const text = group.map(comment => getCommentText(comment)).join(' ');
-			if (isToolingDirective(text)) {
+			if (isJoinedToolingDirective(text)) {
 				continue;
 			}
 
 			const [firstComment] = group;
 			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
 			const replacement = `${getLineCommentPrefix(sourceCode.getText(firstComment))} ${text}`;
-			const fix = fixer => fixer.replaceTextRange(range, replacement);
+			// Parenthetical prose is only eligible for suggestions.
+			const canAutofix = !hasCoverageLineDirective && !hasParenthetical
+				&& (isSeparated || (
+					proseOpeningPattern.test(getCommentText(firstComment))
+					&& group.every(comment => !startsLikeCode(getCommentText(comment)))
+				));
 
 			yield {
 				node: firstComment,
 				messageId: MESSAGE_ID,
-				...(canAutofix ? {fix} : {suggest: [{messageId: SUGGESTION_ID, fix}]}),
+				...getJoinEdit(fixer => fixer.replaceTextRange(range, replacement), canAutofix),
 			};
 		}
 	});

@@ -1,5 +1,5 @@
 import outdent from 'outdent';
-import {getTester, languages} from './utils/test.js';
+import {getTester, languages, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
 
@@ -622,6 +622,26 @@ test.snapshot({
 			// This is a local explanation but
 			// it is attached to the statement above
 		`,
+		'// await first\n// await second\nrun();',
+		'// Factory instanceof Constructor\n// result instanceof Type\nrun();',
+		outdent`
+			function getValue() {
+				// Keep the fallback for the caller
+				// return fallback
+				return currentValue;
+			}
+		`,
+		'// Keep the fallback for the caller\n// value instanceof Constructor\nrun();',
+		outdent`
+			if (false) {
+				/* node:coverage ignore next 3 */
+				console.log("ignored");
+				// Keep the previous result
+				// until the request completes.
+				console.log("uncovered");
+			}
+		`,
+		'/* c8 ignore next 3 */\n\n/* Keep the previous result\n   until the request completes. */\nrun();',
 	],
 });
 
@@ -629,8 +649,8 @@ const codeWithBothCommentGroups = outdent`
 	function getResult() {
 		/* Start with the cached result. */
 		const previousResult = getPreviousResult(); /* Cached. */ // Reuse the cached result.
-		// Sanitize the result so that
-		// possibly-sensitive information stays local.
+		// Keep the previous result (when available) until
+		// the request completes.
 		return previousResult; // Return the cached value.
 	}
 
@@ -638,8 +658,29 @@ const codeWithBothCommentGroups = outdent`
 	// comment on one line.
 `;
 
+const issueExample = outdent`
+	const a = 1;
+
+	// Sanitize package contents immediately, so we don't risk propagating
+	// possibly-sensitive fields the user may have in their package.json
+	const b = 2;
+
+	// Sanitize package contents immediately, so we don't risk propagating
+	// possibly-sensitive fields the user may have in their package.json
+
+	const c = 3;
+
+	function foo() {
+		// Sanitize package contents immediately, so we don't risk propagating
+		// possibly-sensitive fields the user may have in their package.json
+		return 1;
+	}
+`;
+
 test({
-	valid: [],
+	valid: [
+		'// Use this marker /* node:coverage\n// ignore next 3 */ when testing.\nrun();',
+	],
 	invalid: [{
 		code: codeWithBothCommentGroups,
 		output: codeWithBothCommentGroups.replace('\n// comment on one line.', ' comment on one line.'),
@@ -647,9 +688,32 @@ test({
 			messageId: 'no-manually-wrapped-comments',
 			suggestions: [{
 				messageId: 'join-comment-lines',
-				output: codeWithBothCommentGroups.replace('\n\t// possibly-sensitive', ' possibly-sensitive'),
+				output: codeWithBothCommentGroups.replace('\n\t// the request completes.', ' the request completes.'),
 			}],
 		}, {messageId: 'no-manually-wrapped-comments'}],
+	}, {
+		code: issueExample,
+		output: issueExample.replaceAll(/\n\t?\/\/ possibly-sensitive/gv, ' possibly-sensitive'),
+		errors: 3,
+	}, {
+		code: 'console.log("/* node:coverage ignore next 3 */");\n// Keep the previous result\n// until the request completes.\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'console.log("/* node:coverage ignore next 3 */");\n// Keep the previous result until the request completes.\nrun();',
+			}],
+		}],
+	}, {
+		code: 'type Source =\n\t// Keep the existing keys for the caller\n\t// keyof Registry\n\tstring;',
+		languageOptions: {parser: parsers.typescript},
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: 'type Source =\n\t// Keep the existing keys for the caller keyof Registry\n\tstring;',
+			}],
+		}],
 	}, {
 		code: '// Documentation\n// for the request handler.',
 		output: '// Documentation for the request handler.',
@@ -683,15 +747,10 @@ test({
 		}],
 	}, {
 		code: '\uFEFF// Keep the previous result\r\n// until the request completes.\r\n{}',
+		output: '\uFEFF// Keep the previous result until the request completes.\r\n{}',
 		language: languages.jsonc.language,
 		plugins: languages.jsonc.plugins,
-		errors: [{
-			messageId: 'no-manually-wrapped-comments',
-			suggestions: [{
-				messageId: 'join-comment-lines',
-				output: '\uFEFF// Keep the previous result until the request completes.\r\n{}',
-			}],
-		}],
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
 		code: '# Use the cached result (when available) for\r\n# the next request.\r\nkey: 1',
 		language: languages.yaml.language,
@@ -711,15 +770,10 @@ test({
 		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
 		code: '# Keep the previous result\n# because, in offline mode,\n# the request can fail.\nvalue: 1',
+		output: '# Keep the previous result because, in offline mode, the request can fail.\nvalue: 1',
 		language: languages.soml.language,
 		plugins: languages.soml.plugins,
-		errors: [{
-			messageId: 'no-manually-wrapped-comments',
-			suggestions: [{
-				messageId: 'join-comment-lines',
-				output: '# Keep the previous result because, in offline mode, the request can fail.\nvalue: 1',
-			}],
-		}],
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
 		code: 'a {}\f/* Keep the previous result\funtil the request completes. */\fb {}',
 		output: 'a {}\f/* Keep the previous result until the request completes. */\fb {}',
