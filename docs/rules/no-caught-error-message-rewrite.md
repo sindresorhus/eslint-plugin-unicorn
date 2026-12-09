@@ -7,9 +7,9 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-Use `new Error(message, {cause: error})` to add context and preserve the original error.
+Use `new Error(message, {cause: error})` to add context and preserve the original error. The rule is opt-in because rewriting `message` can add context while preserving the thrown error’s identity, type, and fields such as `code`.
 
-The rule reports the last direct `message` assignment before rethrowing an unreassigned catch variable in the handler’s execution scope. It scans one block or switch case and stops at a direct `return`, `throw`, `break`, or `continue`. If it reaches the rethrow without a match, it checks branches of the immediately preceding `if` that consist of a single assignment.
+The rule flags the last direct `message` assignment before rethrowing an unreassigned catch variable in its handler. It scans one block or switch case and stops at direct exits. At the rethrow, it falls back to single-assignment branches of the immediately preceding `if`.
 
 ## Examples
 
