@@ -58,9 +58,9 @@ const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
 const isStandaloneProseLineComment = (sourceCode, comment) => {
 	const text = sourceCode.getText(comment);
-	// Parsers can expose hashbangs as line comments or read JS-style comments past a Unicode line break.
+	// Parsers can expose hashbangs as line comments or include source past a line break in the comment.
 	const isLineComment = text.startsWith('#')
-		? !text.startsWith('#!')
+		? !text.startsWith('#!') && !/[\n\r]/v.test(text)
 		: comment.type === 'Line' && !linebreakPattern.test(text);
 
 	return isLineComment

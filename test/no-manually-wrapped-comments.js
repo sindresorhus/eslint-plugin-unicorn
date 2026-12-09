@@ -659,14 +659,14 @@ test({
 		plugins: languages.toml.plugins,
 		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
-		code: '# Keep the previous result\n# until the request completes.\nvalue: 1',
+		code: '# Keep the previous result\n# because, in offline mode,\n# the request can fail.\nvalue: 1',
 		language: languages.soml.language,
 		plugins: languages.soml.plugins,
 		errors: [{
 			messageId: 'no-manually-wrapped-comments',
 			suggestions: [{
 				messageId: 'join-comment-lines',
-				output: '# Keep the previous result until the request completes.\nvalue: 1',
+				output: '# Keep the previous result because, in offline mode, the request can fail.\nvalue: 1',
 			}],
 		}],
 	}, {
@@ -836,6 +836,8 @@ test.snapshot({
 		'# A YAML sentence\n\n# separated by a blank line',
 		'key: 1 # An inline YAML comment\n# followed by another comment',
 		'key: value\u2028 # Keep the previous result\n            # until the request completes\nother: 1',
+		'# Keep the previous result\rold: 1\n# until the request completes.\nnew: 2',
+		'# Keep the previous result\rold: 1\n# until the request completes.\n\nnew: 2',
 		'# TODO: Some YAML work\n# FIXME: Other work',
 		'# yamllint disable rule:line-length\n# A separate explanation',
 		'# yamllint enable rule:line-length\n# A separate explanation',
