@@ -28,8 +28,8 @@ const urlPattern = /\bhttps?:\/\/|www\./v;
 const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
 const continuationPattern = /^\p{Lowercase_Letter}[\p{Decimal_Number}\p{Lowercase_Letter}\p{Mark}'\-’]*,?[\t ]+\p{Letter}/v;
 const blockLineEndPattern = new RegExp(`${linebreakPattern.source}|$`, 'gv');
-// The Unicode separators are not line endings in CSS.
-const cssBlockLineEndPattern = /\r\n|[\n\r]|$/gv;
+// CSS treats form feeds as line endings, and Unicode line and paragraph separators as regular characters.
+const cssBlockLineEndPattern = /\r\n|[\n\f\r]|$/gv;
 
 const getCommentText = comment => comment.value.trim();
 
@@ -79,8 +79,17 @@ const isConsecutiveComment = (sourceCode, firstComment, secondComment) => {
 	const firstCommentLocation = sourceCode.getLoc(firstComment);
 	const secondCommentLocation = sourceCode.getLoc(secondComment);
 
-	return firstCommentLocation.end.line + 1 === secondCommentLocation.start.line
-		&& firstCommentLocation.start.column === secondCommentLocation.start.column;
+	if (
+		firstCommentLocation.end.line + 1 !== secondCommentLocation.start.line
+		|| firstCommentLocation.start.column !== secondCommentLocation.start.column
+	) {
+		return false;
+	}
+
+	const [, firstCommentEnd] = sourceCode.getRange(firstComment);
+	const [secondCommentStart] = sourceCode.getRange(secondComment);
+	// A parser can skip a line ending when counting lines even if it tokenizes the code after it.
+	return sourceCode.text.slice(firstCommentEnd, secondCommentStart).trim() === '';
 };
 
 const isBlankLine = (sourceCode, line) => line < 1 || line > sourceCode.lines.length || sourceCode.lines[line - 1].trim() === '';

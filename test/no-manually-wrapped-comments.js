@@ -658,6 +658,23 @@ test({
 		language: languages.toml.language,
 		plugins: languages.toml.plugins,
 		errors: [{messageId: 'no-manually-wrapped-comments'}],
+	}, {
+		code: '# Keep the previous result\n# until the request completes.\nvalue: 1',
+		language: languages.soml.language,
+		plugins: languages.soml.plugins,
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '# Keep the previous result until the request completes.\nvalue: 1',
+			}],
+		}],
+	}, {
+		code: 'a {}\f/* Keep the previous result\funtil the request completes. */\fb {}',
+		output: 'a {}\f/* Keep the previous result until the request completes. */\fb {}',
+		language: languages.css.language,
+		plugins: languages.css.plugins,
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}],
 });
 
@@ -679,6 +696,7 @@ test.snapshot({
 		'/* A complete sentence. */',
 		'/* A complete sentence.\n   Another complete sentence. */',
 		'/* A wrapped sentence\n\n   separated by a blank line */',
+		'a {}\f/* This is a long comment but\f\ncontinued on another line */',
 		'a { color: red; /* A wrapped sentence\n   after code */ }',
 		'/* TODO: Some work\n   FIXME: Other work */',
 		'/* eslint-disable rule-to-test/no-manually-wrapped-comments */\n/* A wrapped sentence\n   continued here */',
@@ -792,6 +810,8 @@ test.snapshot({
 		'# A wrapped sentence\n#\n# separated by an empty comment',
 		'# A wrapped sentence\n  # with different indentation',
 		'key = 1 # An inline comment\n# followed by another comment',
+		'# Keep the previous result\rold = 1\n# until the request completes.\nnew = 2',
+		'# Keep the previous result\rold = 1\n# until the request completes.\n\nnew = 2',
 		'# TODO: Some work\n# FIXME: Other work',
 		'# - First item\n# - Second item',
 		'# SPDX-License-Identifier: MIT\n# Copyright 2026 Example',
