@@ -118,6 +118,8 @@ test.snapshot({
 			run();
 		`,
 		'// Return the previous result\n// return previousResult;\nrun();',
+		'// highlight-start\nprepare();\n// highlight-end\n// run the request after preparation\nrun();',
+		'const previousResult = 1;\n// ---cut---\n// show the previous result\nconsole.log(previousResult);',
 		outdent`
 			// Example:
 			// show one line
@@ -632,6 +634,10 @@ test({
 				output: codeWithBothCommentGroups.replace('\n\t// possibly-sensitive', ' possibly-sensitive'),
 			}],
 		}, {messageId: 'no-manually-wrapped-comments'}],
+	}, {
+		code: '// Documentation\n// for the request handler.',
+		output: '// Documentation for the request handler.',
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
 		code: '\uFEFF// Keep the previous result\r\n// until the request completes.\r\n{}',
 		language: languages.jsonc.language,

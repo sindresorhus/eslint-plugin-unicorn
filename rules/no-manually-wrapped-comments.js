@@ -150,9 +150,12 @@ const hasStandaloneCommentOnLine = (sourceCode, comments, lastCommentIndex, line
 };
 
 const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {
-	const {start} = sourceCode.getLoc(group[0]);
+	const [firstComment] = group;
+	const {start} = sourceCode.getLoc(firstComment);
 	const {end} = sourceCode.getLoc(group.at(-1));
-	return !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex - 1, start.line - 1)
+	// A single token can be a tooling marker such as `highlight-end` or `---cut---`.
+	return /\s/v.test(getCommentText(firstComment))
+		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex - 1, start.line - 1)
 		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex + group.length, end.line + 1)
 		&& group.slice(1).every(comment => continuationPattern.test(getCommentText(comment)))
 		&& group.every(comment => {
