@@ -48,26 +48,26 @@ const isIgnoredCommentText = text =>
 	|| urlPattern.test(text)
 	|| codeCharacters.some(character => text.includes(character));
 
-const getLinePrefix = (sourceCode, comment) => {
+const isAtStartOfLine = (sourceCode, comment) => {
 	const [start] = sourceCode.getRange(comment);
-	return sourceCode.text.slice(getLineStart(sourceCode.text, start), start);
+	return sourceCode.text.slice(getLineStart(sourceCode.text, start), start).trim() === '';
 };
 
 const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
-const isStandaloneLineComment = (sourceCode, comment) => {
+const isStandaloneProseLineComment = (sourceCode, comment) => {
 	const text = sourceCode.getText(comment);
 	// Parsers can expose a hashbang as a line comment.
 	return (text.startsWith('//') || (text.startsWith('#') && !text.startsWith('#!')))
 		&& isProseText(getCommentText(comment))
-		&& getLinePrefix(sourceCode, comment).trim() === '';
+		&& isAtStartOfLine(sourceCode, comment);
 };
 
 const isStandaloneMultilineBlockComment = (sourceCode, comment) => {
 	const {start, end} = sourceCode.getLoc(comment);
 	return comment.type === 'Block'
 		&& start.line !== end.line
-		&& getLinePrefix(sourceCode, comment).trim() === '';
+		&& isAtStartOfLine(sourceCode, comment);
 };
 
 const isConsecutiveComment = (sourceCode, firstComment, secondComment) => {
@@ -120,7 +120,7 @@ const isStandaloneCommentOnLine = (sourceCode, comment, line) => {
 
 	const {start, end} = sourceCode.getLoc(comment);
 	return start.line <= line && line <= end.line
-		&& (start.line < line || getLinePrefix(sourceCode, comment).trim() === '');
+		&& (start.line < line || isAtStartOfLine(sourceCode, comment));
 };
 
 const canSuggestJoining = (sourceCode, group, previousComment, nextComment) => {
@@ -139,8 +139,8 @@ const canSuggestJoining = (sourceCode, group, previousComment, nextComment) => {
 const isWrappedCommentBoundary = (context, firstComment, secondComment) => {
 	const {sourceCode} = context;
 
-	return isStandaloneLineComment(sourceCode, firstComment)
-		&& isStandaloneLineComment(sourceCode, secondComment)
+	return isStandaloneProseLineComment(sourceCode, firstComment)
+		&& isStandaloneProseLineComment(sourceCode, secondComment)
 		&& !isEslintDisableOrEnableDirective(context, firstComment)
 		&& !isEslintDisableOrEnableDirective(context, secondComment)
 		&& isConsecutiveComment(sourceCode, firstComment, secondComment)

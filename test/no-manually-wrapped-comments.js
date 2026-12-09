@@ -117,6 +117,7 @@ test.snapshot({
 			// const second = 2
 			run();
 		`,
+		'// Return the previous result\n// return previousResult;\nrun();',
 		outdent`
 			// Example:
 			// show one line
@@ -282,6 +283,7 @@ test.snapshot({
 		'/* node:coverage ignore next\n2 */\nrun();',
 		'/* Editor settings: -*- mode: javascript -*-\nThis line explains the settings. */',
 		'/* c8\nignore next */\nrun();',
+		'// c8\n// ignore next 3\nrun();',
 		outdent`
 			switch (value) {
 				case 1:
@@ -590,28 +592,30 @@ test.snapshot({
 	],
 });
 
+const codeWithBothCommentGroups = outdent`
+	function getResult() {
+		const previousResult = getPreviousResult(); // Reuse the cached result.
+		// Sanitize the result so that
+		// possibly-sensitive information stays local.
+		return previousResult; // Return the cached value.
+	}
+
+	// Keep this independent
+	// comment on one line.
+`;
+
 test({
 	valid: [],
 	invalid: [{
-		code: outdent`
-			function getResult() {
-				// Sanitize the result so that
-				// possibly-sensitive information stays local.
-				return previousResult;
-			}
-		`,
+		code: codeWithBothCommentGroups,
+		output: codeWithBothCommentGroups.replace('\n// comment on one line.', ' comment on one line.'),
 		errors: [{
 			messageId: 'no-manually-wrapped-comments',
 			suggestions: [{
 				messageId: 'join-comment-lines',
-				output: outdent`
-					function getResult() {
-						// Sanitize the result so that possibly-sensitive information stays local.
-						return previousResult;
-					}
-				`,
+				output: codeWithBothCommentGroups.replace('\n\t// possibly-sensitive', ' possibly-sensitive'),
 			}],
-		}],
+		}, {messageId: 'no-manually-wrapped-comments'}],
 	}, {
 		code: '// Keep the previous result\r\n// until the request completes.\r\n{}',
 		language: languages.jsonc.language,
