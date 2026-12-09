@@ -273,7 +273,7 @@ const create = context => {
 				continue;
 			}
 
-			const text = group.map(getCommentText).join(' ');
+			const text = group.map(comment => getCommentText(comment)).join(' ');
 			if (isToolingDirective(text)) {
 				continue;
 			}
