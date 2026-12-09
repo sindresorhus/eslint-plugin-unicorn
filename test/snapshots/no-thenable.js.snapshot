@@ -824,14 +824,6 @@ Message:
 
 `;
 
-exports[`no-thenable > invalid(62): const then = 1; export {then} 3`] = `
-
-Message:
-> 1 | const then = 1; export {then}
-    |                         ^^^^ Do not export \`then\`.
-
-`;
-
 exports[`no-thenable > invalid(63): const notThen = 1; export {notThen as then} 1`] = `
 
   1 | const notThen = 1; export {notThen as then}
@@ -853,14 +845,6 @@ exports[`no-thenable > invalid(64): export {then} from \"foo\" 1`] = `
 `;
 
 exports[`no-thenable > invalid(64): export {then} from \"foo\" 2`] = `
-
-Message:
-> 1 | export {then} from "foo"
-    |         ^^^^ Do not export \`then\`.
-
-`;
-
-exports[`no-thenable > invalid(64): export {then} from \"foo\" 3`] = `
 
 Message:
 > 1 | export {then} from "foo"
