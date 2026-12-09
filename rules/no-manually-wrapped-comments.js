@@ -27,6 +27,8 @@ const listCommentPattern = /^(?:[*+\-]\s|\d+(?:\.|\))\s)/v;
 const separatorCommentPattern = /^[#*\-=_~]{3,}$/v;
 const urlPattern = /\bhttps?:\/\/|www\./v;
 const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
+// Require prose words on both sides of a words-only parenthetical.
+const proseParentheticalPattern = /(?<!\p{Letter})(\p{Letter}+[\t ]+\p{Letter}+[\t ]+)\(\p{Letter}+(?:[\t ]+\p{Letter}+)+\)(?=,?[\t ]+\p{Letter})/v;
 const continuationPattern = /^\p{Lowercase_Letter}[\p{Decimal_Number}\p{Lowercase_Letter}\p{Mark}'\-’]*,?[\t ]+\p{Letter}/v;
 const blockLineEndPattern = new RegExp(`${linebreakPattern.source}|$`, 'gv');
 // CSS treats form feeds as line endings, and Unicode line and paragraph separators as regular characters.
@@ -57,6 +59,10 @@ const isAtStartOfLine = (sourceCode, comment) => {
 
 const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
+const isLineCommentProseText = text => isProseText(
+	/^\p{Uppercase_Letter}/v.test(text) ? text.replace(proseParentheticalPattern, '$1') : text,
+);
+
 const isStandaloneProseLineComment = (sourceCode, comment) => {
 	const text = sourceCode.getText(comment);
 	// Parsers can include source past a line break in the comment.
@@ -67,7 +73,7 @@ const isStandaloneProseLineComment = (sourceCode, comment) => {
 	// Some parsers expose hashbangs as line comments. Other tooling also depends on exact markers.
 	return isLineComment
 		&& !protectedLineCommentPrefixPattern.test(text)
-		&& isProseText(getCommentText(comment))
+		&& isLineCommentProseText(getCommentText(comment))
 		&& isAtStartOfLine(sourceCode, comment);
 };
 
@@ -157,7 +163,6 @@ const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {
 	return /\s/v.test(getCommentText(firstComment))
 		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex - 1, start.line - 1)
 		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex + group.length, end.line + 1)
-		&& group.slice(1).every(comment => continuationPattern.test(getCommentText(comment)))
 		&& group.every(comment => {
 			const rawComment = sourceCode.getText(comment);
 			const prefix = getLineCommentPrefix(rawComment);
@@ -301,7 +306,13 @@ const create = context => {
 			const firstCommentIndex = index;
 			index += group.length - 1;
 
-			const canAutofix = isSeparatedCommentGroup(sourceCode, group);
+			const isSeparated = isSeparatedCommentGroup(sourceCode, group);
+			if (!isSeparated && group.slice(1).some(comment => !continuationPattern.test(getCommentText(comment)))) {
+				continue;
+			}
+
+			// Parenthetical prose is only eligible for suggestions.
+			const canAutofix = isSeparated && group.every(comment => !getCommentText(comment).includes('('));
 			if (!canAutofix && !canSuggestJoining(sourceCode, group, comments, firstCommentIndex)) {
 				continue;
 			}

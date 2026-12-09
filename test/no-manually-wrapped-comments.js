@@ -146,7 +146,23 @@ test.snapshot({
 		`,
 		'// This line ends with a Markdown break  \n// and this is a new line.\nrun();',
 		'// This line ends with a Markdown break\\\n// and this is a new line.\nrun();',
-		'// A comment (with parentheses) that\n// continues here.\nrun();',
+		outdent`
+			async function* wrap(inputs) {
+				// for await (const input of inputs)
+				// yield input
+				return;
+			}
+		`,
+		outdent`
+			async function* wrap(inputs) {
+				// for await (const input of inputs) yield input
+				// return latestResult
+				return;
+			}
+		`,
+		'// Factory (key in map) instanceof Function\n// result instanceof Type\nrun();',
+		'// A comment (with nested (parentheses) inside) that\n// continues here.\nrun();',
+		'// A comment that was wrapped by hand (with parens), so it stays\n// wrapped\nconst d = 4;',
 		'/* This is a long comment but I don\'t like long lines. */',
 		outdent`
 			/* This is a long comment.
@@ -639,6 +655,24 @@ test({
 		output: '// Documentation for the request handler.',
 		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}, {
+		code: '// A comment that was wrapped by hand (with parens), so it stays\n// wrapped\n\nconst d = 4;',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '// A comment that was wrapped by hand (with parens), so it stays wrapped\n\nconst d = 4;',
+			}],
+		}],
+	}, {
+		code: '// A comment (with parentheses) that\n// continues here.\nrun();',
+		errors: [{
+			messageId: 'no-manually-wrapped-comments',
+			suggestions: [{
+				messageId: 'join-comment-lines',
+				output: '// A comment (with parentheses) that continues here.\nrun();',
+			}],
+		}],
+	}, {
 		code: '\uFEFF// Keep the previous result\r\n// until the request completes.\r\n{}',
 		language: languages.jsonc.language,
 		plugins: languages.jsonc.plugins,
@@ -650,14 +684,14 @@ test({
 			}],
 		}],
 	}, {
-		code: '# A YAML comment attached\r\n# to the following key\r\nkey: 1',
+		code: '# Use the cached result (when available) for\r\n# the next request.\r\nkey: 1',
 		language: languages.yaml.language,
 		plugins: languages.yaml.plugins,
 		errors: [{
 			messageId: 'no-manually-wrapped-comments',
 			suggestions: [{
 				messageId: 'join-comment-lines',
-				output: '# A YAML comment attached to the following key\r\nkey: 1',
+				output: '# Use the cached result (when available) for the next request.\r\nkey: 1',
 			}],
 		}],
 	}, {

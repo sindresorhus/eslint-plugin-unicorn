@@ -9,9 +9,9 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-This rule reports consecutive line comments and lines within block comments that look like one manually wrapped sentence. End intentionally separate comments with sentence punctuation, `:`, or an emoji-like symbol, or separate paragraphs inside a block comment with a blank line.
+This rule reports comments that look manually wrapped. End separate comments with `.`, `!`, `?`, `:`, or an emoji-like symbol. Use blank lines between paragraphs in block comments.
 
-The rule offers an editor suggestion for a group of standalone `//` or `#` comments next to code. A comment at the start of either neighboring line, or a block comment that continues onto the preceding line, prevents the suggestion. Joining lines can affect tooling that counts source lines, such as coverage directives. The first comment must contain whitespace within its text, since a single word or symbol can be a tooling marker. Each continuation must start with a lowercase word followed by another word. The suggestion skips extra indentation after the comment marker and Markdown hard line breaks.
+For standalone `//` or `#` comments, the rule suggests joins next to code or in prose with simple parenthetical asides. Nearby comments, single-token first lines, extra indentation, and Markdown hard breaks can prevent a suggestion. Joining lines can affect coverage directives that count lines.
 
 This rule also supports CSS comments when linting with [`@eslint/css`](https://github.com/eslint/css), JSONC and JSON5 comments when linting with [`@eslint/json`](https://github.com/eslint/json), SOML `#` and block comments when linting with [`eslint-soml`](https://github.com/soml-lang/eslint-soml), TOML `#` comments when linting with [`eslint-plugin-toml`](https://github.com/ota-meshi/eslint-plugin-toml), and YAML `#` comments when linting with [`eslint-plugin-yml`](https://github.com/ota-meshi/eslint-plugin-yml).
 
@@ -22,8 +22,8 @@ The rule skips the following comment patterns.
 - Machine-readable [SPDX](https://spdx.dev/learn/handling-license-info/) tags, for example `SPDX-License-Identifier`.
 - Copyright headers, for example `© 2026 …` and `Copyright 2026 …`. A block comment that contains a copyright, SPDX, or `@license` line is treated as a license header and ignored entirely.
 - Editor hints, for example `vim: …`, `-*- … -*-`, `language=HTML`, `region`, and `<editor-fold …>`.
-- Lines that start with exact markers, for example a hashbang (`#!`), an esbuild legal notice (`//!`), or a cloud-init header (`#cloud-config`).
-- List items, separators, URLs, and comments containing code characters.
+- Hashbangs (`#!`), esbuild legal notices (`//!`), and cloud-init headers (`#cloud-config`).
+- List items, separators, URLs, and code-like comments.
 
 ## Examples
 
@@ -45,12 +45,12 @@ The rule skips the following comment patterns.
 ```js
 // ❌
 
-// Keep the previous result
-// until the request completes.
+// Keep the previous result (when available) until
+// the request completes.
 display(previousResult);
 
 // ✅
-// Keep the previous result until the request completes.
+// Keep the previous result (when available) until the request completes.
 display(previousResult);
 ```
 
@@ -85,4 +85,4 @@ display(previousResult);
 /* This is a long comment but I don't like long lines */
 ```
 
-Code samples and ASCII diagrams without code characters can resemble prose and may be reported.
+Code samples and ASCII diagrams can resemble prose and may be reported.
