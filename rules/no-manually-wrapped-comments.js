@@ -28,7 +28,7 @@ const structuredCommentPattern = /^(?:language=\S+|(?:end)?region(?:$|\s)|<\/?ed
 const listCommentPattern = /^(?:[*+\-]\s|\d+(?:\.|\))\s)/v;
 const separatorCommentPattern = /^[#*\-=_~]{3,}$/v;
 const urlPattern = /\bhttps?:\/\/|www\./v;
-const codeCharacters = ['`', '{', '}', '(', ')', '[', ']'];
+const codeMarkers = ['`', '{', '}', '(', ')', '[', ']', '/*', '*/'];
 // Require prose words on both sides of a words-only parenthetical.
 const proseParentheticalPattern = /(?<!\p{Letter})(\p{Letter}+[\t ]+\p{Letter}+[\t ]+)\(\p{Letter}+(?:[\t ]+\p{Letter}+)+\)(?=,?[\t ]+\p{Letter})/v;
 const proseOpeningPattern = /^\p{Uppercase_Letter}\p{Letter}+[\t ]+\p{Lowercase_Letter}/v;
@@ -43,8 +43,6 @@ const getCommentText = comment => comment.value.trim();
 
 const startsLikeCode = text => codeKeywords.has(text.split(/[\t ]/v, 1)[0]) || codeOperatorPattern.test(text);
 
-const isJoinedToolingDirective = text => isToolingDirective(text) || coverageLineDirectivePattern.test(text);
-
 const endsWithSentencePunctuation = comment => sentenceEndPattern.test(getCommentText(comment));
 
 const isIgnoredCommentText = text =>
@@ -57,7 +55,7 @@ const isIgnoredCommentText = text =>
 	|| listCommentPattern.test(text)
 	|| separatorCommentPattern.test(text)
 	|| urlPattern.test(text)
-	|| codeCharacters.some(character => text.includes(character));
+	|| codeMarkers.some(marker => text.includes(marker));
 
 const isAtStartOfLine = (sourceCode, comment) => {
 	const [start] = sourceCode.getRange(comment);
@@ -269,7 +267,7 @@ function * getBlockCommentProblems(context, comment, canAutofix) {
 		}
 
 		const text = group.map(line => line.text).join(' ');
-		if (isJoinedToolingDirective(text)) {
+		if (isToolingDirective(text)) {
 			continue;
 		}
 
@@ -330,7 +328,7 @@ const create = context => {
 				continue;
 			}
 
-			if (isJoinedToolingDirective(text)) {
+			if (isToolingDirective(text)) {
 				continue;
 			}
 

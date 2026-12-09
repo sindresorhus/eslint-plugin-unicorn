@@ -680,6 +680,8 @@ const issueExample = outdent`
 test({
 	valid: [
 		'// Use this marker /* node:coverage\n// ignore next 3 */ when testing.\nrun();',
+		'// Use this marker /* node:coverage\n// disable */ when testing.\n\nrun();',
+		'// Use /* node:coverage disable */ during setup\n// then use /* node:coverage enable */ before running.\nrun();',
 	],
 	invalid: [{
 		code: codeWithBothCommentGroups,
