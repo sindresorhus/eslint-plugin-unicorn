@@ -9,6 +9,8 @@ import {
 	hasCommentInRange,
 	hasPossibleSideEffect,
 	isNodeMatchesNameOrPath,
+	isGlobalIdentifier,
+	isGlobalNameAvailable,
 	isParenthesized,
 	isTypeScriptFile,
 	needsSemicolon,
@@ -22,6 +24,7 @@ import {
 	isMethodCall,
 	isUndefined,
 } from './ast/index.js';
+import {removeStatement} from './fix/index.js';
 import builtinErrors from './shared/builtin-errors.js';
 
 const MESSAGE_ID_INVALID_EXPORT = 'invalidExport';
@@ -31,6 +34,8 @@ const MESSAGE_ID_MISSING_OPTIONS_PARAMETER = 'missingOptionsParameter';
 const MESSAGE_ID_INVALID_OPTIONS_PARAMETER = 'invalidOptionsParameter';
 const MESSAGE_ID_PASS_MESSAGE_TO_SUPER = 'passMessageToSuper';
 const MESSAGE_ID_PASS_OPTIONS_TO_SUPER = 'passOptionsToSuper';
+const MESSAGE_ID_PREFER_PROTOTYPE_NAME = 'preferPrototypeName';
+const MESSAGE_ID_MOVE_NAME_TO_PROTOTYPE = 'moveNameToPrototype';
 const messages = {
 	[MESSAGE_ID_INVALID_EXPORT]: 'Exported error name should match error class',
 	[MESSAGE_ID_DO_NOT_PASS_MESSAGE_TO_SUPER]: 'Do not pass the error message to `super()` when the class defines a `message` accessor.',
@@ -39,6 +44,8 @@ const messages = {
 	[MESSAGE_ID_INVALID_OPTIONS_PARAMETER]: 'Error constructors should use a non-rest parameter named `options`.',
 	[MESSAGE_ID_PASS_MESSAGE_TO_SUPER]: 'Pass the error message to `super()` as the first argument.',
 	[MESSAGE_ID_PASS_OPTIONS_TO_SUPER]: 'Pass `options` to `super()` as the second argument.',
+	[MESSAGE_ID_PREFER_PROTOTYPE_NAME]: 'Prefer a non-enumerable `name` property on the error prototype.',
+	[MESSAGE_ID_MOVE_NAME_TO_PROTOTYPE]: 'Move `name` to the error prototype.',
 };
 
 const nameRegexp = /^(?:[A-Z][\da-z]*)*Error$/;
@@ -46,6 +53,12 @@ const nameRegexp = /^(?:[A-Z][\da-z]*)*Error$/;
 const errorBasesWithoutStandardOptions = new Set(['AggregateError', 'SuppressedError']);
 
 const getClassName = name => upperFirst(name).replace(/(?:error)?$/i, 'Error');
+
+const getPrototypeNameBlock = (name, indent, context) => {
+	const linebreak = getLinebreak(context);
+	const descriptor = `Object.defineProperty(this.prototype, 'name', {value: '${name}', writable: true, configurable: true});`;
+	return `static {${linebreak}${indent}${getIndentUnit(context)}${descriptor}${linebreak}${indent}}`;
+};
 
 // The name property is inserted right after the class body `{`, so it follows the file's line ending and indentation
 const getNameProperty = (className, classNode, context) => {
@@ -58,7 +71,12 @@ const getNameProperty = (className, classNode, context) => {
 		: getLineIndent(classNode, context) + getIndentUnit(context);
 	// The text is inserted right after the class body `{`, the rest of the body keeps its own line break
 	const hasOwnLineBreak = sourceCode.text.startsWith(linebreak, sourceCode.getRange(classNode.body)[0] + 1);
-	return `${linebreak}${indent}name = '${className}';${hasOwnLineBreak ? '' : linebreak + getLineIndent(classNode, context)}`;
+	const nameProperty = canUsePrototypeName(classNode, context)
+		&& !classNode.decorators?.length
+		&& !hasConflictingNameMember(classNode, -1, context)
+		? getPrototypeNameBlock(className, indent, context)
+		: `name = '${className}';`;
+	return `${linebreak}${indent}${nameProperty}${hasOwnLineBreak ? '' : linebreak + getLineIndent(classNode, context)}`;
 };
 
 const getSuperClassName = superClass => {
@@ -81,16 +99,32 @@ const hasValidSuperClass = node => {
 	return Boolean(superClassName) && nameRegexp.test(superClassName);
 };
 
-const isNativeErrorBaseWithStandardOptions = node => {
-	const superClass = unwrapTypeScriptExpression(node.superClass);
+const getNativeErrorBaseName = superClass => {
 	const superClassName = getSuperClassName(superClass);
 
-	return builtinErrors.includes(superClassName)
-		&& !errorBasesWithoutStandardOptions.has(superClassName)
+	if (builtinErrors.includes(superClassName)
 		&& (
 			superClass.type === 'Identifier'
 			|| isNodeMatchesNameOrPath(superClass, `globalThis.${superClassName}`)
-		);
+		)) {
+		return superClassName;
+	}
+};
+
+const hasStandardErrorOptions = node => {
+	const name = getNativeErrorBaseName(unwrapTypeScriptExpression(node.superClass));
+	return name !== undefined && !errorBasesWithoutStandardOptions.has(name);
+};
+
+const canUsePrototypeName = (classNode, context) => {
+	if (!context.options[0].checkNamePlacement || context.languageOptions.ecmaVersion < 2022) {
+		return false;
+	}
+
+	const superClass = unwrapTypeScriptExpression(classNode.superClass);
+	return getNativeErrorBaseName(superClass) !== undefined
+		&& isGlobalIdentifier(superClass.type === 'MemberExpression' ? superClass.object : superClass, context)
+		&& isGlobalNameAvailable('Object', classNode, context);
 };
 
 const isSuperExpression = node =>
@@ -256,6 +290,9 @@ const getParameterIdentifier = parameter => {
 		return parameter.left;
 	}
 };
+
+const isNameParameterProperty = parameter =>
+	parameter.type === 'TSParameterProperty' && getParameterIdentifier(parameter)?.name === 'name';
 
 const isOptionsIdentifier = node =>
 	getParameterIdentifier(unwrapTypeScriptExpression(node))?.name === 'options';
@@ -591,9 +628,7 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 	}
 
 	const nameAssignment = constructorBody.findLast(bodyNode => isNameAssignment(bodyNode, 'this'));
-	const nameParameterProperty = constructor.value.params.find(parameter =>
-		parameter.type === 'TSParameterProperty' && getParameterIdentifier(parameter)?.name === 'name',
-	);
+	const nameParameterProperty = constructor.value.params.find(parameter => isNameParameterProperty(parameter));
 	const effectiveNameValue = nameAssignment?.expression.right ?? nameParameterProperty ?? nameValue;
 	const invalidNameProblem = getInvalidNameProblem(effectiveNameValue, constructorBodyNode, name);
 
@@ -610,6 +645,121 @@ function * getConstructorBodyProblems(context, constructor, errorDefinition) {
 	if (errorOptionsProblem) {
 		yield errorOptionsProblem;
 	}
+}
+
+const isOtherInstanceAssignment = (statement, context) => {
+	if (!isAssignmentStatement(statement)) {
+		return false;
+	}
+
+	const {left, right} = statement.expression;
+	if (!isMemberExpression(left) || left.object.type !== 'ThisExpression') {
+		return false;
+	}
+
+	const property = getPropertyName(left);
+	return typeof property === 'string' && property !== 'name' && property !== '__proto__' && !hasPossibleSideEffect(right, context);
+};
+
+const hasConflictingNameMember = (classNode, nameFieldIndex, context) => {
+	const {body} = classNode.body;
+	return body.some((member, index) => {
+		if (index === nameFieldIndex) {
+			return false;
+		}
+
+		const isField = member.type === 'PropertyDefinition' || member.type === 'AccessorProperty';
+		const propertyName = member.computed ? getPropertyName(member) : undefined;
+		return member.type === 'StaticBlock'
+			|| member.decorators?.length > 0
+			|| (isField && (member.static || index < nameFieldIndex || (member.value && hasPossibleSideEffect(member.value, context))))
+			|| propertyName === null
+			|| propertyName === 'name'
+			|| (member.key && isNameKey(member.key, member.computed));
+	});
+};
+
+function getConstructorAssignments(constructor) {
+	if (!constructor) {
+		return [];
+	}
+
+	const [superCall, ...assignments] = constructor.value.body?.body ?? [];
+	if (superCall && isSuperExpression(superCall) && constructor.value.params.every(parameter => !isNameParameterProperty(parameter))) {
+		return assignments;
+	}
+}
+
+function getPrototypeNameNode(context, classNode, nameField, constructor) {
+	const {sourceCode} = context;
+	const assignments = getConstructorAssignments(constructor);
+	const {body} = classNode.body;
+	const nameFieldIndex = nameField ? body.indexOf(nameField) : body.length;
+	if (!assignments || classNode.decorators?.length > 0 || hasConflictingNameMember(classNode, nameFieldIndex, context)) {
+		return;
+	}
+
+	const [firstAssignment] = assignments;
+	const nameAssignment = !nameField && firstAssignment && isNameAssignment(firstAssignment, 'this') ? firstAssignment : undefined;
+	if ((!nameField && !nameAssignment) || assignments.some(statement => statement !== nameAssignment && !isOtherInstanceAssignment(statement, context))) {
+		return;
+	}
+
+	// Keep explicit TypeScript field declarations and decorators in place.
+	if (nameField && (
+		nameField.typeAnnotation
+		|| sourceCode.getFirstToken(nameField).value !== (nameField.computed ? '[' : sourceCode.getFirstToken(nameField.key).value)
+	)) {
+		return;
+	}
+
+	const value = nameField ? nameField.value : nameAssignment.expression.right;
+	if (getStaticStringValue(value) === classNode.id.name) {
+		return nameField ?? nameAssignment;
+	}
+}
+
+function getPrototypeNameProblem(context, classNode, nameField, constructor) {
+	const {sourceCode} = context;
+	const {name} = classNode.id;
+	if (name !== getClassName(name) || !canUsePrototypeName(classNode, context)) {
+		return;
+	}
+
+	const node = getPrototypeNameNode(context, classNode, nameField, constructor);
+	if (!node) {
+		return;
+	}
+
+	const member = nameField ?? constructor;
+	const problem = {node, messageId: MESSAGE_ID_PREFER_PROTOTYPE_NAME};
+	const firstLine = sourceCode.getLoc(member).start.line;
+	const lastLine = sourceCode.getLoc(node).end.line;
+	if (
+		sourceCode.getCommentsBefore(member).length > 0
+		|| sourceCode.getAllComments().some(comment => {
+			const {start, end} = sourceCode.getLoc(comment);
+			return start.line <= lastLine && end.line >= firstLine - 1;
+		})
+	) {
+		return problem;
+	}
+
+	problem.suggest = [{
+		messageId: MESSAGE_ID_MOVE_NAME_TO_PROTOTYPE,
+		* fix(fixer) {
+			const indent = getLineIndent(member, context);
+			const block = getPrototypeNameBlock(name, indent, context);
+			if (nameField) {
+				yield fixer.replaceText(nameField, block);
+				return;
+			}
+
+			yield fixer.insertTextBefore(constructor, `${block}${getLinebreak(context)}${indent}`);
+			yield removeStatement(node, context, fixer);
+		},
+	}];
+	return problem;
 }
 
 function * customErrorDefinition(context, node) {
@@ -632,6 +782,11 @@ function * customErrorDefinition(context, node) {
 	const constructor = body.find(classNode => classNode.kind === 'constructor' && classNode.value.body)
 		?? body.find(classNode => classNode.kind === 'constructor');
 	const nameField = body.findLast(member => member.type === 'PropertyDefinition' && !member.static && isNameKey(member.key, member.computed));
+	const prototypeNameProblem = getPrototypeNameProblem(context, node, nameField, constructor);
+	if (prototypeNameProblem) {
+		yield prototypeNameProblem;
+	}
+
 	// Methods and auto-accessors replace earlier getters. A setter only adds the setter to the accessor pair.
 	const nameMember = body.findLast(member =>
 		(member.type === 'AccessorProperty' || (member.type === 'MethodDefinition' && member.kind !== 'set'))
@@ -690,7 +845,7 @@ function * customErrorDefinition(context, node) {
 		nameValue,
 		hasMessageGetter,
 		hasMessageSetter,
-		checkOptions: name === className && isNativeErrorBaseWithStandardOptions(node),
+		checkOptions: name === className && hasStandardErrorOptions(node),
 	});
 }
 
@@ -757,6 +912,18 @@ const config = {
 			recommended: false,
 		},
 		fixable: 'code',
+		hasSuggestions: true,
+		schema: [{
+			type: 'object',
+			additionalProperties: false,
+			properties: {
+				checkNamePlacement: {
+					type: 'boolean',
+					description: 'Whether to prefer a non-enumerable prototype name for direct subclasses of built-in errors.',
+				},
+			},
+		}],
+		defaultOptions: [{checkNamePlacement: false}],
 		messages,
 		languages: [
 			'js/js',
