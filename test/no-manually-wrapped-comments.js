@@ -630,14 +630,14 @@ test({
 			}],
 		}, {messageId: 'no-manually-wrapped-comments'}],
 	}, {
-		code: '// Keep the previous result\r\n// until the request completes.\r\n{}',
+		code: '\uFEFF// Keep the previous result\r\n// until the request completes.\r\n{}',
 		language: languages.jsonc.language,
 		plugins: languages.jsonc.plugins,
 		errors: [{
 			messageId: 'no-manually-wrapped-comments',
 			suggestions: [{
 				messageId: 'join-comment-lines',
-				output: '// Keep the previous result until the request completes.\r\n{}',
+				output: '\uFEFF// Keep the previous result until the request completes.\r\n{}',
 			}],
 		}],
 	}, {
@@ -651,6 +651,24 @@ test({
 				output: '# A YAML comment attached to the following key\r\nkey: 1',
 			}],
 		}],
+	}, {
+		code: '# This uses a Unicode\u2028line separator\n# while setting up the request.\n\nvalue = 1',
+		output: '# This uses a Unicode\u2028line separator while setting up the request.\n\nvalue = 1',
+		language: languages.toml.language,
+		plugins: languages.toml.plugins,
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
+	}],
+});
+
+test({
+	testerOptions: {languageOptions: {sourceType: 'script'}},
+	valid: [
+		'"use strict";\n\n<!-- Keep the previous result\n<!-- until the request completes.\nrun();',
+	],
+	invalid: [{
+		code: '"use strict";\n\n<!-- Keep the previous result\n<!-- until the request completes.\n\nrun();',
+		output: '"use strict";\n\n// Keep the previous result until the request completes.\n\nrun();',
+		errors: [{messageId: 'no-manually-wrapped-comments'}],
 	}],
 });
 
@@ -675,6 +693,14 @@ test.snapshot({
 // JSONC / JSON5 support
 test.snapshot({
 	valid: [
+		{
+			code: '{\n  // Keep the previous result\u2028  old: 1,\n  // until the request completes.\n}',
+			language: languages.json5,
+		},
+		{
+			code: '{\n\n  // Keep the previous result\u2029  old: 1,\n  // until the request completes.\n\n}',
+			language: languages.json5,
+		},
 		// A single comment is valid
 		{
 			code: outdent`

@@ -57,8 +57,12 @@ const isProseText = text => text.length > 0 && !isIgnoredCommentText(text);
 
 const isStandaloneProseLineComment = (sourceCode, comment) => {
 	const text = sourceCode.getText(comment);
-	// Parsers can expose a hashbang as a line comment.
-	return (text.startsWith('//') || (text.startsWith('#') && !text.startsWith('#!')))
+	// Parsers can expose hashbangs as line comments or read JS-style comments past a Unicode line break.
+	const isLineComment = text.startsWith('#')
+		? !text.startsWith('#!')
+		: comment.type === 'Line' && !linebreakPattern.test(text);
+
+	return isLineComment
 		&& isProseText(getCommentText(comment))
 		&& isAtStartOfLine(sourceCode, comment);
 };
@@ -80,11 +84,11 @@ const isConsecutiveComment = (sourceCode, firstComment, secondComment) => {
 
 const isBlankLine = (sourceCode, line) => line < 1 || line > sourceCode.lines.length || sourceCode.lines[line - 1].trim() === '';
 
-const getLineCommentPrefix = (sourceCode, comment) => sourceCode.getText(comment).startsWith('#') ? '#' : '//';
+const getLineCommentPrefix = text => text.startsWith('#') ? '#' : '//';
 
 const getLineCommentText = (sourceCode, comment, lineText) => {
 	const trimmedLineText = lineText.trim();
-	const prefix = getLineCommentPrefix(sourceCode, comment);
+	const prefix = getLineCommentPrefix(sourceCode.getText(comment));
 	return trimmedLineText.startsWith(prefix) ? trimmedLineText.slice(prefix.length).trim() : undefined;
 };
 
@@ -136,9 +140,13 @@ const canSuggestJoining = (sourceCode, group, comments, firstCommentIndex) => {
 		&& !hasStandaloneCommentOnLine(sourceCode, comments, firstCommentIndex + group.length, end.line + 1)
 		&& group.slice(1).every(comment => continuationPattern.test(getCommentText(comment)))
 		&& group.every(comment => {
-			const rawText = sourceCode.getText(comment).slice(getLineCommentPrefix(sourceCode, comment).length);
+			const rawComment = sourceCode.getText(comment);
+			const prefix = getLineCommentPrefix(rawComment);
+			const rawText = rawComment.slice(prefix.length);
 			// Preserve explicit indentation and Markdown hard line breaks.
-			return !/^(?:\t| [\t ])|(?: {2}|\\)$/v.test(rawText) && !/=|;$/v.test(getCommentText(comment));
+			return rawComment.startsWith(prefix)
+				&& !/^(?:\t| [\t ])|(?: {2}|\\)$/v.test(rawText)
+				&& !/=|;$/v.test(getCommentText(comment));
 		});
 };
 
@@ -286,7 +294,7 @@ const create = context => {
 
 			const [firstComment] = group;
 			const range = [sourceCode.getRange(firstComment)[0], sourceCode.getRange(group.at(-1))[1]];
-			const replacement = `${getLineCommentPrefix(sourceCode, firstComment)} ${text}`;
+			const replacement = `${getLineCommentPrefix(sourceCode.getText(firstComment))} ${text}`;
 			const fix = fixer => fixer.replaceTextRange(range, replacement);
 
 			yield {
