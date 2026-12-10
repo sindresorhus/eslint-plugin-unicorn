@@ -38,6 +38,7 @@ test({
 		'const method = Symbol.iterator; const alias = method; { const method = "values"; [1, 2][alias]().flatMap(function (value) { return [value * 2]; }).toArray(); }',
 		'const values = condition ? Iterator.from([1]) : [2]; const result = [...values.flatMap((value, index) => [value + index])];',
 		'const values = condition ? Iterator.from([1]) : undefined; const result = [...(values ?? []).flatMap((value, index) => [value + index])];',
+		'const items = condition ? [1] : {flatMap(callback) { return callback(1, 0).flat(); }}; items.flatMap((value, index) => [value + index]);',
 		'[1, 2][Symbol.iterator]().flatMap(function (value) { return [value * 2]; }).toArray();',
 		'const method = Symbol.iterator; const iterator = [1, 2][method](); iterator.flatMap(value => [value * 2]);',
 		'iterator.flatMap(function (value) { return [value * 2]; }).filter(Boolean).map(value => value).toArray();',
@@ -55,6 +56,11 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => [value + index]); }',
+			output: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => value + index); }',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
 		{
 			code: '[1, 2].flatMap(function (value) { return [value * 2]; }).toArray();',
 			output: '[1, 2].flatMap(function (value) { return value * 2; }).toArray();',
@@ -160,6 +166,22 @@ test.snapshot({
 		'new Set().flatMap(value => [value]);',
 		'new Set().filter(value => value.active).flatMap(value => [value]);',
 		typeAware('interface Collection {flatMap(callback: (value: string) => string[]): string[]} declare const collection: Collection; collection.flatMap(value => [value]);'),
+		typeAware(outdent`
+			interface Items extends ReadonlyArray<number> {
+				flatMap<U, This = undefined>(callback: (this: This, value: number, index: number, array: number[]) => readonly U[], thisArg?: This): U[];
+			}
+			const holder: {items: Items} = {items: [1, 2]};
+			holder.items.flatMap((value, index) => index ? [value] : []);
+		`),
+		typeAware(outdent`
+			interface PlainItems extends ReadonlyArray<number> {kind: 'plain'}
+			interface StrictItems extends ReadonlyArray<number> {
+				kind: 'strict';
+				flatMap<U, This = undefined>(callback: (this: This, value: number, index: number, array: number[]) => readonly U[], thisArg?: This): U[];
+			}
+			declare const holder: {items: PlainItems | StrictItems};
+			holder.items.flatMap((value: number, index: number) => index ? [value] : []);
+		`),
 		typeAware(outdent`
 			interface Items extends ReadonlyArray<number> {extra: boolean}
 			interface Collection {

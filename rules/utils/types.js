@@ -171,9 +171,22 @@ function withTypeInformation(node, context, callback) {
 	}
 }
 
+function hasCustomMethodSignatures(call, context) {
+	return withTypeInformation(call.callee, context, ({type, program}) => {
+		const methodType = type.getNonNullableType();
+		// A combined union signature can hide declarations from other members.
+		const members = methodType.isUnion() ? methodType.types : [methodType];
+		return members.some(member => member.getCallSignatures().some(signature => {
+			const declaration = signature.getDeclaration();
+			return declaration !== undefined && !program.isSourceFileDefaultLibrary(declaration.getSourceFile());
+		}));
+	}) ?? false;
+}
+
 export {
 	getBaseTypes,
 	getTypeSymbol,
+	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
 	isConstEnumSymbol,

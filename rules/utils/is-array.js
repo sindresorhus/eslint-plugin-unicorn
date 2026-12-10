@@ -4,6 +4,7 @@ import typedArray from '../shared/typed-array.js';
 import {
 	createTypeCheckers,
 	nonTarget,
+	nullish,
 	target,
 	unknown,
 } from './type-helpers.js';
@@ -101,6 +102,10 @@ const isNonArrayNode = node =>
 const getStaticType = (value, node) => {
 	if (Array.isArray(value)) {
 		return target;
+	}
+
+	if (value === null || value === undefined) {
+		return nullish;
 	}
 
 	return node.type === 'Identifier' || node.type === 'MemberExpression'

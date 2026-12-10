@@ -1,5 +1,5 @@
 import {fixSpaceAroundKeyword} from './fix/index.js';
-import {arrayMethodsWithTypePredicates, getArrayPredicateMethod, hasCustomArrayPredicateSignatures} from './shared/array-predicate-methods.js';
+import {arrayMethodsWithTypePredicates, getArrayPredicateMethod} from './shared/array-predicate-methods.js';
 import {
 	getCommentSafeProblem,
 	getConciseArrowBodyText,
@@ -8,6 +8,7 @@ import {
 	getJSDocumentReturnType,
 	getParenthesizedRange,
 	getParenthesizedText,
+	hasCustomMethodSignatures,
 	hasJavaScriptTypeAnnotations,
 	hasJSDocumentExpressionType,
 	hasOptionalChainElement,
@@ -183,7 +184,7 @@ const create = context => {
 
 		const argument = getCastArgument(callback, cast, context);
 		const call = callback.parent;
-		if (!argument || isKnownNonIndexedCollection(call.callee.object, context) || hasCustomArrayPredicateSignatures(call, context)) {
+		if (!argument || isKnownNonIndexedCollection(call.callee.object, context) || hasCustomMethodSignatures(call, context)) {
 			return;
 		}
 

@@ -247,6 +247,7 @@ export {
 export {
 	getBaseTypes,
 	getTypeSymbol,
+	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
 	isOptionalSymbol,

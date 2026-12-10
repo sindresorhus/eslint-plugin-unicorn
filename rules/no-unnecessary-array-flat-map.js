@@ -9,6 +9,7 @@ import {
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
+	hasCustomMethodSignatures,
 	hasTypeArguments,
 	isParenthesized,
 	isSameIdentifier,
@@ -79,15 +80,20 @@ const isFilterCallExpression = node => isMethodCall(node, {
 	computed: false,
 });
 
-const typeCheckedReceiverOptions = {
-	useTypeInformationOnly: true,
+const receiverTypeOptions = {
+	allowNullishInMixedUnion: true,
 	treatMixedUnionAsNonTarget: true,
+};
+
+const typeCheckedReceiverOptions = {
+	...receiverTypeOptions,
+	useTypeInformationOnly: true,
 };
 
 const getReceiverType = (node, context) => {
 	// Use the type at this call site, after narrowing and declaration merging.
 	const type = getIndexedCollectionType(node, context, typeCheckedReceiverOptions);
-	return type === unknown ? getIndexedCollectionType(node, context) : type;
+	return type === unknown ? getIndexedCollectionType(node, context, receiverTypeOptions) : type;
 };
 
 const isTypeScriptVueSfc = sourceCode => {
@@ -322,7 +328,7 @@ function isFlatMapCall(flatMapCallExpression, context) {
 
 	const receiver = flatMapCallExpression.callee.object;
 	const receiverType = getReceiverType(receiver, context);
-	if (receiverType === nonTarget) {
+	if (receiverType === nonTarget || hasCustomMethodSignatures(flatMapCallExpression, context)) {
 		return false;
 	}
 
