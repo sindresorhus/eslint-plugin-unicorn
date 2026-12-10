@@ -38,6 +38,8 @@ ruleTest({
 			'/* !rtl:ignore */',
 			'/* @vite-ignore */',
 			'/* #region Layout */',
+			'/* Display options. Vim: set list: */',
+			'/* Allow the name with spellchecker: ignore example */',
 			'/* webpackChunkName: "details" */',
 		].map(boundary => `/* First. */\n${boundary}\n/* Second. */`),
 		'/* First. */\n  /* Second. */',
@@ -45,6 +47,7 @@ ruleTest({
 		'/* First. */\n/* Second. */ doSomething();',
 		'/*\nFirst.\nSecond.\n*/\n/* Third. */',
 		'/* v8 */\n/* ignore next */',
+		'/* node:coverage */\n/* ignore file for this module. */',
 		{
 			code: '/* Notes on @jsx*/\n/* h */\nconst view = <div />;',
 			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
