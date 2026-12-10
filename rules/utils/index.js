@@ -118,6 +118,7 @@ export {default as isFunctionSelfUsedInside} from './is-function-self-used-insid
 export {default as isKnownNonIterable} from './is-known-non-iterable.js';
 export {
 	default as isArray,
+	getIndexedCollectionType,
 	isIndexedCollection,
 	isKnownBigIntTypedArray,
 	isKnownNonArray,

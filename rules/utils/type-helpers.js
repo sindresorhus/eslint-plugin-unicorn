@@ -7,6 +7,7 @@ import {
 import {
 	getBaseTypes,
 	getTypeSymbol,
+	isInterfaceOnlySymbol,
 	isNullishType,
 	isUnknownType,
 	withTypeInformation,
@@ -511,6 +512,9 @@ function classifyTypeAnnotation(node, scope, options, visitedTypeReferenceDefini
 	}
 }
 
+const shouldCheckTypeScriptHeritage = (symbol, options) =>
+	options.checkClassHeritage || isInterfaceOnlySymbol(symbol);
+
 function getTypeScriptType(type, checker, program, options) {
 	if (isUnknownType(type)) {
 		return unknown;
@@ -543,8 +547,9 @@ function getTypeScriptType(type, checker, program, options) {
 		return getTypeScriptType(constraint, checker, program, options);
 	}
 
+	const symbol = getTypeSymbol(type);
 	if (
-		options.checkClassHeritage
+		shouldCheckTypeScriptHeritage(symbol, options)
 		&& getBaseTypes(type, checker).some(type => getTypeScriptType(type, checker, program, options) === target)
 	) {
 		return target;
@@ -554,7 +559,6 @@ function getTypeScriptType(type, checker, program, options) {
 		return nonTarget;
 	}
 
-	const symbol = getTypeSymbol(type);
 	if (!symbol) {
 		return unknown;
 	}

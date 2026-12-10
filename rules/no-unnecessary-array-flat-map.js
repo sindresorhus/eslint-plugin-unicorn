@@ -4,13 +4,12 @@ import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterato
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
+	getIndexedCollectionType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
 	hasTypeArguments,
-	isIndexedCollection,
-	isKnownNonIndexedCollection,
 	isParenthesized,
 	isSameIdentifier,
 	isTypeScriptFile,
@@ -18,7 +17,12 @@ import {
 	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
-import {createTypeCheckers, target, unknown} from './utils/type-helpers.js';
+import {
+	createTypeCheckers,
+	nonTarget,
+	target,
+	unknown,
+} from './utils/type-helpers.js';
 
 const MESSAGE_ID = 'no-unnecessary-array-flat-map';
 const SUGGESTION_ID_FILTER_MAP = 'no-unnecessary-array-flat-map/filter-map-suggestion';
@@ -74,6 +78,17 @@ const isFilterCallExpression = node => isMethodCall(node, {
 	optionalMember: false,
 	computed: false,
 });
+
+const typeCheckedReceiverOptions = {
+	useTypeInformationOnly: true,
+	treatMixedUnionAsNonTarget: true,
+};
+
+const getReceiverType = (node, context) => {
+	// Use the type at this call site, after narrowing and declaration merging.
+	const type = getIndexedCollectionType(node, context, typeCheckedReceiverOptions);
+	return type === unknown ? getIndexedCollectionType(node, context) : type;
+};
 
 const isTypeScriptVueSfc = sourceCode => {
 	const documentFragment = sourceCode.parserServices.getDocumentFragment?.();
@@ -188,7 +203,6 @@ function getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, conte
 	if (
 		hasTypeArguments(filterCallExpression)
 		|| hasTypeArguments(flatMapCallExpression)
-		|| isKnownNonIndexedCollection(filterCallExpression.callee.object, context)
 		|| wouldRemoveComments(context, callbackResult.arrayExpression, [callbackResult.element])
 	) {
 		return problem;
@@ -246,7 +260,7 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callba
 		: problem;
 }
 
-function hasPossibleComputedIteratorSource(expression, context, visitedNodes = new Set()) {
+function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
 	const node = unwrapChainAndTypeScriptExpression(expression);
 	if (!node || visitedNodes.has(node)) {
 		return false;
@@ -259,14 +273,21 @@ function hasPossibleComputedIteratorSource(expression, context, visitedNodes = n
 	}
 
 	visitedNodes.add(node);
+	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
+		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
+		return branches.some(branch =>
+			isIteratorExpression(branch, context) || hasPossibleIteratorSource(branch, context, visitedNodes),
+		);
+	}
+
 	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
 	if (isIteratorHelperMethodCall(node, computedName)) {
 		const {object} = node.callee;
 		return (computedCall && isIteratorExpression(object, context))
-			|| hasPossibleComputedIteratorSource(object, context, visitedNodes);
+			|| hasPossibleIteratorSource(object, context, visitedNodes);
 	}
 
-	return hasPossibleComputedIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
 function chainEndsWithIteratorToArray(node) {
@@ -289,28 +310,35 @@ function chainEndsWithIteratorToArray(node) {
 }
 
 function isFlatMapCall(flatMapCallExpression, context) {
-	if (
-		!isMethodCall(flatMapCallExpression, {
-			method: 'flatMap',
-			argumentsLength: 1,
-			optionalCall: false,
-			optionalMember: false,
-			computed: false,
-		})
-		|| isKnownNonIndexedCollection(flatMapCallExpression.callee.object, context)
-	) {
+	if (!isMethodCall(flatMapCallExpression, {
+		method: 'flatMap',
+		argumentsLength: 1,
+		optionalCall: false,
+		optionalMember: false,
+		computed: false,
+	})) {
 		return false;
 	}
 
 	const receiver = flatMapCallExpression.callee.object;
+	const receiverType = getReceiverType(receiver, context);
+	if (receiverType === nonTarget) {
+		return false;
+	}
+
 	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
-	const couldBeIterator = isIteratorExpression(receiver, context)
-		|| hasPossibleComputedIteratorSource(receiver, context)
-		|| chainEndsWithIteratorToArray(flatMapCallExpression);
-	return !(
-		(couldBeIterator && !isIndexedCollection(receiver, context))
-		|| (isFilterCallExpression(receiver) && isKnownNonIndexedCollection(receiver.callee.object, context))
-	);
+	if (
+		receiverType !== target
+		&& (
+			isIteratorExpression(receiver, context)
+			|| hasPossibleIteratorSource(receiver, context)
+			|| chainEndsWithIteratorToArray(flatMapCallExpression)
+		)
+	) {
+		return false;
+	}
+
+	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
 }
 
 function getProblem(flatMapCallExpression, context, isTypeScript) {
