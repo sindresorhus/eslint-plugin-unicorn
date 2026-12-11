@@ -11,6 +11,7 @@ import {
 	getParenthesizedText,
 	getStaticValueForControlFlow,
 	hasCustomMethodSignatures,
+	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
 	hasTypeArguments,
 	isParenthesized,
@@ -129,7 +130,7 @@ const hasExplicitCallbackType = (callback, context, isTypeScript) =>
 	Boolean(callback.returnType)
 	|| (!isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context)));
 
-const getSingleArrayElement = node => {
+function getReturnedArrayElement(node, context, isTypeScript) {
 	if (
 		node.type !== 'ArrayExpression'
 		|| node.elements.length !== 1
@@ -139,11 +140,19 @@ const getSingleArrayElement = node => {
 		return;
 	}
 
-	return node.elements[0];
-};
+	let returnedExpression = node;
+	while (isTypeScript || !hasJSDocumentExpressionType(returnedExpression, context)) {
+		const {parent} = returnedExpression;
+		if (parent.type !== 'ConditionalExpression' || parent.test === returnedExpression) {
+			return {element: node.elements[0], returnedExpression};
+		}
 
-function getCallbackResult(callback) {
-	const directElement = getSingleArrayElement(callback.body);
+		returnedExpression = parent;
+	}
+}
+
+function getCallbackResult(callback, context, isTypeScript) {
+	const directElement = getReturnedArrayElement(callback.body, context, isTypeScript)?.element;
 	if (directElement) {
 		return {
 			type: 'map',
@@ -157,7 +166,7 @@ function getCallbackResult(callback) {
 	}
 
 	const {test, consequent, alternate} = callback.body;
-	const element = getSingleArrayElement(consequent);
+	const element = getReturnedArrayElement(consequent, context, isTypeScript)?.element;
 	if (!element || !isEmptyArrayExpression(alternate)) {
 		return;
 	}
@@ -357,13 +366,13 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
 }
 
-function getProblem(flatMapCallExpression, context, isTypeScript) {
+function getProblem(flatMapCallExpression, context, {isTypeScript, needsTypeReview}) {
 	const [callback] = flatMapCallExpression.arguments;
 	if (!isSimpleSingleParameterArrowCallback(callback) || hasExplicitCallbackType(callback, context, isTypeScript)) {
 		return;
 	}
 
-	const callbackResult = getCallbackResult(callback);
+	const callbackResult = getCallbackResult(callback, context, isTypeScript);
 	if (!callbackResult) {
 		return;
 	}
@@ -376,27 +385,20 @@ function getProblem(flatMapCallExpression, context, isTypeScript) {
 		};
 	}
 
-	if (isTypeScript) {
+	if (needsTypeReview) {
 		return;
 	}
 
 	return getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context);
 }
 
-function getArrayWrapperProblem(node, context, isTypeScript) {
-	const element = getSingleArrayElement(node);
-	if (!element) {
+function getArrayWrapperProblem(node, context, typeOptions) {
+	const result = getReturnedArrayElement(node, context, typeOptions.isTypeScript);
+	if (!result) {
 		return;
 	}
 
-	let returnedExpression = node;
-	while (
-		returnedExpression.parent.type === 'ConditionalExpression'
-		&& returnedExpression.parent.test !== returnedExpression
-	) {
-		returnedExpression = returnedExpression.parent;
-	}
-
+	const {element, returnedExpression} = result;
 	let callback = returnedExpression.parent;
 	if (callback.type === 'ReturnStatement') {
 		while (callback && !isFunction(callback)) {
@@ -411,9 +413,9 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 		|| callback.generator
 		|| callback.parent.type !== 'CallExpression'
 		|| callback.parent.arguments[0] !== callback
-		|| hasExplicitCallbackType(callback, context, isTypeScript)
+		|| hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)
 		|| !isSupportedFlatMapCall(callback.parent, context)
-		|| getProblem(callback.parent, context, isTypeScript)
+		|| getProblem(callback.parent, context, typeOptions)
 		|| !isNonArrayValue(element, context)
 	) {
 		return;
@@ -440,7 +442,7 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 	return {
 		node,
 		messageId: MESSAGE_ID_ARRAY_WRAPPER,
-		...(isTypeScript ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
+		...(typeOptions.needsTypeReview ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
 	};
 }
 
@@ -449,10 +451,11 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 */
 const create = context => {
 	const isTypeScript = isTypeScriptFile(context.physicalFilename) || isTypeScriptVueSfc(context.sourceCode);
+	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
 	context.on('CallExpression', callExpression =>
-		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, isTypeScript) : undefined,
+		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, typeOptions) : undefined,
 	);
-	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, isTypeScript));
+	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, typeOptions));
 };
 
 /**

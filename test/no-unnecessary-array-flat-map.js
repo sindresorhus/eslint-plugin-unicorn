@@ -53,6 +53,15 @@ test({
 		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
 		'// @ts-check\n[1].filter(Boolean).flatMap(/** @returns {number[]} */ value => [value]);',
 		'// @ts-check\n[1].flatMap(/** @type {(value: number, index: number) => number[]} */ ((value, index) => [value + index]));',
+		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ ([value + index]));',
+		'// @ts-check\n[1].filter(Boolean).flatMap(value => /** @type {number[]} */ ([value]));',
+		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ (index > 0 ? [value + index] : []));',
+		outdent`
+			// @ts-check
+			const values = ['a', 1];
+			const strings = values.flatMap(value => typeof value === 'string' && value.length < 4 ? [value] : []);
+			strings[0].toUpperCase();
+		`,
 		typescript('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 		typescript('type Unchecked = any; declare const value: number & Unchecked; array.flatMap(() => [value]);'),
 		typescript('declare const value: string | (number & any); array.flatMap(() => [value]);'),
@@ -86,6 +95,16 @@ test({
 				suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
 					output: 'declare const condition: boolean; const output = [0].flatMap(() => condition ? 1 : []); output.push(2);',
+				}],
+			}],
+		},
+		{
+			code: '// @ts-check\n[1].flatMap((value, index) => [value + index]);',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '// @ts-check\n[1].flatMap((value, index) => value + index);',
 				}],
 			}],
 		},
