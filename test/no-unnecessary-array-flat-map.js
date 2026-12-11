@@ -177,6 +177,22 @@ nodeTest('preserves narrowing in a virtual TypeScript file', t => {
 	t.assert.deepStrictEqual(messages, []);
 });
 
+test.svelte({
+	testerOptions: {languageOptions: {parserOptions: {parser: typescriptEslintParser}}},
+	valid: [`<script lang="ts">\n${conditionalNarrowing}\n</script>`],
+	invalid: [{
+		code: `<script>\n${conditionalNarrowing}\n</script>`,
+		output: outdent`
+			<script>
+			const values = ['a', 1];
+			const strings = values.filter(value => typeof value === 'string' && value.length < 4);
+			strings[0].toUpperCase();
+			</script>
+		`,
+		errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+	}],
+});
+
 nodeTest('moving flatMap before toArray keeps the array wrappers required by the iterator', t => {
 	const linter = new Linter();
 	const config = {

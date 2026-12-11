@@ -7,6 +7,7 @@ import {
 	getStaticValueForControlFlow,
 	hasPossibleSideEffect,
 	hasTypeArguments,
+	hasTypeScriptSvelteScript,
 	isComparableStaticValue,
 	isTypeScriptFile,
 	withTypeInformation,
@@ -166,13 +167,6 @@ function * removeMethod(methodDefinition, context, fixer) {
 	yield replaceNodeOrTokenAndSpacesBefore(methodDefinition, '', fixer, context);
 }
 
-const hasTypeScriptSvelteScript = sourceCode => sourceCode.parserServices?.isSvelte === true
-	&& sourceCode.ast.body.some(node => node.type === 'SvelteScriptElement' && node.startTag.attributes.some(attribute =>
-		attribute.type === 'SvelteAttribute'
-		&& attribute.key.name === 'lang'
-		&& ['ts', 'typescript'].includes(attribute.value[0]?.value),
-	));
-
 /**
 @param {import('eslint').Rule.RuleContext} context
 */
@@ -180,7 +174,7 @@ const create = context => {
 	const {sourceCode} = context;
 	const scriptKind = sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(sourceCode.ast)?.getSourceFile().scriptKind;
 	// TypeScript's public `ScriptKind.TS` and `ScriptKind.TSX` values.
-	const isTypeScript = isTypeScriptFile(context.physicalFilename) || scriptKind === 3 || scriptKind === 4 || hasTypeScriptSvelteScript(sourceCode);
+	const isTypeScript = isTypeScriptFile(context.physicalFilename) || scriptKind === 3 || scriptKind === 4 || hasTypeScriptSvelteScript(context);
 
 	context.on('MethodDefinition', methodDefinition => {
 		// Skip constructors (handled by `no-useless-constructor`), getters, and setters.

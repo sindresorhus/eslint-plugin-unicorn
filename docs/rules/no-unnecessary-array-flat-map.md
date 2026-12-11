@@ -19,7 +19,7 @@ Iterator `flatMap()` requires iterable results. The rule skips known iterators, 
 
 The rule skips receivers that can be a custom collection or another known incompatible type. With TypeScript type information, it uses the narrowed receiver type and skips calls with `flatMap()` signatures declared outside TypeScript’s standard library.
 
-In TypeScript files, including Vue SFC `<script>` blocks with `lang="ts"` or `lang="tsx"`, the rule leaves conditional callbacks as `flatMap()` calls to preserve type narrowing. It offers wrapper removal as a suggestion because it can change inferred types. The same policy applies to JavaScript with `@ts-check`, JSDoc types, or a parser that exposes a TypeScript project with `checkJs` enabled. Direct one-item callbacks like `value => [value.id]` are still reported.
+In TypeScript files and TypeScript script blocks in Vue and Svelte, the rule leaves conditional callbacks as `flatMap()` calls to preserve type narrowing. It offers wrapper removal as a suggestion because it can change inferred types. The same policy applies to JavaScript with `@ts-check`, JSDoc types, or a parser that exposes a TypeScript project with `checkJs` enabled. Direct one-item callbacks like `value => [value.id]` are still reported.
 
 ## Examples
 

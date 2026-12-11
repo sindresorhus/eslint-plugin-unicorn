@@ -14,6 +14,7 @@ import {
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
 	hasTypeArguments,
+	hasTypeScriptSvelteScript,
 	isParenthesized,
 	isSameIdentifier,
 	isTemplateLiteralType,
@@ -452,7 +453,8 @@ function getArrayWrapperProblem(node, context, typeOptions) {
 const create = context => {
 	const isTypeScript = isTypeScriptFile(context.filename)
 		|| isTypeScriptFile(context.physicalFilename)
-		|| isTypeScriptVueSfc(context.sourceCode);
+		|| isTypeScriptVueSfc(context.sourceCode)
+		|| hasTypeScriptSvelteScript(context);
 	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
 	context.on('CallExpression', callExpression =>
 		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, typeOptions) : undefined,
