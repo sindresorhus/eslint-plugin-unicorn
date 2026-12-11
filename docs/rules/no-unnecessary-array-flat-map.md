@@ -9,15 +9,17 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) is useful when one input item can become multiple output items. When a callback only returns `[item]` or `condition ? [item] : []`, `.map()`, `.filter()`, or `.filter().map()` is clearer.
+[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens callback results by one level. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. Conditional returns like `condition ? [item] : []` can use `.filter()` or `.filter().map()`.
 
 Method replacements only check simple arrow callbacks.
 
-The rule also removes `[item]` wrappers from inline callbacks, including conditional and block-body returns, when syntax, primitive TypeScript annotations, or optional type information establish that `item` is not an array. Async callbacks, generators, and callbacks with explicit return types are ignored.
+The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. It skips async callbacks, generators, explicit return types, and JSDoc-typed return expressions.
 
-Iterator `flatMap()` requires iterable results. The rule skips known iterators, possible iterator factories such as `source[method]()`, and unknown receivers in helper chains followed by `.toArray()`.
+Iterator `flatMap()` requires iterable results. The rule skips known iterators, even in conditional or short-circuit branches, plus possible factories like `source[method]()` and unknown receivers in chains ending in `.toArray()`.
 
-In TypeScript files, including Vue SFC `<script>` blocks with `lang="ts"` or `lang="tsx"`, conditional callbacks like `value ? [value] : []` are not rewritten to `.filter()` or `.filter().map()` because that can lose TypeScript control-flow narrowing and change the inferred type. Wrapper removal is suggested because it can narrow the inferred element type. Direct one-item callbacks like `value => [value.id]` are still reported.
+The rule skips receivers with a known incompatible type, including one in a union. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
+
+In TypeScript, including Vue and Svelte scripts, the rule keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
 
 ## Examples
 

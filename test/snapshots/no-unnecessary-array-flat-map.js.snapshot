@@ -1723,6 +1723,84 @@ Suggestion 1/1: Remove the array wrapper.:
 
 `;
 
+exports[`no-unnecessary-array-flat-map > invalid(57): interface Items<T> extends ReadonlyArray<T> {extra: boolean}\ndeclare const holder: {items: Items<number>};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | interface Items<T> extends ReadonlyArray<T> {extra: boolean}
+  2 | declare const holder: {items: Items<number>};
+  3 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(57): interface Items<T> extends ReadonlyArray<T> {extra: boolean}\ndeclare const holder: {items: Items<number>};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | interface Items<T> extends ReadonlyArray<T> {extra: boolean}
+  2 | declare const holder: {items: Items<number>};
+> 3 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+    |                                                ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface Items<T> extends ReadonlyArray<T> {extra: boolean}
+  2 | declare const holder: {items: Items<number>};
+  3 | holder.items.flatMap((value, index) => value ? {index} : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(58): import type {ObjectLiteralExpression} from 'typescript';\ndeclare const node: ObjectLiteralExpression;\nnode.properties.flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | import type {ObjectLiteralExpression} from 'typescript';
+  2 | declare const node: ObjectLiteralExpression;
+  3 | node.properties.flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(58): import type {ObjectLiteralExpression} from 'typescript';\ndeclare const node: ObjectLiteralExpression;\nnode.properties.flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | import type {ObjectLiteralExpression} from 'typescript';
+  2 | declare const node: ObjectLiteralExpression;
+> 3 | node.properties.flatMap((value, index) => value ? [{index}] : []);
+    |                                                   ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | import type {ObjectLiteralExpression} from 'typescript';
+  2 | declare const node: ObjectLiteralExpression;
+  3 | node.properties.flatMap((value, index) => value ? {index} : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(59): interface Items<T> extends Array<T> {}\ninterface Rows extends Items<number> {extra: boolean}\ndeclare const holder: {values(): Rows};\nholder.values().flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | interface Items<T> extends Array<T> {}
+  2 | interface Rows extends Items<number> {extra: boolean}
+  3 | declare const holder: {values(): Rows};
+  4 | holder.values().flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(59): interface Items<T> extends Array<T> {}\ninterface Rows extends Items<number> {extra: boolean}\ndeclare const holder: {values(): Rows};\nholder.values().flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | interface Items<T> extends Array<T> {}
+  2 | interface Rows extends Items<number> {extra: boolean}
+  3 | declare const holder: {values(): Rows};
+> 4 | holder.values().flatMap((value, index) => value ? [{index}] : []);
+    |                                                   ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface Items<T> extends Array<T> {}
+  2 | interface Rows extends Items<number> {extra: boolean}
+  3 | declare const holder: {values(): Rows};
+  4 | holder.values().flatMap((value, index) => value ? {index} : []);
+
+`;
+
 exports[`no-unnecessary-array-flat-map > invalid(6): array.filter(value => value.active).flatMap(value => [value.id]); 1`] = `
 
   1 | array.filter(value => value.active).flatMap(value => [value.id]);
@@ -1754,6 +1832,102 @@ Message:
 
 Output:
   1 | array.flatMap(function (value, index) { return index + 1; });
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(60): interface Items extends ReadonlyArray<number> {extra: boolean}\ninterface Collection {\n\tflatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];\n}\ndeclare const items: Items | Collection;\nif ('every' in items) {\n\titems.flatMap((value, index) => value ? [{index}] : []);\n} 1`] = `
+
+Filename: file.ts
+
+  1 | interface Items extends ReadonlyArray<number> {extra: boolean}
+  2 | interface Collection {
+  3 | 	flatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];
+  4 | }
+  5 | declare const items: Items | Collection;
+  6 | if ('every' in items) {
+  7 | 	items.flatMap((value, index) => value ? [{index}] : []);
+  8 | }
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(60): interface Items extends ReadonlyArray<number> {extra: boolean}\ninterface Collection {\n\tflatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];\n}\ndeclare const items: Items | Collection;\nif ('every' in items) {\n\titems.flatMap((value, index) => value ? [{index}] : []);\n} 2`] = `
+
+Message:
+  1 | interface Items extends ReadonlyArray<number> {extra: boolean}
+  2 | interface Collection {
+  3 | 	flatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];
+  4 | }
+  5 | declare const items: Items | Collection;
+  6 | if ('every' in items) {
+> 7 | 	items.flatMap((value, index) => value ? [{index}] : []);
+    | 	                                        ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+  8 | }
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface Items extends ReadonlyArray<number> {extra: boolean}
+  2 | interface Collection {
+  3 | 	flatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];
+  4 | }
+  5 | declare const items: Items | Collection;
+  6 | if ('every' in items) {
+  7 | 	items.flatMap((value, index) => value ? {index} : []);
+  8 | }
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(61): interface Items<T> {extra: boolean}\ninterface Items<T> extends ReadonlyArray<T> {}\ndeclare const items: Items<number>;\nitems.flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | interface Items<T> {extra: boolean}
+  2 | interface Items<T> extends ReadonlyArray<T> {}
+  3 | declare const items: Items<number>;
+  4 | items.flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(61): interface Items<T> {extra: boolean}\ninterface Items<T> extends ReadonlyArray<T> {}\ndeclare const items: Items<number>;\nitems.flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | interface Items<T> {extra: boolean}
+  2 | interface Items<T> extends ReadonlyArray<T> {}
+  3 | declare const items: Items<number>;
+> 4 | items.flatMap((value, index) => value ? [{index}] : []);
+    |                                         ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface Items<T> {extra: boolean}
+  2 | interface Items<T> extends ReadonlyArray<T> {}
+  3 | declare const items: Items<number>;
+  4 | items.flatMap((value, index) => value ? {index} : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(62): interface LeftItems extends ReadonlyArray<number> {kind: 'left'}\ninterface RightItems extends ReadonlyArray<number> {kind: 'right'}\ndeclare const holder: {items: LeftItems | RightItems};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+  4 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(62): interface LeftItems extends ReadonlyArray<number> {kind: 'left'}\ninterface RightItems extends ReadonlyArray<number> {kind: 'right'}\ndeclare const holder: {items: LeftItems | RightItems};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+> 4 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+    |                                                ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+  4 | holder.items.flatMap((value, index) => value ? {index} : []);
 
 `;
 

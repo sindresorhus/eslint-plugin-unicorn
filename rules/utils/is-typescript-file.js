@@ -28,6 +28,22 @@ export function isTypeScriptSource(node, context) {
 }
 
 /**
+Whether a Svelte component explicitly declares a TypeScript script.
+
+@param {import('eslint').Rule.RuleContext} context
+@returns {boolean}
+*/
+export function hasTypeScriptSvelteScript(context) {
+	const {sourceCode} = context;
+	return sourceCode.parserServices?.isSvelte === true
+		&& sourceCode.ast.body.some(node => node.type === 'SvelteScriptElement' && node.startTag.attributes.some(attribute =>
+			attribute.type === 'SvelteAttribute'
+			&& attribute.key.name === 'lang'
+			&& ['ts', 'typescript'].includes(attribute.value[0]?.value),
+		));
+}
+
+/**
 Whether the path names a TypeScript declaration file, including asset declarations such as `styles.d.css.ts`.
 
 @param {string} filename

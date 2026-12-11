@@ -4,21 +4,32 @@ import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterato
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
+	getIndexedCollectionType,
+	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
+	hasCustomMethodSignatures,
+	hasJavaScriptTypeChecking,
+	hasJSDocumentExpressionType,
 	hasTypeArguments,
-	isIndexedCollection,
-	isKnownNonIndexedCollection,
+	hasTypeScriptSvelteScript,
 	isParenthesized,
 	isSameIdentifier,
+	isTemplateLiteralType,
 	isTypeScriptFile,
+	isUniqueSymbolType,
 	getMemberExpressionObjectText,
 	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
-import {createTypeCheckers, target, unknown} from './utils/type-helpers.js';
+import {
+	createTypeCheckers,
+	nonTarget,
+	target,
+	unknown,
+} from './utils/type-helpers.js';
 
 const MESSAGE_ID = 'no-unnecessary-array-flat-map';
 const SUGGESTION_ID_FILTER_MAP = 'no-unnecessary-array-flat-map/filter-map-suggestion';
@@ -55,7 +66,7 @@ const primitiveTypeAnnotations = new Set([
 	'TSLiteralType',
 ]);
 
-const primitiveTypeNames = new Set(['bigint', 'boolean', 'number', 'string', 'symbol']);
+const primitiveTypeNames = new Set(['bigint', 'boolean', 'false', 'number', 'string', 'symbol', 'true']);
 
 const {isTarget: isNonArrayValue} = createTypeCheckers({
 	checkClassHeritage: false,
@@ -63,7 +74,10 @@ const {isTarget: isNonArrayValue} = createTypeCheckers({
 	targetTypeNames: new Set(),
 	isTargetNode: node => nonArrayExpressionTypes.has(node.type),
 	isTargetTypeAnnotation: node => primitiveTypeAnnotations.has(node?.type),
-	isTargetType: type => type.isLiteral?.() || primitiveTypeNames.has(type.intrinsicName),
+	isTargetType: type => type.isLiteral()
+		|| primitiveTypeNames.has(type.intrinsicName)
+		|| isTemplateLiteralType(type)
+		|| isUniqueSymbolType(type),
 	getStaticType: value => value === null || typeof value !== 'object' ? target : unknown,
 });
 
@@ -74,6 +88,22 @@ const isFilterCallExpression = node => isMethodCall(node, {
 	optionalMember: false,
 	computed: false,
 });
+
+const receiverTypeOptions = {
+	allowNullishInMixedUnion: true,
+	treatMixedUnionAsNonTarget: true,
+};
+
+const typeCheckedReceiverOptions = {
+	...receiverTypeOptions,
+	useTypeInformationOnly: true,
+};
+
+const getReceiverType = (node, context) => {
+	// Use the type at this call site, after narrowing and declaration merging.
+	const type = getIndexedCollectionType(node, context, typeCheckedReceiverOptions);
+	return type === unknown ? getIndexedCollectionType(node, context, receiverTypeOptions) : type;
+};
 
 const isTypeScriptVueSfc = sourceCode => {
 	const documentFragment = sourceCode.parserServices.getDocumentFragment?.();
@@ -91,14 +121,17 @@ const isTypeScriptVueSfc = sourceCode => {
 const isSimpleSingleParameterArrowCallback = node =>
 	node.type === 'ArrowFunctionExpression'
 	&& !node.async
-	&& !node.returnType
 	&& !node.typeParameters
 	&& node.params.length === 1
 	&& node.params[0].type === 'Identifier'
 	&& !node.params[0].optional
 	&& node.body.type !== 'BlockStatement';
 
-const getSingleArrayElement = node => {
+const hasExplicitCallbackType = (callback, context, isTypeScript) =>
+	Boolean(callback.returnType)
+	|| (!isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context)));
+
+function getReturnedArrayElement(node, context, isTypeScript) {
 	if (
 		node.type !== 'ArrayExpression'
 		|| node.elements.length !== 1
@@ -108,11 +141,27 @@ const getSingleArrayElement = node => {
 		return;
 	}
 
-	return node.elements[0];
-};
+	let returnedExpression = node;
+	while (true) {
+		if (!isTypeScript && hasJSDocumentExpressionType(returnedExpression, context)) {
+			return;
+		}
 
-function getCallbackResult(callback) {
-	const directElement = getSingleArrayElement(callback.body);
+		const {parent} = returnedExpression;
+		if (parent.type !== 'ConditionalExpression' || parent.test === returnedExpression) {
+			return {element: node.elements[0], returnedExpression};
+		}
+
+		returnedExpression = parent;
+	}
+}
+
+function getMethodReplacement(callback, context, {isTypeScript, needsTypeReview}) {
+	if (!isSimpleSingleParameterArrowCallback(callback)) {
+		return;
+	}
+
+	const directElement = getReturnedArrayElement(callback.body, context, isTypeScript)?.element;
 	if (directElement) {
 		return {
 			type: 'map',
@@ -121,12 +170,12 @@ function getCallbackResult(callback) {
 		};
 	}
 
-	if (callback.body.type !== 'ConditionalExpression') {
+	if (needsTypeReview || callback.body.type !== 'ConditionalExpression') {
 		return;
 	}
 
 	const {test, consequent, alternate} = callback.body;
-	const element = getSingleArrayElement(consequent);
+	const element = getReturnedArrayElement(consequent, context, isTypeScript)?.element;
 	if (!element || !isEmptyArrayExpression(alternate)) {
 		return;
 	}
@@ -188,7 +237,6 @@ function getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, conte
 	if (
 		hasTypeArguments(filterCallExpression)
 		|| hasTypeArguments(flatMapCallExpression)
-		|| isKnownNonIndexedCollection(filterCallExpression.callee.object, context)
 		|| wouldRemoveComments(context, callbackResult.arrayExpression, [callbackResult.element])
 	) {
 		return problem;
@@ -246,7 +294,7 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callba
 		: problem;
 }
 
-function hasPossibleComputedIteratorSource(expression, context, visitedNodes = new Set()) {
+function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
 	const node = unwrapChainAndTypeScriptExpression(expression);
 	if (!node || visitedNodes.has(node)) {
 		return false;
@@ -259,14 +307,21 @@ function hasPossibleComputedIteratorSource(expression, context, visitedNodes = n
 	}
 
 	visitedNodes.add(node);
+	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
+		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
+		return branches.some(branch =>
+			isIteratorExpression(branch, context) || hasPossibleIteratorSource(branch, context, visitedNodes),
+		);
+	}
+
 	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
 	if (isIteratorHelperMethodCall(node, computedName)) {
 		const {object} = node.callee;
 		return (computedCall && isIteratorExpression(object, context))
-			|| hasPossibleComputedIteratorSource(object, context, visitedNodes);
+			|| hasPossibleIteratorSource(object, context, visitedNodes);
 	}
 
-	return hasPossibleComputedIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
 function chainEndsWithIteratorToArray(node) {
@@ -288,39 +343,42 @@ function chainEndsWithIteratorToArray(node) {
 	}
 }
 
-function isFlatMapCall(flatMapCallExpression, context) {
-	if (
-		!isMethodCall(flatMapCallExpression, {
-			method: 'flatMap',
-			argumentsLength: 1,
-			optionalCall: false,
-			optionalMember: false,
-			computed: false,
-		})
-		|| isKnownNonIndexedCollection(flatMapCallExpression.callee.object, context)
-	) {
+function isSupportedFlatMapCall(flatMapCallExpression, context) {
+	if (!isMethodCall(flatMapCallExpression, {
+		method: 'flatMap',
+		argumentsLength: 1,
+		optionalCall: false,
+		optionalMember: false,
+		computed: false,
+	})) {
 		return false;
 	}
 
 	const receiver = flatMapCallExpression.callee.object;
-	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
-	const couldBeIterator = isIteratorExpression(receiver, context)
-		|| hasPossibleComputedIteratorSource(receiver, context)
-		|| chainEndsWithIteratorToArray(flatMapCallExpression);
-	return !(
-		(couldBeIterator && !isIndexedCollection(receiver, context))
-		|| (isFilterCallExpression(receiver) && isKnownNonIndexedCollection(receiver.callee.object, context))
-	);
-}
-
-function getProblem(flatMapCallExpression, context, isTypeScript) {
-	const [callback] = flatMapCallExpression.arguments;
-	if (!isSimpleSingleParameterArrowCallback(callback)) {
-		return;
+	const receiverType = getReceiverType(receiver, context);
+	if (receiverType === nonTarget || hasCustomMethodSignatures(flatMapCallExpression, context)) {
+		return false;
 	}
 
-	const callbackResult = getCallbackResult(callback);
-	if (!callbackResult) {
+	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
+	if (
+		receiverType !== target
+		&& (
+			isIteratorExpression(receiver, context)
+			|| hasPossibleIteratorSource(receiver, context)
+			|| chainEndsWithIteratorToArray(flatMapCallExpression)
+		)
+	) {
+		return false;
+	}
+
+	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
+}
+
+function getProblem(flatMapCallExpression, context, typeOptions) {
+	const [callback] = flatMapCallExpression.arguments;
+	const callbackResult = getMethodReplacement(callback, context, typeOptions);
+	if (!callbackResult || hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)) {
 		return;
 	}
 
@@ -332,27 +390,16 @@ function getProblem(flatMapCallExpression, context, isTypeScript) {
 		};
 	}
 
-	if (isTypeScript) {
-		return;
-	}
-
 	return getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context);
 }
 
-function getArrayWrapperProblem(node, context, isTypeScript) {
-	const element = getSingleArrayElement(node);
-	if (!element) {
+function getArrayWrapperProblem(node, context, typeOptions) {
+	const result = getReturnedArrayElement(node, context, typeOptions.isTypeScript);
+	if (!result) {
 		return;
 	}
 
-	let returnedExpression = node;
-	while (
-		returnedExpression.parent.type === 'ConditionalExpression'
-		&& returnedExpression.parent.test !== returnedExpression
-	) {
-		returnedExpression = returnedExpression.parent;
-	}
-
+	const {element, returnedExpression} = result;
 	let callback = returnedExpression.parent;
 	if (callback.type === 'ReturnStatement') {
 		while (callback && !isFunction(callback)) {
@@ -365,11 +412,11 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 		|| !isFunction(callback)
 		|| callback.async
 		|| callback.generator
-		|| callback.returnType
 		|| callback.parent.type !== 'CallExpression'
 		|| callback.parent.arguments[0] !== callback
-		|| !isFlatMapCall(callback.parent, context)
-		|| getProblem(callback.parent, context, isTypeScript)
+		|| hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)
+		|| !isSupportedFlatMapCall(callback.parent, context)
+		|| getMethodReplacement(callback, context, typeOptions)
 		|| !isNonArrayValue(element, context)
 	) {
 		return;
@@ -396,7 +443,7 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 	return {
 		node,
 		messageId: MESSAGE_ID_ARRAY_WRAPPER,
-		...(isTypeScript ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
+		...(typeOptions.needsTypeReview ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
 	};
 }
 
@@ -404,11 +451,15 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const isTypeScript = isTypeScriptFile(context.physicalFilename) || isTypeScriptVueSfc(context.sourceCode);
+	const isTypeScript = isTypeScriptFile(context.filename)
+		|| isTypeScriptFile(context.physicalFilename)
+		|| isTypeScriptVueSfc(context.sourceCode)
+		|| hasTypeScriptSvelteScript(context);
+	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
 	context.on('CallExpression', callExpression =>
-		isFlatMapCall(callExpression, context) ? getProblem(callExpression, context, isTypeScript) : undefined,
+		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, typeOptions) : undefined,
 	);
-	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, isTypeScript));
+	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, typeOptions));
 };
 
 /**

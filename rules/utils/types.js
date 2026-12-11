@@ -36,6 +36,8 @@ const stringMappingTypeFlag = 8_388_608; // TypeFlags.StringMapping
 const typeParameterTypeFlag = 524_288; // TypeFlags.TypeParameter
 
 // `SymbolFlags` bit values from TypeScript.
+const classSymbolFlag = 32; // SymbolFlags.Class
+const interfaceSymbolFlag = 64; // SymbolFlags.Interface
 const constEnumSymbolFlag = 128; // SymbolFlags.ConstEnum
 const aliasSymbolFlag = 2_097_152; // SymbolFlags.Alias
 const optionalSymbolFlag = 16_777_216; // SymbolFlags.Optional
@@ -65,6 +67,14 @@ const isAliasSymbol = symbol => hasFlag(symbol.flags, aliasSymbolFlag);
 @param {Symbol} symbol
 */
 const isOptionalSymbol = symbol => hasFlag(symbol.flags, optionalSymbolFlag);
+
+/**
+@param {Symbol | undefined} symbol
+*/
+const isInterfaceOnlySymbol = symbol =>
+	symbol !== undefined
+	&& hasFlag(symbol.flags, interfaceSymbolFlag)
+	&& !hasFlag(symbol.flags, classSymbolFlag);
 
 /**
 @param {Type} type
@@ -161,13 +171,27 @@ function withTypeInformation(node, context, callback) {
 	}
 }
 
+function hasCustomMethodSignatures(call, context) {
+	return withTypeInformation(call.callee, context, ({type, program}) => {
+		const methodType = type.getNonNullableType();
+		// A combined union signature can hide declarations from other members.
+		const members = methodType.isUnion() ? methodType.types : [methodType];
+		return members.some(member => member.getCallSignatures().some(signature => {
+			const declaration = signature.getDeclaration();
+			return declaration !== undefined && !program.isSourceFileDefaultLibrary(declaration.getSourceFile());
+		}));
+	}) ?? false;
+}
+
 export {
 	getBaseTypes,
 	getTypeSymbol,
+	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
 	isConstEnumSymbol,
 	isDefaultLibrarySymbol,
+	isInterfaceOnlySymbol,
 	isNullishType,
 	isOptionalSymbol,
 	isStringMappingType,

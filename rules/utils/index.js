@@ -100,7 +100,12 @@ export {
 	isLengthOrSizeMemberExpression,
 } from './length-or-size.js';
 export {default as getReferences, getReferencesInside} from './get-references.js';
-export {default as isTypeScriptFile, isTypeScriptDeclarationFile, isTypeScriptSource} from './is-typescript-file.js';
+export {
+	default as isTypeScriptFile,
+	hasTypeScriptSvelteScript,
+	isTypeScriptDeclarationFile,
+	isTypeScriptSource,
+} from './is-typescript-file.js';
 export {default as isVirtualFilename} from './is-virtual-filename.js';
 export {default as onRoot} from './on-root.js';
 export {default as getScopes} from './get-scopes.js';
@@ -118,6 +123,7 @@ export {default as isFunctionSelfUsedInside} from './is-function-self-used-insid
 export {default as isKnownNonIterable} from './is-known-non-iterable.js';
 export {
 	default as isArray,
+	getIndexedCollectionType,
 	isIndexedCollection,
 	isKnownBigIntTypedArray,
 	isKnownNonArray,
@@ -246,6 +252,7 @@ export {
 export {
 	getBaseTypes,
 	getTypeSymbol,
+	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
 	isOptionalSymbol,

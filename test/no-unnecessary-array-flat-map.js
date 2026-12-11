@@ -4,6 +4,7 @@ import {Linter} from 'eslint';
 import outdent from 'outdent';
 import plugin from '../index.js';
 import {typescriptEslintParser} from '../scripts/parsers.js';
+import checkedJavaScript from './utils/checked-javascript.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
@@ -32,10 +33,19 @@ const vueWithTypeScriptParser = code => ({
 	},
 });
 
+const conditionalNarrowing = outdent`
+	const values = ['a', 1];
+	const strings = values.flatMap(value => typeof value === 'string' && value.length < 4 ? [value] : []);
+	strings[0].toUpperCase();
+`;
+
 test({
 	valid: [
 		'Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; }).toArray();',
 		'const method = Symbol.iterator; const alias = method; { const method = "values"; [1, 2][alias]().flatMap(function (value) { return [value * 2]; }).toArray(); }',
+		'const values = condition ? Iterator.from([1]) : [2]; const result = [...values.flatMap((value, index) => [value + index])];',
+		'const values = condition ? Iterator.from([1]) : undefined; const result = [...(values ?? []).flatMap((value, index) => [value + index])];',
+		'const items = condition ? [1] : {flatMap(callback) { return callback(1, 0).flat(); }}; items.flatMap((value, index) => [value + index]);',
 		'[1, 2][Symbol.iterator]().flatMap(function (value) { return [value * 2]; }).toArray();',
 		'const method = Symbol.iterator; const iterator = [1, 2][method](); iterator.flatMap(value => [value * 2]);',
 		'iterator.flatMap(function (value) { return [value * 2]; }).filter(Boolean).map(value => value).toArray();',
@@ -47,12 +57,24 @@ test({
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
+		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
+		'// @ts-check\n[1].filter(Boolean).flatMap(/** @returns {number[]} */ value => [value]);',
+		'// @ts-check\n[1].flatMap(/** @type {(value: number, index: number) => number[]} */ ((value, index) => [value + index]));',
+		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ ([value + index]));',
+		'// @ts-check\n[1].filter(Boolean).flatMap(value => /** @type {number[]} */ ([value]));',
+		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ (index > 0 ? [value + index] : []));',
+		`// @ts-check\n${conditionalNarrowing}`,
 		typescript('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 		typescript('type Unchecked = any; declare const value: number & Unchecked; array.flatMap(() => [value]);'),
 		typescript('declare const value: string | (number & any); array.flatMap(() => [value]);'),
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => [value + index]); }',
+			output: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => value + index); }',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
 		{
 			code: '[1, 2].flatMap(function (value) { return [value * 2]; }).toArray();',
 			output: '[1, 2].flatMap(function (value) { return value * 2; }).toArray();',
@@ -75,6 +97,36 @@ test({
 				suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
 					output: 'declare const condition: boolean; const output = [0].flatMap(() => condition ? 1 : []); output.push(2);',
+				}],
+			}],
+		},
+		{
+			code: '// @ts-check\n[1].flatMap((value, index) => [value + index]);',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '// @ts-check\n[1].flatMap((value, index) => value + index);',
+				}],
+			}],
+		},
+		{
+			...checkedJavaScript('[1].flatMap(value => value > 0 ? [value + 1] : []);'),
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '[1].flatMap(value => value > 0 ? value + 1 : []);',
+				}],
+			}],
+		},
+		{
+			code: '/** @type {number[]} */\nconst values = [1];\nvalues.flatMap(value => value > 0 ? [value + 1] : []);',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '/** @type {number[]} */\nconst values = [1];\nvalues.flatMap(value => value > 0 ? value + 1 : []);',
 				}],
 			}],
 		},
@@ -103,7 +155,52 @@ test({
 				}],
 			}],
 		},
+		...[
+			'boolean',
+			outdent`\`item:\${string}\``,
+			'unique symbol',
+		].map(type => {
+			const declaration = `declare const data: {readonly value: ${type}};`;
+			return {
+				...typeAware(`${declaration} [0].flatMap(() => [data.value]);`),
+				errors: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+					suggestions: [{
+						messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+						output: `${declaration} [0].flatMap(() => data.value);`,
+					}],
+				}],
+			};
+		}),
 	],
+});
+
+nodeTest('preserves narrowing in a virtual TypeScript file', t => {
+	const linter = new Linter();
+	const {output, messages} = linter.verifyAndFix(conditionalNarrowing, {
+		files: ['**/*.ts'],
+		plugins: {unicorn: plugin},
+		rules: {'unicorn/no-unnecessary-array-flat-map': 'error'},
+	}, {filename: 'example.md/0_example.ts', physicalFilename: 'example.md'});
+
+	t.assert.strictEqual(output, conditionalNarrowing);
+	t.assert.deepStrictEqual(messages, []);
+});
+
+test.svelte({
+	testerOptions: {languageOptions: {parserOptions: {parser: typescriptEslintParser}}},
+	valid: [`<script lang="ts">\n${conditionalNarrowing}\n</script>`],
+	invalid: [{
+		code: `<script>\n${conditionalNarrowing}\n</script>`,
+		output: outdent`
+			<script>
+			const values = ['a', 1];
+			const strings = values.filter(value => typeof value === 'string' && value.length < 4);
+			strings[0].toUpperCase();
+			</script>
+		`,
+		errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+	}],
 });
 
 nodeTest('moving flatMap before toArray keeps the array wrappers required by the iterator', t => {
@@ -158,6 +255,36 @@ test.snapshot({
 		'new Set().flatMap(value => [value]);',
 		'new Set().filter(value => value.active).flatMap(value => [value]);',
 		typeAware('interface Collection {flatMap(callback: (value: string) => string[]): string[]} declare const collection: Collection; collection.flatMap(value => [value]);'),
+		typeAware(outdent`
+			interface Items extends ReadonlyArray<number> {
+				flatMap<U, This = undefined>(callback: (this: This, value: number, index: number, array: number[]) => readonly U[], thisArg?: This): U[];
+			}
+			const holder: {items: Items} = {items: [1, 2]};
+			holder.items.flatMap((value, index) => index ? [value] : []);
+		`),
+		typeAware(outdent`
+			interface PlainItems extends ReadonlyArray<number> {kind: 'plain'}
+			interface StrictItems extends ReadonlyArray<number> {
+				kind: 'strict';
+				flatMap<U, This = undefined>(callback: (this: This, value: number, index: number, array: number[]) => readonly U[], thisArg?: This): U[];
+			}
+			declare const holder: {items: PlainItems | StrictItems};
+			holder.items.flatMap((value: number, index: number) => index ? [value] : []);
+		`),
+		typeAware(outdent`
+			interface Items extends ReadonlyArray<number> {extra: boolean}
+			interface Collection {
+				flatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];
+			}
+			declare const holder: {items: Items | Collection};
+			holder.items.flatMap((value: number, index: number) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			declare class ArraySubclass<T> extends Array<T> {}
+			interface ArraySubclass<T> {extra: boolean}
+			declare const holder: {items: ArraySubclass<number>};
+			holder.items.flatMap((value, index) => value ? [{index}] : []);
+		`),
 		typeAware(outdent`
 			interface Collection {
 				filter(callback: (value: string) => boolean): {flatMap(callback: (value: string) => string[]): string[]};
@@ -399,6 +526,44 @@ test.snapshot({
 		vueWithTypeScriptParser('<script setup lang="ts">declare const value: string; array.flatMap(() => condition ? [value] : ["a", "b"]);</script>'),
 		typescript('const value = "a"; declare const condition: boolean; const output = [0].flatMap(() => { if (condition) { return [value]; } return []; }); output.push("b");'),
 		typeAware('declare const condition: boolean; const output = [0].flatMap(() => condition ? [1] : []); output.push(2);'),
+		typeAware(outdent`
+			interface Items<T> extends ReadonlyArray<T> {extra: boolean}
+			declare const holder: {items: Items<number>};
+			holder.items.flatMap((value, index) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			import type {ObjectLiteralExpression} from 'typescript';
+			declare const node: ObjectLiteralExpression;
+			node.properties.flatMap((value, index) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			interface Items<T> extends Array<T> {}
+			interface Rows extends Items<number> {extra: boolean}
+			declare const holder: {values(): Rows};
+			holder.values().flatMap((value, index) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			interface Items extends ReadonlyArray<number> {extra: boolean}
+			interface Collection {
+				flatMap(callback: (value: number, index: number) => {index: number}[]): {index: number}[];
+			}
+			declare const items: Items | Collection;
+			if (\'every\' in items) {
+				items.flatMap((value, index) => value ? [{index}] : []);
+			}
+		`),
+		typeAware(outdent`
+			interface Items<T> {extra: boolean}
+			interface Items<T> extends ReadonlyArray<T> {}
+			declare const items: Items<number>;
+			items.flatMap((value, index) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+			interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+			declare const holder: {items: LeftItems | RightItems};
+			holder.items.flatMap((value, index) => value ? [{index}] : []);
+		`),
 	],
 });
 
@@ -414,6 +579,11 @@ test.snapshot({
 test({
 	valid: [],
 	invalid: [
+		{
+			...typeAware('interface Rows extends Array<number[]> {extra: boolean} declare const holder: {rows: Rows}; holder.rows.filter(Boolean).flatMap(row => [row]);'),
+			output: 'interface Rows extends Array<number[]> {extra: boolean} declare const holder: {rows: Rows}; holder.rows.filter(Boolean).map(row => row);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'map'}}],
+		},
 		{
 			code: '({array: values}.array.flatMap)(value => value ? [value] : []);',
 			output: '({array: values}.array).filter(value => value);',

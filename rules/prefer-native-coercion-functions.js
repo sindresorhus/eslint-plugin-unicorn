@@ -5,11 +5,11 @@ import {
 	arrayMethodsWithTypePredicates,
 	arrayPredicateMethods,
 	getArrayPredicateMethod,
-	hasCustomArrayPredicateSignatures,
 } from './shared/array-predicate-methods.js';
 import {
 	getFunctionReturnExpression,
 	getOutermostTypeScriptExpression,
+	hasCustomMethodSignatures,
 	hasFunctionJSDocumentComment,
 	hasJSDocumentExpressionType,
 	hasTypeScriptTypeAssertion,
@@ -68,7 +68,7 @@ const receivesArrayValue = (node, context) => {
 	return isMethodCall(call, {methods: arrayValueCallbackMethods, optionalCall: false, optionalMember: false})
 		&& call.arguments[0] === node
 		&& isIndexedCollection(call.callee.object, context)
-		&& !hasCustomArrayPredicateSignatures(call, context);
+		&& !hasCustomMethodSignatures(call, context);
 };
 
 const isTypeScriptTypePredicateFunction = node =>
@@ -193,7 +193,7 @@ function getProblem(node, context) {
 	if (
 		problem?.replacementFunction === 'Boolean'
 		&& getArrayPredicateMethod(node)
-		&& hasCustomArrayPredicateSignatures(node.parent, context)
+		&& hasCustomMethodSignatures(node.parent, context)
 	) {
 		return;
 	}
