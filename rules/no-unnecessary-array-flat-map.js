@@ -155,7 +155,11 @@ function getReturnedArrayElement(node, context, isTypeScript) {
 	}
 }
 
-function getCallbackResult(callback, context, isTypeScript) {
+function getMethodReplacement(callback, context, {isTypeScript, needsTypeReview}) {
+	if (!isSimpleSingleParameterArrowCallback(callback)) {
+		return;
+	}
+
 	const directElement = getReturnedArrayElement(callback.body, context, isTypeScript)?.element;
 	if (directElement) {
 		return {
@@ -165,7 +169,7 @@ function getCallbackResult(callback, context, isTypeScript) {
 		};
 	}
 
-	if (callback.body.type !== 'ConditionalExpression') {
+	if (needsTypeReview || callback.body.type !== 'ConditionalExpression') {
 		return;
 	}
 
@@ -370,14 +374,10 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
 }
 
-function getProblem(flatMapCallExpression, context, {isTypeScript, needsTypeReview}) {
+function getProblem(flatMapCallExpression, context, typeOptions) {
 	const [callback] = flatMapCallExpression.arguments;
-	if (!isSimpleSingleParameterArrowCallback(callback) || hasExplicitCallbackType(callback, context, isTypeScript)) {
-		return;
-	}
-
-	const callbackResult = getCallbackResult(callback, context, isTypeScript);
-	if (!callbackResult) {
+	const callbackResult = getMethodReplacement(callback, context, typeOptions);
+	if (!callbackResult || hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)) {
 		return;
 	}
 
@@ -387,10 +387,6 @@ function getProblem(flatMapCallExpression, context, {isTypeScript, needsTypeRevi
 			messageId: MESSAGE_ID,
 			data: {method: 'map'},
 		};
-	}
-
-	if (needsTypeReview) {
-		return;
 	}
 
 	return getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context);
@@ -419,7 +415,7 @@ function getArrayWrapperProblem(node, context, typeOptions) {
 		|| callback.parent.arguments[0] !== callback
 		|| hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)
 		|| !isSupportedFlatMapCall(callback.parent, context)
-		|| getProblem(callback.parent, context, typeOptions)
+		|| getMethodReplacement(callback, context, typeOptions)
 		|| !isNonArrayValue(element, context)
 	) {
 		return;
@@ -454,7 +450,9 @@ function getArrayWrapperProblem(node, context, typeOptions) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const isTypeScript = isTypeScriptFile(context.physicalFilename) || isTypeScriptVueSfc(context.sourceCode);
+	const isTypeScript = isTypeScriptFile(context.filename)
+		|| isTypeScriptFile(context.physicalFilename)
+		|| isTypeScriptVueSfc(context.sourceCode);
 	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
 	context.on('CallExpression', callExpression =>
 		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, typeOptions) : undefined,

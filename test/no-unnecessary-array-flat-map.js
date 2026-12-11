@@ -4,6 +4,7 @@ import {Linter} from 'eslint';
 import outdent from 'outdent';
 import plugin from '../index.js';
 import {typescriptEslintParser} from '../scripts/parsers.js';
+import checkedJavaScript from './utils/checked-javascript.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
@@ -32,6 +33,12 @@ const vueWithTypeScriptParser = code => ({
 	},
 });
 
+const conditionalNarrowing = outdent`
+	const values = ['a', 1];
+	const strings = values.flatMap(value => typeof value === 'string' && value.length < 4 ? [value] : []);
+	strings[0].toUpperCase();
+`;
+
 test({
 	valid: [
 		'Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; }).toArray();',
@@ -56,12 +63,7 @@ test({
 		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ ([value + index]));',
 		'// @ts-check\n[1].filter(Boolean).flatMap(value => /** @type {number[]} */ ([value]));',
 		'// @ts-check\n[1].flatMap((value, index) => /** @type {number[]} */ (index > 0 ? [value + index] : []));',
-		outdent`
-			// @ts-check
-			const values = ['a', 1];
-			const strings = values.flatMap(value => typeof value === 'string' && value.length < 4 ? [value] : []);
-			strings[0].toUpperCase();
-		`,
+		`// @ts-check\n${conditionalNarrowing}`,
 		typescript('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 		typescript('type Unchecked = any; declare const value: number & Unchecked; array.flatMap(() => [value]);'),
 		typescript('declare const value: string | (number & any); array.flatMap(() => [value]);'),
@@ -109,6 +111,16 @@ test({
 			}],
 		},
 		{
+			...checkedJavaScript('[1].flatMap(value => value > 0 ? [value + 1] : []);'),
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '[1].flatMap(value => value > 0 ? value + 1 : []);',
+				}],
+			}],
+		},
+		{
 			code: '[].flatMap(() => Math.random() ? [1] : [2, 3]);',
 			output: '[].flatMap(() => Math.random() ? 1 : [2, 3]);',
 			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
@@ -151,6 +163,18 @@ test({
 			};
 		}),
 	],
+});
+
+nodeTest('preserves narrowing in a virtual TypeScript file', t => {
+	const linter = new Linter();
+	const {output, messages} = linter.verifyAndFix(conditionalNarrowing, {
+		files: ['**/*.ts'],
+		plugins: {unicorn: plugin},
+		rules: {'unicorn/no-unnecessary-array-flat-map': 'error'},
+	}, {filename: 'example.md/0_example.ts', physicalFilename: 'example.md'});
+
+	t.assert.strictEqual(output, conditionalNarrowing);
+	t.assert.deepStrictEqual(messages, []);
 });
 
 nodeTest('moving flatMap before toArray keeps the array wrappers required by the iterator', t => {
