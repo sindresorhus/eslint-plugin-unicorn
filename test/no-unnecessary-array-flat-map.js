@@ -580,8 +580,8 @@ test({
 	valid: [],
 	invalid: [
 		{
-			...typeAware('interface Items extends Array<number> {extra: boolean} declare const holder: {items: Items}; holder.items.filter(Boolean).flatMap(value => [value]);'),
-			output: 'interface Items extends Array<number> {extra: boolean} declare const holder: {items: Items}; holder.items.filter(Boolean).map(value => value);',
+			...typeAware('interface Rows extends Array<number[]> {extra: boolean} declare const holder: {rows: Rows}; holder.rows.filter(Boolean).flatMap(row => [row]);'),
+			output: 'interface Rows extends Array<number[]> {extra: boolean} declare const holder: {rows: Rows}; holder.rows.filter(Boolean).map(row => row);',
 			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'map'}}],
 		},
 		{

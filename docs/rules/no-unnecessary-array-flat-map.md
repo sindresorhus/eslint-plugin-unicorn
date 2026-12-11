@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) is useful when one input item can become multiple output items. When a callback only returns `[item]` or `condition ? [item] : []`, `.map()`, `.filter()`, or `.filter().map()` is clearer.
+[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens one level of the arrays returned by the callback. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. For `condition ? [item] : []`, `.filter()` or `.filter().map()` can express the same operation.
 
 Method replacements only check simple arrow callbacks.
 
