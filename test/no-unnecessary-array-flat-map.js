@@ -50,6 +50,9 @@ test({
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
+		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
+		'// @ts-check\n[1].filter(Boolean).flatMap(/** @returns {number[]} */ value => [value]);',
+		'// @ts-check\n[1].flatMap(/** @type {(value: number, index: number) => number[]} */ ((value, index) => [value + index]));',
 		typescript('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 		typescript('type Unchecked = any; declare const value: number & Unchecked; array.flatMap(() => [value]);'),
 		typescript('declare const value: string | (number & any); array.flatMap(() => [value]);'),
@@ -111,6 +114,23 @@ test({
 				}],
 			}],
 		},
+		...[
+			'boolean',
+			outdent`\`item:\${string}\``,
+			'unique symbol',
+		].map(type => {
+			const declaration = `declare const data: {readonly value: ${type}};`;
+			return {
+				...typeAware(`${declaration} [0].flatMap(() => [data.value]);`),
+				errors: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+					suggestions: [{
+						messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+						output: `${declaration} [0].flatMap(() => data.value);`,
+					}],
+				}],
+			};
+		}),
 	],
 });
 
@@ -468,6 +488,12 @@ test.snapshot({
 			interface Items<T> extends ReadonlyArray<T> {}
 			declare const items: Items<number>;
 			items.flatMap((value, index) => value ? [{index}] : []);
+		`),
+		typeAware(outdent`
+			interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+			interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+			declare const holder: {items: LeftItems | RightItems};
+			holder.items.flatMap((value, index) => value ? [{index}] : []);
 		`),
 	],
 });

@@ -1903,6 +1903,34 @@ Suggestion 1/1: Remove the array wrapper.:
 
 `;
 
+exports[`no-unnecessary-array-flat-map > invalid(62): interface LeftItems extends ReadonlyArray<number> {kind: 'left'}\ninterface RightItems extends ReadonlyArray<number> {kind: 'right'}\ndeclare const holder: {items: LeftItems | RightItems};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 1`] = `
+
+Filename: file.ts
+
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+  4 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+
+`;
+
+exports[`no-unnecessary-array-flat-map > invalid(62): interface LeftItems extends ReadonlyArray<number> {kind: 'left'}\ninterface RightItems extends ReadonlyArray<number> {kind: 'right'}\ndeclare const holder: {items: LeftItems | RightItems};\nholder.items.flatMap((value, index) => value ? [{index}] : []); 2`] = `
+
+Message:
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+> 4 | holder.items.flatMap((value, index) => value ? [{index}] : []);
+    |                                                ^^^^^^^^^ Wrapping this value in an array is unnecessary.
+
+Suggestion 1/1: Remove the array wrapper.:
+  1 | interface LeftItems extends ReadonlyArray<number> {kind: 'left'}
+  2 | interface RightItems extends ReadonlyArray<number> {kind: 'right'}
+  3 | declare const holder: {items: LeftItems | RightItems};
+  4 | holder.items.flatMap((value, index) => value ? {index} : []);
+
+`;
+
 exports[`no-unnecessary-array-flat-map > invalid(7): array.filter(value => value.active).flatMap(value => [value]); 1`] = `
 
   1 | array.filter(value => value.active).flatMap(value => [value]);

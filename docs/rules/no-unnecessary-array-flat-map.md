@@ -13,7 +13,7 @@
 
 Method replacements only check simple arrow callbacks.
 
-The rule also removes `[item]` wrappers from inline callbacks, including conditional and block-body returns, when syntax, primitive TypeScript annotations, or optional type information establish that `item` is not an array. Async callbacks, generators, and callbacks with explicit return types are ignored.
+The rule also removes `[item]` wrappers from inline callbacks, including conditional and block-body returns, when syntax, primitive TypeScript annotations, or optional type information establish that `item` is not an array. It skips async callbacks, generators, and callbacks with explicit return types, including JavaScript callbacks with JSDoc `@returns` or `@type` annotations.
 
 Iterator `flatMap()` requires iterable results. The rule skips known iterators, including iterator branches of conditional and short-circuit expressions. It also skips possible iterator factories such as `source[method]()` and unknown receivers in helper chains followed by `.toArray()`.
 

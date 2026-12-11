@@ -5,15 +5,19 @@ import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
 	getIndexedCollectionType,
+	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
 	hasCustomMethodSignatures,
+	hasJSDocumentExpressionType,
 	hasTypeArguments,
 	isParenthesized,
 	isSameIdentifier,
+	isTemplateLiteralType,
 	isTypeScriptFile,
+	isUniqueSymbolType,
 	getMemberExpressionObjectText,
 	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
@@ -60,7 +64,7 @@ const primitiveTypeAnnotations = new Set([
 	'TSLiteralType',
 ]);
 
-const primitiveTypeNames = new Set(['bigint', 'boolean', 'number', 'string', 'symbol']);
+const primitiveTypeNames = new Set(['bigint', 'boolean', 'false', 'number', 'string', 'symbol', 'true']);
 
 const {isTarget: isNonArrayValue} = createTypeCheckers({
 	checkClassHeritage: false,
@@ -68,7 +72,10 @@ const {isTarget: isNonArrayValue} = createTypeCheckers({
 	targetTypeNames: new Set(),
 	isTargetNode: node => nonArrayExpressionTypes.has(node.type),
 	isTargetTypeAnnotation: node => primitiveTypeAnnotations.has(node?.type),
-	isTargetType: type => type.isLiteral?.() || primitiveTypeNames.has(type.intrinsicName),
+	isTargetType: type => type.isLiteral()
+		|| primitiveTypeNames.has(type.intrinsicName)
+		|| isTemplateLiteralType(type)
+		|| isUniqueSymbolType(type),
 	getStaticType: value => value === null || typeof value !== 'object' ? target : unknown,
 });
 
@@ -112,12 +119,15 @@ const isTypeScriptVueSfc = sourceCode => {
 const isSimpleSingleParameterArrowCallback = node =>
 	node.type === 'ArrowFunctionExpression'
 	&& !node.async
-	&& !node.returnType
 	&& !node.typeParameters
 	&& node.params.length === 1
 	&& node.params[0].type === 'Identifier'
 	&& !node.params[0].optional
 	&& node.body.type !== 'BlockStatement';
+
+const hasExplicitCallbackType = (callback, context, isTypeScript) =>
+	Boolean(callback.returnType)
+	|| (!isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context)));
 
 const getSingleArrayElement = node => {
 	if (
@@ -315,7 +325,7 @@ function chainEndsWithIteratorToArray(node) {
 	}
 }
 
-function isFlatMapCall(flatMapCallExpression, context) {
+function isSupportedFlatMapCall(flatMapCallExpression, context) {
 	if (!isMethodCall(flatMapCallExpression, {
 		method: 'flatMap',
 		argumentsLength: 1,
@@ -349,7 +359,7 @@ function isFlatMapCall(flatMapCallExpression, context) {
 
 function getProblem(flatMapCallExpression, context, isTypeScript) {
 	const [callback] = flatMapCallExpression.arguments;
-	if (!isSimpleSingleParameterArrowCallback(callback)) {
+	if (!isSimpleSingleParameterArrowCallback(callback) || hasExplicitCallbackType(callback, context, isTypeScript)) {
 		return;
 	}
 
@@ -399,10 +409,10 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 		|| !isFunction(callback)
 		|| callback.async
 		|| callback.generator
-		|| callback.returnType
 		|| callback.parent.type !== 'CallExpression'
 		|| callback.parent.arguments[0] !== callback
-		|| !isFlatMapCall(callback.parent, context)
+		|| hasExplicitCallbackType(callback, context, isTypeScript)
+		|| !isSupportedFlatMapCall(callback.parent, context)
 		|| getProblem(callback.parent, context, isTypeScript)
 		|| !isNonArrayValue(element, context)
 	) {
@@ -440,7 +450,7 @@ function getArrayWrapperProblem(node, context, isTypeScript) {
 const create = context => {
 	const isTypeScript = isTypeScriptFile(context.physicalFilename) || isTypeScriptVueSfc(context.sourceCode);
 	context.on('CallExpression', callExpression =>
-		isFlatMapCall(callExpression, context) ? getProblem(callExpression, context, isTypeScript) : undefined,
+		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, isTypeScript) : undefined,
 	);
 	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, isTypeScript));
 };
