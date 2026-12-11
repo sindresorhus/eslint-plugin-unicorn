@@ -141,7 +141,11 @@ function getReturnedArrayElement(node, context, isTypeScript) {
 	}
 
 	let returnedExpression = node;
-	while (isTypeScript || !hasJSDocumentExpressionType(returnedExpression, context)) {
+	while (true) {
+		if (!isTypeScript && hasJSDocumentExpressionType(returnedExpression, context)) {
+			return;
+		}
+
 		const {parent} = returnedExpression;
 		if (parent.type !== 'ConditionalExpression' || parent.test === returnedExpression) {
 			return {element: node.elements[0], returnedExpression};
