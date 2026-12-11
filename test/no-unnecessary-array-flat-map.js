@@ -121,6 +121,16 @@ test({
 			}],
 		},
 		{
+			code: '/** @type {number[]} */\nconst values = [1];\nvalues.flatMap(value => value > 0 ? [value + 1] : []);',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: '/** @type {number[]} */\nconst values = [1];\nvalues.flatMap(value => value > 0 ? value + 1 : []);',
+				}],
+			}],
+		},
+		{
 			code: '[].flatMap(() => Math.random() ? [1] : [2, 3]);',
 			output: '[].flatMap(() => Math.random() ? 1 : [2, 3]);',
 			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
