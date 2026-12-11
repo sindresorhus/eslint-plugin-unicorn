@@ -9,17 +9,17 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens one level of the arrays returned by the callback. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. For `condition ? [item] : []`, `.filter()` or `.filter().map()` can express the same operation.
+[`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens callback results by one level. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. Conditional returns like `condition ? [item] : []` can use `.filter()` or `.filter().map()`.
 
 Method replacements only check simple arrow callbacks.
 
-The rule also removes `[item]` wrappers from inline callbacks, including conditional and block-body returns, when syntax, primitive TypeScript annotations, or optional type information establish that `item` is not an array. It skips async callbacks, generators, callbacks with explicit return types, and return expressions with JSDoc type annotations.
+The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. It skips async callbacks, generators, explicit return types, and JSDoc-typed return expressions.
 
-Iterator `flatMap()` requires iterable results. The rule skips known iterators, including iterator branches of conditional and short-circuit expressions. It also skips possible iterator factories such as `source[method]()` and unknown receivers in helper chains followed by `.toArray()`.
+Iterator `flatMap()` requires iterable results. The rule skips known iterators, even in conditional or short-circuit branches, plus possible factories like `source[method]()` and unknown receivers in chains ending in `.toArray()`.
 
-The rule skips receivers that can be a custom collection or another known incompatible type. With TypeScript type information, it uses the narrowed receiver type and skips calls with `flatMap()` signatures declared outside TypeScript’s standard library.
+The rule skips receivers with a known incompatible type, including one in a union. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
 
-In TypeScript files and TypeScript script blocks in Vue and Svelte, the rule leaves conditional callbacks as `flatMap()` calls to preserve type narrowing. It offers wrapper removal as a suggestion because it can change inferred types. For JavaScript, the rule applies this policy if it detects `@ts-check` or a recognized JSDoc type annotation in the file, or if the parser exposes a TypeScript program with `checkJs` enabled. Direct one-item callbacks like `value => [value.id]` are still reported.
+In TypeScript, including Vue and Svelte scripts, the rule keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
 
 ## Examples
 
