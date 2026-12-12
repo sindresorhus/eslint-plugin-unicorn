@@ -11,6 +11,7 @@ import {
 	containsNode,
 	getStaticPropertyName,
 	hasWriteAfterInitialization,
+	isFirstTokenOfExpressionStatement,
 	isParenthesized,
 	isSameIdentifier,
 	isSignedNumericLiteral,
@@ -18,6 +19,7 @@ import {
 	isTypeScriptSource,
 	isUniqueSymbolType,
 	isUnknownType,
+	needsSemicolon,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -84,13 +86,13 @@ const hasSingleReadAfterAssignment = (variable, assignment) => {
 		&& remainingReferences[0].from.variableScope === variable.scope;
 };
 
-const canAutofixType = (type, expression, checker) => {
+const canAutofixType = (type, logicalOr, checker) => {
 	// Without strict null checks, TypeScript erases undefined from unions. A standalone undefined type is possible in either mode.
 	if (!type.isUnion() || type.types.every(member => member.intrinsicName !== 'undefined')) {
 		return false;
 	}
 
-	if (!usesLogicalOr(expression)) {
+	if (!logicalOr) {
 		// NonNullable<unknown> excludes null and undefined, even for generic constraints.
 		const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
 		return type.types.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, nonNullishType));
@@ -197,7 +199,8 @@ const create = context => {
 		// The opening parenthesis before a bare arrow parameter can belong to the enclosing call.
 		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
 		if (needsParentheses) {
-			yield fixer.insertTextBefore(binding, '(');
+			const semicolon = isFirstTokenOfExpressionStatement(binding, context) && needsSemicolon(sourceCode.getTokenBefore(binding), context, '(') ? ';' : '';
+			yield fixer.insertTextBefore(binding, `${semicolon}(`);
 		}
 
 		if (binding.optional) {
@@ -207,13 +210,43 @@ const create = context => {
 		yield fixer.insertTextAfter(binding, ` = ${sourceCode.getText(defaultValue)}${needsParentheses ? ')' : ''}`);
 	}
 
-	const getDefaultAction = (binding, defaultValue, expression) => withTypeInformation(
-		binding.typeAnnotation?.typeAnnotation ?? binding,
-		context,
-		({type: declaredType, checker}) => {
-			const defaultValueDeclaration = defaultValue.type === 'Identifier'
-				? findVariable(sourceCode.getScope(defaultValue), defaultValue).defs[0].name
-				: defaultValue;
+	const getDefaultValueDeclaration = (variable, fallback, expression) => {
+		// Direct eval can read the original value or reassign the fallback without a visible reference.
+		if (hasDirectEval(variable.scope.block, context)) {
+			return;
+		}
+
+		// A reassignment creates a regular expression once, while a fallback read can create a new one on each iteration.
+		if (getStaticDefaultValue(fallback) !== undefined || (expression.type === 'AssignmentExpression' && fallback.regex)) {
+			return fallback;
+		}
+
+		if (fallback.type !== 'Identifier') {
+			return;
+		}
+
+		const [definition] = variable.defs;
+		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
+		const [fallbackDefinition] = fallbackVariable?.defs ?? [];
+		if (
+			fallbackVariable?.defs.length === 1
+			&& fallbackDefinition.type === definition.type
+			&& fallbackDefinition.node === definition.node
+			&& sourceCode.getRange(fallbackDefinition.name)[0] < sourceCode.getRange(definition.name)[0]
+			&& !hasWriteAfterInitialization(fallbackVariable)
+		) {
+			return fallbackDefinition.name;
+		}
+	};
+
+	const getDefaultAction = (variable, defaultValue, expression) => {
+		const defaultValueDeclaration = getDefaultValueDeclaration(variable, defaultValue, expression);
+		if (!defaultValueDeclaration) {
+			return 'skip';
+		}
+
+		const binding = variable.defs[0].name;
+		return withTypeInformation(binding.typeAnnotation?.typeAnnotation ?? binding, context, ({type: declaredType, checker}) => {
 			const defaultValueType = sourceCode.parserServices.getTypeAtLocation(defaultValueDeclaration);
 			const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
 			// Defaults can narrow inferred signatures when a binding or fallback has type any or unknown.
@@ -224,8 +257,9 @@ const create = context => {
 			const bindingTypes = getUnionMembers(bindingType);
 			const constraint = checker.getBaseConstraintOfType(bindingType);
 			const possibleTypes = constraint ? [...bindingTypes, ...getUnionMembers(constraint)] : bindingTypes;
+			const logicalOr = usesLogicalOr(expression);
 			// Defaults retain falsy values that logical OR can replace with a different value.
-			if (usesLogicalOr(expression) && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
+			if (logicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 				return 'skip';
 			}
 
@@ -254,39 +288,14 @@ const create = context => {
 			if (
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
-				|| !canAutofixType(bindingType, expression, checker)
+				|| !canAutofixType(bindingType, logicalOr, checker)
 				|| !canAutofixBinding(binding, declaredType, checker)
 			) {
 				return 'suggest';
 			}
 
 			return 'fix';
-		},
-	) ?? 'suggest';
-
-	const canMoveDefaultValue = (fallback, variable) => {
-		// Direct eval can read the original value or reassign the fallback without a visible reference.
-		if (hasDirectEval(variable.scope.block, context)) {
-			return false;
-		}
-
-		// A reassignment creates a regular expression once, while a fallback read can create a new one on each iteration.
-		if (fallback.regex || getStaticDefaultValue(fallback) !== undefined) {
-			return true;
-		}
-
-		if (fallback.type !== 'Identifier') {
-			return false;
-		}
-
-		const [definition] = variable.defs;
-		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
-		const [fallbackDefinition] = fallbackVariable?.defs ?? [];
-		return fallbackVariable?.defs.length === 1
-			&& fallbackDefinition.type === definition.type
-			&& fallbackDefinition.node === definition.node
-			&& sourceCode.getRange(fallbackDefinition.name)[0] < sourceCode.getRange(definition.name)[0]
-			&& !hasWriteAfterInitialization(fallbackVariable);
+		}) ?? 'suggest';
 	};
 
 	const canAutofixBinding = (binding, declaredType, checker) => {
@@ -294,6 +303,12 @@ const create = context => {
 		if (isFunction(parent)) {
 			// A default would make a required parameter optional, even if its type already includes undefined.
 			if (!binding.optional || !binding.typeAnnotation) {
+				return false;
+			}
+
+			// A rest tuple can have required elements. TypeScript then emits a required parameter in place of the optional one.
+			const lastParameter = parent.params.at(-1);
+			if (lastParameter.type === 'RestElement' && checker.isTupleType(sourceCode.parserServices.getTypeAtLocation(lastParameter))) {
 				return false;
 			}
 
@@ -356,15 +371,13 @@ const create = context => {
 			|| expression.left !== references[index].identifier
 			// Deleting a bare identifier is a syntax error in strict mode.
 			|| (expression.parent.type === 'UnaryExpression' && expression.parent.operator === 'delete')
-			|| !canMoveDefaultValue(expression.right, variable)
-			|| expression.right.regex
 			|| expression.operator !== firstExpression.operator
 			|| !isSameDefaultValue(expression.right, firstExpression.right),
 		)) {
 			return;
 		}
 
-		const actions = expressions.map(expression => getDefaultAction(binding, expression.right, expression));
+		const actions = expressions.map(expression => getDefaultAction(variable, expression.right, expression));
 		if (actions.includes('skip')) {
 			return;
 		}
@@ -380,7 +393,10 @@ const create = context => {
 					yield fixSpaceAroundKeyword(fixer, expression, context);
 				}
 
-				yield fixer.replaceText(expression, sourceCode.getText(expression.left));
+				// Removing `as const` can turn the next statement or class member into a call, property access, or tagged template.
+				const needsSeparator = expression.right.type === 'TSAsExpression'
+					&& ['(', '[', '`'].includes(sourceCode.getTokenAfter(expression)?.value[0]);
+				yield fixer.replaceText(expression, sourceCode.getText(expression.left) + (needsSeparator ? ';' : ''));
 			}
 		}
 
@@ -437,7 +453,6 @@ const create = context => {
 			parameter?.type !== 'Identifier'
 			|| !canDefaultParameter(currentFunction, parameter)
 			|| variable.defs.length !== 1
-			|| !canMoveDefaultValue(defaultValue, variable)
 		) {
 			return;
 		}
@@ -451,7 +466,7 @@ const create = context => {
 			return;
 		}
 
-		const action = getDefaultAction(parameter, defaultValue, node.expression);
+		const action = getDefaultAction(variable, defaultValue, node.expression);
 		if (action === 'skip') {
 			return;
 		}

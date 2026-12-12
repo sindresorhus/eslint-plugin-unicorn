@@ -62,7 +62,7 @@ Fallbacks may be literals, untagged template literals without expressions, or ea
 
 For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-The rule skips plain parameters followed by a required parameter. It never autofixes a required TypeScript parameter because a default would make it optional.
+The rule skips plain parameters followed by a required parameter. It only offers suggestions for required TypeScript parameters and parameters before a rest tuple because a default can change the function signature.
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule can autofix computed property names that resolve to constants, except numeric keys that could be tuple positions. It skips destructuring defaults that would widen a `unique symbol` to `symbol`.
 

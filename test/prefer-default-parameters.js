@@ -41,6 +41,27 @@ test({
 			}],
 		},
 		{
+			code: 'work()\nvalue => value ?? 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'work()\n;(value = 1) => value;'}],
+			}],
+		},
+		{
+			code: 'work() // keep\r\nvalue => { value ??= 1; return value; }',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'work() // keep\r\n;(value = 1) => { return value; }'}],
+			}],
+		},
+		{
+			code: 'async value => value ?? 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'async (value = 1) => value;'}],
+			}],
+		},
+		{
 			code: 'const fn = (value => { value ??= 1; return value; });',
 			errors: [{
 				messageId: 'preferDefaultParameters',
@@ -64,13 +85,29 @@ test({
 	})),
 });
 
-const typeAware = (code, filename = 'file.ts') => ({
-	code,
-	filename,
-	languageOptions: {
-		parser: typescriptEslintParser,
-		parserOptions: {projectService: {allowDefaultProject: ['file.ts', 'file.js']}},
-	},
+const typeAwareLanguageOptions = {
+	parser: typescriptEslintParser,
+	parserOptions: {projectService: {allowDefaultProject: ['file.ts', 'file.js']}},
+};
+
+const typeAware = (code, filename = 'file.ts') => ({code, filename, languageOptions: typeAwareLanguageOptions});
+
+test({
+	valid: [],
+	invalid: [
+		...['[0];', '(() => {})();', '`text`;'].map(statement => ({
+			...typeAware(`function fn(value?: string) { const result = value ?? "none" as const // keep\n${statement} return result; }`),
+			output: `function fn(value: string = "none" as const) { const result = value; // keep\n${statement} return result; }`,
+		})),
+		{
+			...typeAware('function fn(value?: number) { return class { field = value ?? 1 as const\n["method"]() {} }; }'),
+			output: 'function fn(value: number = 1 as const) { return class { field = value;\n["method"]() {} }; }',
+		},
+		{
+			...typeAware('const fn = (value?: number) => value ?? 1 as const'),
+			output: 'const fn = (value: number = 1 as const) => value',
+		},
+	].map(testCase => ({...testCase, errors: [{messageId: 'preferDefaultParameterOverFallback'}]})),
 });
 
 test({
@@ -754,6 +791,13 @@ test({
 			}],
 		},
 		{
+			...typeAware('type Args = [string]; function fn(value?: number, ...items: Args) { return value ?? 1; }'),
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'type Args = [string]; function fn(value: number = 1, ...items: Args) { return value; }'}],
+			}],
+		},
+		{
 			...typeAware('const fn = (value?: number) => (value ?? 0) === 0;'),
 			errors: [{
 				messageId: 'preferDefaultParameterOverFallback',
@@ -928,15 +972,22 @@ const getTypeScriptDeclaration = (t, code, {filename = '/prefer-default-paramete
 	return declaration;
 };
 
-const getTypeAwareMessages = code => {
-	const {languageOptions, filename} = typeAware(code);
-	return new Linter().verify(code, {
-		files: ['**/*.ts'],
-		languageOptions,
-		plugins: {unicorn: {rules: {[ruleId]: rule}}},
-		rules: {[`unicorn/${ruleId}`]: 'error'},
-	}, {filename});
+const typeAwareConfig = {
+	files: ['**/*.ts'],
+	languageOptions: typeAwareLanguageOptions,
+	plugins: {unicorn: {rules: {[ruleId]: rule}}},
+	rules: {[`unicorn/${ruleId}`]: 'error'},
 };
+
+const getTypeAwareMessages = code => new Linter().verify(code, typeAwareConfig, {filename: 'file.ts'});
+
+nodeTest('overlapping parameter fixes preserve the signature across ESLint passes', t => {
+	const code = 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }';
+	const {output, messages} = new Linter().verifyAndFix(code, typeAwareConfig, {filename: 'file.ts'});
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.strictEqual(output, 'function fn(count: number = 0, suffix: string = "!") { return [count, suffix]; }');
+	t.assert.strictEqual(getTypeScriptDeclaration(t, output), getTypeScriptDeclaration(t, code));
+});
 
 nodeTest('incompatible transformations are not reported', t => {
 	const codes = [
@@ -965,6 +1016,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
+		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
+		'function fn(value?: string) { const result = value ?? "none" as const\n[0]; return result; }',
 		'const fn = (value?: "on" | "off") => value ?? "on" as const;',
 		'const fn = ({count}: {count?: number}) => count ?? <const>+1;',
 		'function fn(value?: bigint) { value ??= -1n as const; return value; }',
