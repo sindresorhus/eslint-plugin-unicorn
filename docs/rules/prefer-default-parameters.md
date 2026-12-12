@@ -16,17 +16,15 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 
 ## Autofix
 
-In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters, destructured parameters with explicit or contextual types, and local `const` and `let` destructuring declarations. Any further assignment prevents an autofix.
+In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. An unrelated call such as `super()` can precede the assignment. Autofixes apply to the following declarations.
 
-An unrelated call such as `super()` can precede the assignment. The assignment must still be the first use of the parameter.
+- Explicitly typed optional parameters.
+- Destructured parameters with explicit or contextual types. When TypeScript infers the type from a default, the rule only offers a suggestion because adding a default to a property could make it optional.
+- Local `const` and `let` destructuring declarations with a type annotation or a source whose type is independent of the pattern. Examples include `this`, `options ?? {}`, `input?.items || []`, and `await client.read()`. Generic calls need explicit type arguments for every type parameter.
 
-If TypeScript infers a parameter's type from a default value, the rule only offers a suggestion. Adding a destructuring default could make a required property optional.
+Destructuring fixes support statically named properties and ordinary arrays, including nested patterns. Both `[value]` and `{0: value}` require a uniform element type. The rule only suggests changes for tuples because `.shift()` can change the type at a given index, and for object unions because a default on a discriminant can prevent narrowing.
 
-Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. Both `[value]` and `{0: value}` require an array with a uniform element type. For tuples, the rule only offers suggestions because `.shift()` can move a value of a different type into the same position. When destructuring a union, a default on a discriminant can prevent TypeScript from narrowing the other properties.
-
-For local destructuring, the rule can autofix references and non-generic calls, including `options ?? {}`, `input?.items || []`, and `await client.read()`. Other initializers require a type annotation on the pattern because adding a default can narrow the inferred type.
-
-The fix assumes the declared types are accurate. The binding's type must exclude `null` and normally include `undefined`. The rule also autofixes literal defaults for destructured properties and array elements typed as `string`, `number`, `boolean`, `bigint`, or unions of these types and their literals, such as `"light" | "dark"`. This includes missing dictionary entries and array elements with `noUncheckedIndexedAccess` off.
+The fix assumes accurate types that exclude `null` and normally include `undefined`. For destructured properties and array elements, the rule also autofixes literal defaults for `string`, `number`, `boolean`, `bigint`, and unions of these types and their literals, such as `"light" | "dark"`. This covers missing entries even with `noUncheckedIndexedAccess` off.
 
 For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 
@@ -100,6 +98,8 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 Fallbacks may be literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. The rule recognizes signed numbers, negative BigInts, and literal values with TypeScript `as const` assertions.
 
 Every fallback read must use the same operator (`??` or `||`) and fallback value. Neither binding may be reassigned. The rule compares quoted and template strings by decoded value. It only accepts regular expression literals in parameter reassignments.
+
+An assignment must be the first use of the parameter. In TypeScript, the rule skips parameters with later writes because a default can make a later assignment of `undefined` invalid.
 
 The rule skips plain parameters followed by a required parameter. It only offers suggestions for required plain TypeScript parameters and parameters before a rest tuple with required elements because a default can change the function signature.
 

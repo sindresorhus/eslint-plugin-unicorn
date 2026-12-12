@@ -234,6 +234,14 @@ const destructuringDefaults = [
 		output: 'async function fn(client: {read(): Promise<{encoded?: boolean}>}) { const {encoded = false} = await client.read(); return encoded; }',
 	},
 	{
+		code: 'async function fn(read: <T>() => Promise<T>) { const {label} = await read<{label?: string}>(); return label ?? "none"; }',
+		output: 'async function fn(read: <T>() => Promise<T>) { const {label = "none"} = await read<{label?: string}>(); return label; }',
+	},
+	{
+		code: 'class Item { label?: string; format() { const {label} = this; return label ?? "none"; } }',
+		output: 'class Item { label?: string; format() { const {label = "none"} = this; return label; } }',
+	},
+	{
 		code: 'function fn({0: label}: readonly string[]) { return label || ""; }',
 		output: 'function fn({0: label = ""}: readonly string[]) { return label; }',
 	},
@@ -401,6 +409,10 @@ test({
 		{
 			code: 'function fn(flag: boolean, list?: typeof Array.of) { const [count] = list?.(flag ? 1 : undefined) ?? []; return count ?? 0; }',
 			output: 'function fn(flag: boolean, list?: typeof Array.of) { const [count = 0] = list?.(flag ? 1 : undefined) ?? []; return count; }',
+		},
+		{
+			code: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count] = read<string>("items"); return count ?? 0; }',
+			output: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count = 0] = read<string>("items"); return count; }',
 		},
 		{
 			code: 'function fn(flag: boolean) { const {count} = (flag ? {count: 1} : undefined) ?? {}; return count ?? 0; }',
@@ -844,6 +856,13 @@ test({
 			code: 'function fn({count}) { count ??= /* keep */ 0; return count; }',
 			errors: [{messageId: 'preferDestructuringDefaultOverReassignment', suggestions: 0}],
 		},
+		{
+			code: 'function fn(count) { count ??= 0; return ++count; }',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(count = 0) { return ++count; }'}],
+			}],
+		},
 	],
 });
 
@@ -854,6 +873,9 @@ test({
 		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { (fallback satisfies number) = 2; } }'),
 		typeAware('function fn(fallback: number, count?: number) { (fallback! as number) = 2; return count ?? fallback; }'),
 		typeAware('function fn(count?: number) { console.log(count); count ??= 1; return count; }'),
+		typeAware('function fn(value?: number) { value ??= 1; const result = value; value = undefined; return result; }'),
+		typeAware('function fn({value}: {value?: number}, next?: number) { value = value ?? 1; const result = value; value = next; return result; }'),
+		typeAware('function fn(value?: number) { value ??= 1; (value satisfies number) = 2; }'),
 	],
 	invalid: [
 		{
@@ -921,13 +943,6 @@ test({
 			errors: [{messageId: 'preferDefaultParameters'}],
 		},
 		{
-			...typeAware('function fn(value?: number) { value ??= 1; const result = value; value = undefined; return result; }'),
-			errors: [{
-				messageId: 'preferDefaultParameters',
-				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number = 1) { const result = value; value = undefined; return result; }'}],
-			}],
-		},
-		{
 			...typeAware('function fn(value: number | undefined) { value ??= 1; return value; }'),
 			errors: [{
 				messageId: 'preferDefaultParameters',
@@ -950,7 +965,6 @@ test({
 		'return value === 1;',
 		'const isOne = value === 1; if (isOne) { return value; } return 0;',
 		'function read() { return value; } return read;',
-		'(value satisfies number) = 2;',
 		'',
 	].map(body => ({
 		...typeAware(`function fn(value?: number) { value ??= 1; ${body}}`),

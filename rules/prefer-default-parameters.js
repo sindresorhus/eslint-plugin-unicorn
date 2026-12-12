@@ -83,15 +83,6 @@ const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, c
 // The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
 const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
 
-const hasSingleReadAfterAssignment = (references, assignment, scope) => {
-	// Skip both occurrences in `value = value ?? fallback`. The parameter must still be used after removing the assignment.
-	const remainingReferences = references.slice(assignment.operator === '=' ? 2 : 1);
-	// A default can invalidate later writes of undefined and change narrowing across multiple reads or inside closures.
-	return remainingReferences.length === 1
-		&& isReadOnlyReference(remainingReferences[0])
-		&& remainingReferences[0].from.variableScope === scope;
-};
-
 const canAutofixType = (type, defaultValue, logicalOr, checker) => {
 	const members = getUnionMembers(type);
 	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
@@ -135,7 +126,7 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 	const source = isFallbackExpression(node) && (isEmptyObjectExpression(node.right) || isEmptyArrayExpression(node.right)) ? node.left : node;
 	const initializer = unwrapChainAndTypeScriptExpression(source.type === 'AwaitExpression' ? source.argument : source);
 	const reference = initializer.type === 'CallExpression' ? initializer.callee : initializer;
-	if (reference.type !== 'Identifier' && reference.type !== 'MemberExpression') {
+	if (!['Identifier', 'MemberExpression', 'ThisExpression'].includes(reference.type)) {
 		return false;
 	}
 
@@ -145,7 +136,9 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 
 	// An optional call can hide a generic signature until we exclude undefined from the callee's type.
 	const signatures = sourceCode.parserServices.getTypeAtLocation(reference).getNonNullableType().getCallSignatures();
-	return signatures.length > 0 && signatures.every(signature => !signature.typeParameters?.length);
+	// Explicit type arguments prevent the pattern from influencing generic inference.
+	const typeArgumentCount = initializer.typeArguments?.params.length ?? 0;
+	return signatures.length > 0 && signatures.every(signature => (signature.typeParameters?.length ?? 0) === typeArgumentCount);
 };
 
 const getDestructuringPattern = (binding, context, checker) => {
@@ -506,12 +499,18 @@ const create = context => {
 			return;
 		}
 
+		const {binding, isDestructuring, references} = candidate;
+		// Skip both occurrences in `value = value ?? fallback`. A default can make later writes of undefined invalid in TypeScript.
+		const remainingReferences = references.slice(node.expression.operator === '=' ? 2 : 1);
+		if (isTypeScriptSource(binding, context) && remainingReferences.some(reference => !isReadOnlyReference(reference))) {
+			return;
+		}
+
 		const action = getDefaultAction(variable, defaultValue, node.expression);
 		if (action === 'skip') {
 			return;
 		}
 
-		const {binding, isDestructuring, references} = candidate;
 		function * fix(fixer, {abort}) {
 			if (sourceCode.getCommentsInside(node).length > 0) {
 				return abort();
@@ -522,8 +521,9 @@ const create = context => {
 		}
 
 		const problem = {node, messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID};
+		// The parameter must still be used. A default can change narrowing across multiple reads or inside closures.
 		// With one later read in this function, an earlier call like super() cannot observe the parameter. The fallback is a literal or an unchanged earlier binding.
-		if (action === 'fix' && hasSingleReadAfterAssignment(references, node.expression, variable.scope)) {
+		if (action === 'fix' && remainingReferences.length === 1 && remainingReferences[0].from.variableScope === variable.scope) {
 			return {...problem, fix};
 		}
 
