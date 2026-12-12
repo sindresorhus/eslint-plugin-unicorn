@@ -206,6 +206,10 @@ const destructuringDefaults = [
 		output: 'function fn(archived: boolean, active: string[], history: string[]) { const [first = "none"] = archived ? history : active; return first; }',
 	},
 	{
+		code: 'function fn(archived: boolean, active?: string[], history?: string[]) { const [first] = (archived ? history : active) ?? []; return first ?? "none"; }',
+		output: 'function fn(archived: boolean, active?: string[], history?: string[]) { const [first = "none"] = (archived ? history : active) ?? []; return first; }',
+	},
+	{
 		code: 'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',
 		output: 'function fn([, label = "none"]: readonly (string | undefined)[]) { return label; }',
 	},
@@ -240,6 +244,14 @@ const destructuringDefaults = [
 	{
 		code: 'function fn(names: string[]) { const [first] = names; return first ?? "none"; }',
 		output: 'function fn(names: string[]) { const [first = "none"] = names; return first; }',
+	},
+	{
+		code: 'function fn(names: string[]) { const [first = "none", second] = names; return second ?? first; }',
+		output: 'function fn(names: string[]) { const [first = "none", second = first] = names; return second; }',
+	},
+	{
+		code: 'function fn({fallback = false, enabled}: Record<string, false>) { return enabled || fallback; }',
+		output: 'function fn({fallback = false, enabled = fallback}: Record<string, false>) { return enabled; }',
 	},
 	{
 		code: 'function fn(fallback: string, [label]: string[]) { return label ?? fallback; }',
@@ -650,6 +662,7 @@ test({
 		...numericStructuralTypeCases.map(code => typeAware(code)),
 		typeAware('function fn({fallback, flag}: Record<string, false>) { return flag || fallback; }'),
 		typeAware('function fn([fallback]: false[], flag?: boolean) { return flag || fallback; }'),
+		typeAware('function fn([initial]: false[], fallback = initial, flag?: boolean) { return flag || fallback; }'),
 		typeAware('function fn({fallback}: Record<string, "">, label?: string) { label ||= fallback; return label; }'),
 		typeAware('const fn = ({value}: {value?: Number}) => value || 0;'),
 		typeAware('const fn: (value?: Number) => Number = value => value || 0;'),
@@ -1372,6 +1385,7 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 	const codes = [
 		...destructuringDefaults.map(({code}) => code),
 		...destructuredParameterAssignments.map(({code}) => code),
+		'const formatter = { format(value?: string) { return value ?? ""; } };',
 		'class Base {} class Child extends Base { count: number; constructor(count?: number) { super(); count ??= 1; this.count = count; } }',
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',

@@ -59,8 +59,10 @@ const isSameDefaultValue = (left, right) => {
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
-// A destructured fallback can be missing at runtime even when its type is exactly false, '' or 0n.
-const canFallbackBeMissing = declaration => declaration.type === 'Identifier' && !isFunction(declaration.parent);
+// A destructured fallback can be missing even when its type is exactly false, '' or 0n. A literal default covers missing values, but another binding may itself be missing.
+const canFallbackBeMissing = ({type, parent}) => type === 'Identifier'
+	&& !isFunction(parent)
+	&& !(parent.type === 'AssignmentPattern' && getStaticDefaultValue(parent.right) !== undefined);
 
 const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, checker) => {
 	const falsyTypes = [
@@ -87,7 +89,7 @@ const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSi
 const canAutofixType = (type, defaultValueDeclaration, logicalOr, checker) => {
 	const members = getUnionMembers(type);
 	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
-		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Use a literal or an earlier plain parameter as the default.
+		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. The fallback must be available in that case.
 		// A default can reduce a union of object types or widen an enum. Enum literals have a symbol.
 		const isPrimitive = members.every(member =>
 			['string', 'number', 'bigint', 'true', 'false'].includes(member.intrinsicName)
@@ -449,17 +451,22 @@ const create = context => {
 		const {binding, isDestructuring, references} = candidate;
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
-		const expressions = references.map(reference => reference.identifier.parent);
-		const [firstExpression] = expressions;
-		if (expressions.some((expression, index) =>
-			!isFallbackExpression(expression)
-			|| expression.left !== references[index].identifier
-			// Deleting a bare identifier is a syntax error in strict mode, even if TypeScript wrappers hide it.
-			|| getOutermostTypeScriptExpression(expression).parent.operator === 'delete'
-			|| expression.operator !== firstExpression.operator
-			|| !isSameDefaultValue(expression.right, firstExpression.right),
-		)) {
-			return;
+		const firstExpression = references[0].identifier.parent;
+		const expressions = [];
+		for (const {identifier} of references) {
+			const expression = identifier.parent;
+			if (
+				!isFallbackExpression(expression)
+				|| expression.left !== identifier
+				// Deleting a bare identifier is a syntax error in strict mode, even if TypeScript wrappers hide it.
+				|| getOutermostTypeScriptExpression(expression).parent.operator === 'delete'
+				|| expression.operator !== firstExpression.operator
+				|| !isSameDefaultValue(expression.right, firstExpression.right)
+			) {
+				return;
+			}
+
+			expressions.push(expression);
 		}
 
 		const actions = expressions.map(expression => getDefaultAction(variable, expression.right, expression));
