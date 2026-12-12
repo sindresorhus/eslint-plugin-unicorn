@@ -226,12 +226,16 @@ const destructuringDefaults = [
 		output: 'const fn = ({settings: {label = "none"} = {}}: {settings?: {label?: string}}) => label;',
 	},
 	{
+		code: 'function fn(options: {settings?: {label?: string}}) { const {settings: {label} = {}} = options; return label ?? "none"; }',
+		output: 'function fn(options: {settings?: {label?: string}}) { const {settings: {label = "none"} = {}} = options; return label; }',
+	},
+	{
 		code: 'function fn(items: {label?: string}[]) { return items.map(({label}) => label ?? "none"); }',
 		output: 'function fn(items: {label?: string}[]) { return items.map(({label = "none"}) => label); }',
 	},
 	{
-		code: 'function fn(items: {label?: string}[]) { for (const {label} of items) { return label ?? "none"; } }',
-		output: 'function fn(items: {label?: string}[]) { for (const {label = "none"} of items) { return label; } }',
+		code: 'function fn(items: {active: boolean; label?: string}[]) { for (const {label} of items.filter(item => item.active)) { return label ?? "none"; } }',
+		output: 'function fn(items: {active: boolean; label?: string}[]) { for (const {label = "none"} of items.filter(item => item.active)) { return label; } }',
 	},
 	{
 		code: 'function fn(items: {options: {enabled?: boolean}}[]) { return items.filter(({options: {enabled}}) => enabled ?? true); }',
@@ -539,6 +543,10 @@ test({
 		{
 			code: 'const fn = ({settings: {label} = {label: "a" as string | undefined}} = {}) => label ?? "b";',
 			output: 'const fn = ({settings: {label = "b"} = {label: "a" as string | undefined}} = {}) => label;',
+		},
+		{
+			code: 'function fn(flag: boolean) { const {settings: {count} = {count: flag ? 1 : undefined}} = {}; return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const {settings: {count = 0} = {count: flag ? 1 : undefined}} = {}; return count; }',
 		},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
 		{code: 'function fn([bit]: (0 | 1)[]) { return bit || 0; }', output: 'function fn([bit = 0]: (0 | 1)[]) { return bit; }'},
@@ -989,6 +997,7 @@ test({
 test({
 	valid: [
 		typeAware('function fn(count?: number) { const value = read(); count ??= 1; return value; function read() { return count; } }'),
+		typeAware('function fn(skip: boolean, value?: number) { if (skip) { return read; } value ??= 1; return read; function read() { return value; } }'),
 		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { fallback = 2; } }'),
 		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { (fallback satisfies number) = 2; } }'),
 		typeAware('function fn(fallback: number, count?: number) { (fallback! as number) = 2; return count ?? fallback; }'),

@@ -408,18 +408,19 @@ const create = context => {
 			return false;
 		}
 
-		if (pattern.parent.type === 'VariableDeclarator') {
-			const {init, parent: declaration} = pattern.parent;
-			if (!pattern.typeAnnotation && init && !hasIndependentInitializerType(init, sourceCode)) {
-				return false;
-			}
-
-			// Other files can read a script's global bindings without applying the fallback.
-			return declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent));
+		// Other files can read a script's global bindings without applying the fallback.
+		const {block} = variable.scope;
+		if (block.type === 'Program' && !sourceCode.parserServices.getSymbolAtLocation?.(block)) {
+			return false;
 		}
 
-		// A callback can get its parameter type from context. Check each enclosing default because adding a default to an inferred pattern can make a required property optional.
-		return Boolean(pattern.typeAnnotation) || variable.references.every(reference => !reference.init || hasIndependentInitializerType(reference.writeExpr, sourceCode));
+		// A callback can get its parameter type from context. Check every enclosing initializer because a nested default can narrow a local type or make a required property optional.
+		return Boolean(pattern.typeAnnotation) || variable.references.every(({init, writeExpr}) =>
+			!init
+			// A for-of pattern cannot influence the type of the iterable.
+			|| writeExpr.parent.type === 'ForOfStatement'
+			|| hasIndependentInitializerType(writeExpr, sourceCode),
+		);
 	};
 
 	const getDefaultCandidate = (variable, node) => {
@@ -562,15 +563,20 @@ const create = context => {
 		}
 
 		const problem = {node, messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID};
+		const isCaptured = remainingReferences.some(reference => reference.from.variableScope !== variable.scope);
+
 		// The parameter must still be used. A default can change narrowing across multiple reads or inside closures.
 		// With one later read in this function, an earlier call like super() cannot observe the parameter. The fallback is a literal or an unchanged earlier binding.
-		if (action === 'fix' && remainingReferences.length === 1 && remainingReferences[0].from.variableScope === variable.scope) {
+		if (action === 'fix' && remainingReferences.length === 1 && !isCaptured) {
 			return {...problem, fix};
 		}
 
-		// Otherwise an earlier call could access the parameter through a hoisted function.
+		// An earlier statement can call a hoisted function or return it before the assignment runs.
 		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
-		if (precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
+		if (
+			(isCaptured && precedingStatements.length > 0)
+			|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))
+		) {
 			return;
 		}
 
