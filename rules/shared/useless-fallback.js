@@ -7,7 +7,7 @@ import {
 	isUndefined,
 } from '../ast/index.js';
 import {removeParentheses} from '../fix/index.js';
-import {getParenthesizedRange} from '../utils/index.js';
+import {getParenthesizedRange, hasCommentInRange} from '../utils/index.js';
 
 export const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
@@ -56,9 +56,14 @@ export const removeFallback = (expression, context) =>
 	/**
 	@param {import('eslint').Rule.RuleFixer} fixer
 	*/
-	function * fix(fixer) {
+	function * fix(fixer, {abort}) {
 		const [, start] = getParenthesizedRange(expression.left, context);
 		const [, end] = context.sourceCode.getRange(expression);
+
+		// Don't drop comments around `||`/`??` or inside the fallback.
+		if (hasCommentInRange(context, [start, end])) {
+			return abort();
+		}
 
 		yield fixer.removeRange([start, end]);
 		yield removeParentheses(expression, fixer, context);

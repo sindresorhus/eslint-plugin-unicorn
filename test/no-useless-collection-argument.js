@@ -101,5 +101,7 @@ test({
 	invalid: [
 		{code: 'new Set(``);', output: 'new Set();', errors: 1},
 		{code: 'new Map(value ?? ``);', output: 'new Map(value);', errors: 1},
+		{code: 'new Set((/* keep */ items) ?? []);', output: 'new Set((/* keep */ items));', errors: 1},
+		{code: 'new Map(entries ?? [/* keep */]);', errors: [{messageId: 'no-useless-collection-argument/error', suggestions: 0}]},
 	],
 });

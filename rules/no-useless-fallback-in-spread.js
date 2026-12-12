@@ -1,4 +1,3 @@
-import {getCommentSafeProblem, getParenthesizedRange} from './utils/index.js';
 import {isUselessFallbackInSpread, removeFallback} from './shared/useless-fallback.js';
 
 const MESSAGE_ID = 'no-useless-fallback-in-spread';
@@ -15,12 +14,11 @@ const create = context => {
 			return;
 		}
 
-		// Don't drop comments around `||`/`??` or the empty object.
-		return getCommentSafeProblem(context, {
+		return {
 			node: expression.right,
 			messageId: MESSAGE_ID,
 			fix: removeFallback(expression, context),
-		}, expression, [getParenthesizedRange(expression.left, context)]);
+		};
 	});
 };
 

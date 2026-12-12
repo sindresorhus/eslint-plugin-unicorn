@@ -25,31 +25,21 @@ const create = context => {
 		}
 
 		const {iterable, node, description} = argument;
-		const fix = iterable === node
-			? fixer => removeArgument(fixer, node, context)
-			: removeFallback(iterable, context);
-
-		// A fix could drop or move a comment inside the argument, so only suggest it
-		const shouldUseSuggestion = hasCommentInRange(context, getArgumentRemovalRange(iterable, context));
-
 		const problem = {
 			node,
 			messageId: MESSAGE_ID_ERROR,
 			data: {description},
 		};
 
-		if (shouldUseSuggestion) {
-			problem.suggest = [
-				{
-					messageId: MESSAGE_ID_SUGGESTION,
-					fix,
-				},
-			];
-		} else {
-			problem.fix = fix;
+		if (iterable !== node) {
+			return {...problem, fix: removeFallback(iterable, context)};
 		}
 
-		return problem;
+		// Removing the whole argument can move comments, so only suggest it in that case.
+		const fix = fixer => removeArgument(fixer, node, context);
+		return hasCommentInRange(context, getArgumentRemovalRange(node, context))
+			? {...problem, suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]}
+			: {...problem, fix};
 	});
 };
 
