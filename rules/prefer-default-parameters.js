@@ -27,6 +27,7 @@ import {
 
 const MESSAGE_ID = 'preferDefaultParameters';
 const MESSAGE_ID_SUGGEST = 'preferDefaultParametersSuggest';
+const MESSAGE_ID_DESTRUCTURING_ASSIGNMENT = 'preferDestructuringDefaultOverReassignment';
 const MESSAGE_ID_PARAMETER_FALLBACK = 'preferDefaultParameterOverFallback';
 const MESSAGE_ID_DESTRUCTURING_FALLBACK = 'preferDestructuringDefaultOverFallback';
 const MESSAGE_ID_SUGGEST_DECLARATION = 'moveDefaultToDeclaration';
@@ -79,13 +80,13 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 	);
 };
 
-const hasSingleReadAfterAssignment = (variable, assignment) => {
+const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 	// Skip both occurrences in `value = value ?? fallback`. The parameter must still be used after removing the assignment.
-	const remainingReferences = variable.references.slice(assignment.operator === '=' ? 2 : 1);
+	const remainingReferences = references.slice(assignment.operator === '=' ? 2 : 1);
 	// A default can invalidate later writes of undefined and change narrowing across multiple reads or inside closures.
 	return remainingReferences.length === 1
 		&& remainingReferences[0].isReadOnly()
-		&& remainingReferences[0].from.variableScope === variable.scope;
+		&& remainingReferences[0].from.variableScope === scope;
 };
 
 const canAutofixType = (type, logicalOr, checker) => {
@@ -212,8 +213,8 @@ const create = context => {
 		// The opening parenthesis before a bare arrow parameter can belong to the enclosing call.
 		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
 		if (needsParentheses) {
-			const semicolon = isFirstTokenOfExpressionStatement(binding, context) && needsSemicolon(sourceCode.getTokenBefore(binding), context, '(') ? ';' : '';
-			yield fixer.insertTextBefore(binding, `${semicolon}(`);
+			const needsSeparator = isFirstTokenOfExpressionStatement(binding, context) && needsSemicolon(sourceCode.getTokenBefore(binding), context, '(');
+			yield fixer.insertTextBefore(binding, needsSeparator ? ';(' : '(');
 		}
 
 		if (binding.optional) {
@@ -288,12 +289,13 @@ const create = context => {
 			}
 
 			// A declaration default cannot rely on type narrowing at a fallback read.
+			const expressionTypes = getUnionMembers(expressionType);
 			if (
 				!checker.isTypeAssignableTo(defaultValueType, declaredType)
 				|| !checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
 				|| !checker.isTypeAssignableTo(defaultValueType, expressionType)
-				// Defaults replace undefined, but retain other values narrowed away by the fallback.
-				|| bindingTypes.some(member => member.intrinsicName !== 'undefined' && !checker.isTypeAssignableTo(member, expressionType))
+				// A default retains every member except undefined. TypeScript can reduce a fallback to a wider type with a different call signature, even when the types are mutually assignable.
+				|| bindingTypes.some(member => member.intrinsicName !== 'undefined' && !expressionTypes.includes(member))
 			) {
 				return 'skip';
 			}
@@ -353,7 +355,7 @@ const create = context => {
 		return Boolean(pattern.typeAnnotation);
 	};
 
-	const getDefaultReadProblem = (variable, node) => {
+	const getDefaultCandidate = (variable, node) => {
 		const [definition] = variable.defs;
 		if (
 			variable.defs.length !== 1
@@ -372,8 +374,21 @@ const create = context => {
 			return;
 		}
 
+		// A default on the whole pattern, as in `({count} = {})`, also initializes its bindings.
 		const references = variable.references.filter(reference => !reference.init);
-		if (references.length === 0 || references.some(reference => !reference.isReadOnly())) {
+		if (references.length > 0) {
+			return {binding, isDestructuring, references};
+		}
+	};
+
+	const getDefaultReadProblem = (variable, node) => {
+		const candidate = getDefaultCandidate(variable, node);
+		if (!candidate) {
+			return;
+		}
+
+		const {binding, isDestructuring, references} = candidate;
+		if (references.some(reference => !reference.isReadOnly())) {
 			return;
 		}
 
@@ -451,22 +466,17 @@ const create = context => {
 			return;
 		}
 
-		const {references} = variable;
-		const parameter = variable.defs[0]?.name;
-
-		if (
-			parameter?.type !== 'Identifier'
-			|| !canDefaultParameter(currentFunction, parameter)
-			|| variable.defs.length !== 1
-		) {
+		const candidate = getDefaultCandidate(variable, currentFunction);
+		if (!candidate) {
 			return;
 		}
 
 		// Skip assignments that follow a parameter reference or a call with possible side effects.
+		const {binding, isDestructuring, references} = candidate;
 		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
 		if (
 			references[0].identifier !== left
-			|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression))
+			|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))
 		) {
 			return;
 		}
@@ -481,16 +491,16 @@ const create = context => {
 				return abort();
 			}
 
-			yield fixDefaultBinding(fixer, parameter, defaultValue);
+			yield fixDefaultBinding(fixer, binding, defaultValue);
 			yield fixDefaultExpression(fixer, context, node);
 		}
 
-		const problem = {node, messageId: MESSAGE_ID};
-		if (action === 'fix' && hasSingleReadAfterAssignment(variable, node.expression)) {
+		const problem = {node, messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID};
+		if (action === 'fix' && hasSingleReadAfterAssignment(references, node.expression, variable.scope)) {
 			return {...problem, fix};
 		}
 
-		return {...problem, suggest: [{messageId: MESSAGE_ID_SUGGEST, fix}]};
+		return {...problem, suggest: [{messageId: isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST, fix}]};
 	};
 
 	if (context.options[0].checkFallbackExpressions) {
@@ -534,6 +544,7 @@ const config = {
 		defaultOptions: [{checkFallbackExpressions: true}],
 		messages: {
 			[MESSAGE_ID]: 'Prefer default parameters over reassignment.',
+			[MESSAGE_ID_DESTRUCTURING_ASSIGNMENT]: 'Prefer a destructuring default over reassignment.',
 			[MESSAGE_ID_SUGGEST]: 'Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.',
 			[MESSAGE_ID_PARAMETER_FALLBACK]: 'Prefer a default parameter over fallback expressions.',
 			[MESSAGE_ID_DESTRUCTURING_FALLBACK]: 'Prefer a destructuring default over fallback expressions.',

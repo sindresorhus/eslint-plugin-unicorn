@@ -355,6 +355,14 @@ test({
 });
 
 const incompatibleResultCases = [
+	'function read(fallback: {readonly size: number}, options?: {size: number}) { return options ?? fallback; }',
+	'function run(fallback: (value: number, label?: string) => void, callback?: (value: number) => void) { (callback ?? fallback)(1, "label"); }',
+	'type Base = {size: number}; type Detail = {size: number; label: string}; function read(fallback: Base, value?: Base | Detail | string) { return value ?? fallback; }',
+	...[
+		'function run(fallback: General, receiver?: General | Special) { (receiver || fallback).handle("cat"); }',
+		'function run(fallback: General, receiver?: General | Special) { receiver = receiver ?? fallback; receiver.handle("cat"); }',
+		'function run({fallback, receiver}: {fallback: General; receiver?: General | Special}) { (receiver ?? fallback).handle("cat"); }',
+	].map(code => `type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void}; ${code}`),
 	'declare const key: unique symbol; function fn(fallback: typeof key, {token}: {token?: typeof key}): typeof key { return token ?? fallback; }',
 	'function fn(name: string, repo?: string | null): string { return repo ?? name; }',
 	'function fn(repo?: string | null): string { return repo ?? "default"; }',
@@ -610,6 +618,8 @@ test({
 test({
 	valid: [
 		typeAware('function fn(value?: number, copy = value) { value ??= 0; return [copy, value]; }'),
+		'function fn(value) { (() => prepare())(); value ??= 1; return value; }',
+		'function fn(value) { const read = () => value; value ??= 1; return read; }',
 	],
 	invalid: ['value ??= 1', 'value = value ?? 1'].map(assignment => ({
 		...typeAware(`function fn(value?: number) { ${assignment}; return value; }`),
@@ -618,9 +628,64 @@ test({
 	})),
 });
 
+const destructuredParameterAssignments = [
+	{
+		code: 'function fn({count}: {count?: number} = {}) { count ??= 1; return count; }',
+		output: 'function fn({count = 1}: {count?: number} = {}) { return count; }',
+	},
+	{
+		code: 'function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }',
+		output: 'function fn({size: count = 1}: {size?: number}, scale: number) { return count * scale; }',
+	},
+	{
+		code: 'function fn([label]: (string | undefined)[]) { label ||= ""; return label; }',
+		output: 'function fn([label = ""]: (string | undefined)[]) { return label; }',
+	},
+];
+
+test({
+	valid: [
+		'function fn({count = 0}) { count ??= 1; return count; }',
+		'function fn({count, copy = count}) { count ??= 1; return copy; }',
+		'function fn({count, copy = (count = 4)}) { count ??= 1; return copy; }',
+		'function fn({count}, copy = count) { count ??= 1; return copy; }',
+		'function fn({count}) { function reset() { count ??= 1; } return reset; }',
+		'function fn(input) { let {count} = input; count ??= 1; return count; }',
+		typeAware('function fn({count}: {count?: number | null}) { count ??= 1; return count; }'),
+	],
+	invalid: destructuredParameterAssignments.map(({code, output}) => ({
+		...typeAware(code),
+		output,
+		errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}],
+	})),
+});
+
 test({
 	valid: [],
 	invalid: [
+		{
+			code: 'function fn({name, label}) { label ??= name; return label; }',
+			options: [{checkFallbackExpressions: false}],
+			errors: [{
+				messageId: 'preferDestructuringDefaultOverReassignment',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn({name, label = name}) { return label; }'}],
+			}],
+		},
+		{
+			code: 'function fn({count}) { count ??= /* keep */ 0; return count; }',
+			errors: [{messageId: 'preferDestructuringDefaultOverReassignment', suggestions: 0}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			...typeAware('function fn(value?: number) { function prepare() { return Math.random(); } value ??= 1; return value; }'),
+			output: 'function fn(value: number = 1) { function prepare() { return Math.random(); } return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
 		{
 			...typeAware('function fn(fallback: string, value?: string) { value ??= fallback; return value; }'),
 			output: 'function fn(fallback: string, value: string = fallback) { return value; }',
@@ -1082,6 +1147,7 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
+		...destructuredParameterAssignments.map(({code}) => code),
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
 		'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',

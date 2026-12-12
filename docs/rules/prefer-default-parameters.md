@@ -16,9 +16,9 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 
 ## Autofix
 
-In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters, explicitly typed destructuring parameters, and local `const` and `let` destructuring declarations. The binding must not be reassigned after initialization.
+In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters, explicitly typed destructuring parameters, and local `const` and `let` destructuring declarations. Any further assignment prevents an autofix.
 
-Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. The rule only offers suggestions for tuples because methods like `.shift()` can change which type of value occupies a position. It also avoids autofixing unions because a default on a discriminant can prevent TypeScript from narrowing the other properties.
+Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. When destructuring a tuple, the rule only offers suggestions because `.shift()` can move a value of a different type into the same position. When destructuring a union, a default on a discriminant can prevent TypeScript from narrowing the other properties.
 
 The fix assumes the declared types are accurate. The binding's type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 
@@ -38,6 +38,19 @@ const format = ({label}: {label?: string}) => label ?? 'none';
 
 // ✅
 const format = ({label = 'none'}: {label?: string}) => label;
+```
+
+```ts
+// ❌
+function getCount({count}: {count?: number} = {}) {
+	count ??= 1;
+	return count;
+}
+
+// ✅
+function getCount({count = 1}: {count?: number} = {}) {
+	return count;
+}
 ```
 
 ## Suggestions
@@ -70,7 +83,7 @@ Fallbacks may be literals, untagged template literals without expressions, or ea
 
 Every fallback read must use the same operator (`??` or `||`) and fallback value. Neither binding may be reassigned. The rule compares quoted and template strings by decoded value. It only accepts regular expression literals in parameter reassignments.
 
-The rule skips plain parameters followed by a required parameter. It only offers suggestions for required TypeScript parameters and parameters before a rest tuple with required elements because a default can change the function signature.
+The rule skips plain parameters followed by a required parameter. It only offers suggestions for required plain TypeScript parameters and parameters before a rest tuple with required elements because a default can change the function signature.
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule can autofix computed property names that resolve to constants, except numeric keys that could be tuple positions. It skips destructuring defaults that would widen a `unique symbol` to `symbol`.
 
