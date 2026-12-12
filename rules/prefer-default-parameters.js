@@ -123,9 +123,24 @@ const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.
 
 // A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
 const hasIndependentInitializerType = (node, sourceCode) => {
-	// An empty fallback has no values to narrow. Still check the source, including the call inside `await`.
-	const source = isFallbackExpression(node) && (isEmptyObjectExpression(node.right) || isEmptyArrayExpression(node.right)) ? node.left : node;
-	const initializer = unwrapChainAndTypeScriptExpression(source.type === 'AwaitExpression' ? source.argument : source);
+	const initializer = unwrapChainAndTypeScriptExpression(node);
+	if (initializer.type === 'AwaitExpression') {
+		return hasIndependentInitializerType(initializer.argument, sourceCode);
+	}
+
+	// Check every possible source. An empty fallback has no values to narrow.
+	if (isFallbackExpression(initializer)) {
+		return hasIndependentInitializerType(initializer.left, sourceCode) && hasIndependentInitializerType(initializer.right, sourceCode);
+	}
+
+	if (initializer.type === 'ConditionalExpression') {
+		return hasIndependentInitializerType(initializer.consequent, sourceCode) && hasIndependentInitializerType(initializer.alternate, sourceCode);
+	}
+
+	if (isEmptyObjectExpression(initializer) || isEmptyArrayExpression(initializer)) {
+		return true;
+	}
+
 	const reference = initializer.type === 'CallExpression' ? initializer.callee : initializer;
 	if (!['Identifier', 'MemberExpression', 'ThisExpression'].includes(reference.type)) {
 		return false;
@@ -336,12 +351,28 @@ const create = context => {
 		}) ?? 'suggest';
 	};
 
+	const isContextuallyTypedCallback = (function_, checker) => {
+		const {parent} = function_;
+		if (function_.type === 'FunctionDeclaration' || parent.type === 'MethodDefinition') {
+			return false;
+		}
+
+		// Object methods get their context from the object literal.
+		const expression = parent.method ? parent.parent : function_;
+		return Boolean(checker.getContextualType(sourceCode.parserServices.esTreeNodeToTSNodeMap.get(expression)));
+	};
+
 	const canAutofixBinding = (variable, declaredType, checker) => {
 		const binding = variable.defs[0].name;
 		const {parent} = binding;
 		if (isFunction(parent)) {
 			// A default would make a required parameter optional, even if its type already includes undefined.
 			if (!binding.optional || !binding.typeAnnotation) {
+				return false;
+			}
+
+			// Removing `?` from a callback parameter can drop undefined from a generic call's inferred type.
+			if (isContextuallyTypedCallback(parent, checker)) {
 				return false;
 			}
 

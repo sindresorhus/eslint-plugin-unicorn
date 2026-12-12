@@ -18,9 +18,9 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 
 In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. An unrelated call such as `super()` can precede the assignment. Autofixes apply to the following declarations.
 
-- Explicitly typed optional parameters.
+- Explicitly typed optional parameters. For contextually typed callbacks, the rule only offers a suggestion because removing `?` can change the inferred type of a generic call.
 - Destructured parameters with explicit or contextual types. When TypeScript infers the type from a default, the rule only offers a suggestion because adding a default to a property could make it optional.
-- Local `const` and `let` destructuring declarations with a type annotation or a source whose type is independent of the pattern. Examples include `this`, `options ?? {}`, `input?.items || []`, and `await client.read()`. Generic calls need explicit type arguments for every type parameter.
+- Local `const` and `let` destructuring declarations with a type annotation or a source whose type is independent of the pattern. Without an annotation, the rule checks both branches of expressions like `options ?? defaults`, `input?.items || []`, and `archived ? history : active`. It also checks calls inside `await` and requires explicit type arguments for every generic type parameter.
 
 Destructuring fixes support statically named properties and ordinary arrays, including nested patterns. Both `[value]` and `{0: value}` require a uniform element type. The rule only suggests changes for tuples because `.shift()` can change the type at a given index, and for object unions because a default on a discriminant can prevent narrowing.
 

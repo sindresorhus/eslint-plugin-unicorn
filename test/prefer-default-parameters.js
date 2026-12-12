@@ -194,6 +194,34 @@ test({
 
 const destructuringDefaults = [
 	{
+		code: 'type Options = {label?: string}; function fn(options: Options | undefined, defaults: Options) { const {label} = options ?? defaults; return label ?? "none"; }',
+		output: 'type Options = {label?: string}; function fn(options: Options | undefined, defaults: Options) { const {label = "none"} = options ?? defaults; return label; }',
+	},
+	{
+		code: 'function fn(input: {items?: string[]}, defaults: string[]) { const [first] = input.items || defaults; return first ?? "none"; }',
+		output: 'function fn(input: {items?: string[]}, defaults: string[]) { const [first = "none"] = input.items || defaults; return first; }',
+	},
+	{
+		code: 'function fn(archived: boolean, active: string[], history: string[]) { const [first] = archived ? history : active; return first ?? "none"; }',
+		output: 'function fn(archived: boolean, active: string[], history: string[]) { const [first = "none"] = archived ? history : active; return first; }',
+	},
+	{
+		code: 'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',
+		output: 'function fn([, label = "none"]: readonly (string | undefined)[]) { return label; }',
+	},
+	{
+		code: 'function fn({counts: [count] = []}: {counts?: (number | undefined)[]}) { return count ?? 0; }',
+		output: 'function fn({counts: [count = 0] = []}: {counts?: (number | undefined)[]}) { return count; }',
+	},
+	{
+		code: 'const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";',
+		output: 'const fn = ({settings: {"custom-key": name = "none"}}: {settings: {"custom-key"?: string}}) => name;',
+	},
+	{
+		code: 'const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";',
+		output: 'const fn = ({settings: {label = "none"} = {}}: {settings?: {label?: string}}) => label;',
+	},
+	{
 		code: 'function fn(items: {label?: string}[]) { return items.map(({label}) => label ?? "none"); }',
 		output: 'function fn(items: {label?: string}[]) { return items.map(({label = "none"}) => label); }',
 	},
@@ -335,28 +363,12 @@ test({
 			output: 'function fn(input: {count?: number; index: number}) { let {count = 0, index} = input; index++; return [count, index]; }',
 		},
 		{
-			...typeAware('function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }'),
-			output: 'function fn([, label = "none"]: readonly (string | undefined)[]) { return label; }',
-		},
-		{
 			...typeAware('function fn({0: value}: (number | undefined)[]) { return value ?? 1; }'),
 			output: 'function fn({0: value = 1}: (number | undefined)[]) { return value; }',
 		},
 		{
 			...typeAware('function fn(input: (boolean | undefined)[]) { const [enabled] = input; return enabled || false; }'),
 			output: 'function fn(input: (boolean | undefined)[]) { const [enabled = false] = input; return enabled; }',
-		},
-		{
-			...typeAware('function fn({counts: [count] = []}: {counts?: (number | undefined)[]}) { return count ?? 0; }'),
-			output: 'function fn({counts: [count = 0] = []}: {counts?: (number | undefined)[]}) { return count; }',
-		},
-		{
-			...typeAware('const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";'),
-			output: 'const fn = ({settings: {"custom-key": name = "none"}}: {settings: {"custom-key"?: string}}) => name;',
-		},
-		{
-			...typeAware('const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";'),
-			output: 'const fn = ({settings: {label = "none"} = {}}: {settings?: {label?: string}}) => label;',
 		},
 		{
 			...typeAware('function fn(options: Record<string, number | undefined>) { const {["retry" + "Count"]: count} = options; return count ?? 3; }'),
@@ -407,6 +419,14 @@ test({
 		{
 			code: 'function fn(flag: boolean) { const {count} = {count: flag ? 1 : undefined}; return count ?? 0; }',
 			output: 'function fn(flag: boolean) { const {count = 0} = {count: flag ? 1 : undefined}; return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean) { const [count] = flag ? [1, undefined] : []; return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const [count = 0] = flag ? [1, undefined] : []; return count; }',
+		},
+		{
+			code: 'function fn(values?: number[]) { const [value] = values ?? Array.of(1); return value ?? 0; }',
+			output: 'function fn(values?: number[]) { const [value = 0] = values ?? Array.of(1); return value; }',
 		},
 		{
 			code: 'function fn(flag: boolean) { const [count] = Array.of(flag ? 1 : undefined); return count ?? 0; }',
@@ -1355,8 +1375,6 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 		'class Base {} class Child extends Base { count: number; constructor(count?: number) { super(); count ??= 1; this.count = count; } }',
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
-		'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',
-		'function fn({counts: [count] = []}: {counts?: (number | undefined)[]}) { return count ?? 0; }',
 		'function fn(value?: string) { const result = value ?? "none" as const\n[0]; return result; }',
 		'const fn = (value?: "on" | "off") => value ?? "on" as const;',
 		'const fn = ({count}: {count?: number}) => count ?? <const>+1;',
@@ -1376,8 +1394,6 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 		'function fn(value?: boolean, ...items: string[]) { value ||= false; return value ? items : []; }',
 		'function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }',
 		'const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];',
-		'const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";',
-		'const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
 		'function fn<Value extends string>(name: Value, repo?: Value) { return repo ?? name; }',
@@ -1394,6 +1410,8 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 
 nodeTest('suggestions type-check and require manual application', t => {
 	const codes = [
+		'declare function collect<T>(format: (value: T, index: number) => string): T[]; const values = collect((value?: string) => value ?? "");',
+		'declare function collect<T>(options: {format: (value: T, index: number) => string}): T[]; const values = collect({format(value?: string): string { value ??= ""; return value; }});',
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
 		'function fn(flag?: boolean | undefined) { flag ??= false; return flag; }',
 		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
