@@ -9,14 +9,14 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-The rule checks fallback expressions, reassignments like `value ??= 1` and `value ||= 1`, and strict `undefined` checks, including `value === void 0` and `typeof value === 'undefined'`.
+The rule checks fallback expressions, parameter reassignments (including `??=` and `||=`), and strict `undefined` checks.
 
-With type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial reassignment followed by one read. Fixes assume values match their declared types and can change `function.length`.
+With type information and `strictNullChecks`, the rule can autofix a single fallback expression or an initial reassignment followed by one read. Fixes assume accurate types and can change `function.length`.
 
 > [!IMPORTANT]
-> Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
+> Suggestions can change behavior. Defaults only handle `undefined`. `??` also handles `null`, and `||` handles all falsy values. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-An empty `versionRange` produces different output after the suggestion.
+The suggestion changes the result for an empty `versionRange`.
 
 ```js
 // Before.
@@ -38,21 +38,19 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks can be literals, built-in numeric constants, module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
+## Supported fallbacks
 
-The rule skips non-empty object literals on plain parameters to avoid conflicts with [`no-object-as-default-parameter`](no-object-as-default-parameter.md).
+- Literals and built-in numeric constants. Array, object, and regular expression literals must be evaluated at most once per binding. Plain parameters exclude [non-empty object literals](no-object-as-default-parameter.md).
+- Module-level function declarations, earlier parameters and `const` bindings, and earlier names in the same destructuring pattern.
+- Immediate reads of imports, `this`, and properties like `options?.size` in plain parameters and top-level object parameter bindings.
 
-Fallback reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
+Fallback reads must use the same operator and fallback, with no reassignment of either binding. The rule skips conditions like `if (isAdmin || isOwner)` and scopes with direct `eval()`.
 
-Plain parameters and top-level properties of destructured object parameters also support immediate reads of imports, `this`, and properties like `options?.size` when later bindings are simple. Only optional, defaulted, or rest parameters may follow a default parameter.
+Only optional, defaulted, or rest parameters may follow a default parameter. Local destructuring requires an unexported `const` or `let`. [Non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
 
-Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`.
+With the TypeScript parser, the rule skips plain setter parameters and parameters reassigned later. It only moves `this` when a class or an explicit `this` parameter supplies its type.
 
-With the TypeScript parser, the rule skips plain setter parameters and parameters with later writes. It only moves `this` when a class or an explicit `this` parameter supplies its type.
-
-With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips `??` and `||` fallbacks that could replace `null` with another value. For `||`, it avoids autofixes that could change a falsy value, including `NaN` or `-0`. Suggestions can still affect TypeScript narrowing.
-
-Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
+With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. Autofixes preserve falsy values like `null`, `NaN`, and `-0`. Suggestions can affect narrowing.
 
 ## Options
 
@@ -61,7 +59,7 @@ Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest
 Type: `boolean`\
 Default: `true`
 
-Whether to check fallback reads using `||`, `??`, or a ternary like `value === undefined ? 1 : value`. Parameter reassignments are always checked.
+Whether to check `||`, `??`, and ternaries like `value === undefined ? 1 : value`. The rule always checks parameter reassignments.
 
 The following examples pass with `checkFallbackExpressions: false`.
 
@@ -93,14 +91,6 @@ const fn = a => a ?? `foo`;
 
 // ✅
 const fn = (a = `foo`) => a;
-```
-
-```js
-// ❌
-const fn = ({a}) => a ?? 3;
-
-// ✅
-const fn = ({a = 3}) => a;
 ```
 
 ```js

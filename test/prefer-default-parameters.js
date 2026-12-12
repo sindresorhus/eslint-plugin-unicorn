@@ -299,6 +299,7 @@ const discriminatedInput = 'type Input = {enabled: true; payload: string} | {ena
 test({
 	valid: [
 		'const fn = items => delete (items ?? []);',
+		{code: '"use strict"; const await = 1; async function fn(value) { return () => value ?? await; }', languageOptions: {sourceType: 'script'}},
 		'const fn = ({value}) => delete (value || 1);',
 		{code: 'const fn = (value?: number) => delete ((value ?? 0) as number);', languageOptions: {parser: parsers.typescript}},
 	],
@@ -421,6 +422,15 @@ test({
 test({
 	valid: [
 		'function fn(value) { if (value == undefined) { value = 1; } return value; }',
+		'function fn(undefined, value) { if (undefined === value) value = 1; return value; }',
+		'function fn(value) { value = value == undefined ? 1 : value; return value; }',
+		'function fn(value) { value = other === undefined ? 1 : other; return value; }',
+		'function fn(value) { value = value === undefined ? 1 : other; return value; }',
+		'function fn(value) { value = value !== undefined ? 1 : value; return value; }',
+		'function fn(value) { value = value === undefined ? getValue() : value; return value; }',
+		'function fn(value) { value = value === undefined ? 1 : Number(value); return value; }',
+		'function fn(value) { use(value = value === undefined ? 1 : value); }',
+		typeAware('function fn(value?: number) { value = value === undefined ? 1 : value; value = undefined; return value; }'),
 		'function fn(value) { if (value === null) { value = 1; } return value; }',
 		'function fn(value) { if (value === void setup()) { value = 1; } return value; }',
 		'function fn(value) { if (typeof value === "string") { value = "fallback"; } return value; }',
@@ -441,6 +451,33 @@ test({
 		'function fn(value) { this.limit++; if (value === undefined) { value = this.limit; } return value; }',
 	],
 	invalid: [
+		{
+			code: 'function fn(value) { value = typeof value !== "undefined" ? value : 1; return value; }',
+			options: [{checkFallbackExpressions: false}],
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'function fn(value = 1) { return value; }'}],
+			}],
+		},
+		{
+			code: 'function fn(value) { value = value === undefined ? /* keep */ 1 : value; }',
+			errors: [{messageId: 'preferDefaultParameters', suggestions: 0}],
+		},
+		{
+			...typeAware('function fn(options: {size: number}, size?: number | null) { size = size === undefined ? options.size : size; return size; }'),
+			output: 'function fn(options: {size: number}, size: number | null = options.size) { return size; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn({items}: {items?: string[]}) { items = void 0 !== items ? items : []; return items; }'),
+			output: 'function fn({items = []}: {items?: string[]}) { return items; }',
+			errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}],
+		},
+		{
+			...typeAware('function fn(value?: number | null) { if (undefined === value) value = 1; return value; }'),
+			output: 'function fn(value: number | null = 1) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
 		{
 			code: 'function prepare(options) { if (typeof options === "undefined") options = {}; return options; }',
 			errors: [{
@@ -493,6 +530,7 @@ test({
 		'const fn = value => value == undefined ? 1 : value;',
 		'const fn = value => value !== null ? value : 1;',
 		'const fn = value => value !== void setup() ? value : 1;',
+		'const fn = value => void setup() === value ? 1 : value;',
 		'const fn = value => typeof value === "undefined" ? value : 1;',
 		'const fn = value => typeof value !== "number" ? value : 1;',
 		'const fn = value => typeof value === "undefined" ? 1 : value + 1;',
@@ -1287,6 +1325,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function fn(value?: number | null) { value = value === undefined ? 1 : value; return value; }',
+		'function fn(value?: boolean) { return "undefined" === typeof value ? true : value; }',
 		'class View { size = 1; read = (size?: number) => size ?? this.size; }',
 		'function fn(options: {id?: number; size: number}, size?: number) { return [options.id!, size ?? options.size]; }',
 		'function fn(options: {size: number; scale: number}, size?: number, scale = options.scale) { return (size ?? options.size) * scale; }',

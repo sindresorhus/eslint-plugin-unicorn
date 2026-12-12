@@ -168,13 +168,37 @@ const isLogicalOrCondition = (expression, context) => {
 };
 
 const getUndefinedComparisonOperand = ({left, right}, context) => {
-	if (isUndefinedSentinel(right, context)) {
-		return left;
+	for (const [operand, sentinel] of [[left, right], [right, left]]) {
+		if (isUndefinedSentinel(sentinel, context)) {
+			return operand;
+		}
+
+		// The operand must be a declared binding. We don't account for the legacy document.all exception to typeof.
+		if (operand.operator === 'typeof' && getStaticStringValue(sentinel) === 'undefined') {
+			return operand.argument;
+		}
+	}
+};
+
+const isUndefinedGuard = node => node.type === 'IfStatement' || node.type === 'ConditionalExpression';
+
+const getConditionalFallback = (expression, context) => {
+	const {test, consequent, alternate} = expression;
+	if (test.type !== 'BinaryExpression') {
+		return;
 	}
 
-	// The operand must be a declared binding. We don't account for the legacy document.all exception to typeof.
-	if (left.operator === 'typeof' && getStaticStringValue(right) === 'undefined') {
-		return left.argument;
+	const identifier = getUndefinedComparisonOperand(test, context);
+	if (!identifier) {
+		return;
+	}
+
+	if (test.operator === '===' && isSameIdentifier(identifier, alternate)) {
+		return {identifier, expression, defaultValue: consequent};
+	}
+
+	if (test.operator === '!==' && isSameIdentifier(identifier, consequent)) {
+		return {identifier, expression, defaultValue: alternate};
 	}
 };
 
@@ -183,21 +207,8 @@ const getFallbackReads = (references, context) => {
 
 	// A single conditional reads the binding twice, once in the test and once in the non-default branch.
 	if (references.length === 2 && second.identifier.parent.type === 'ConditionalExpression') {
-		const expression = second.identifier.parent;
-		const {test} = expression;
-		if (test.type !== 'BinaryExpression' || getUndefinedComparisonOperand(test, context) !== first) {
-			return;
-		}
-
-		if (test.operator === '===' && expression.alternate === second.identifier) {
-			return [{identifier: first, expression, defaultValue: expression.consequent}];
-		}
-
-		if (test.operator === '!==' && expression.consequent === second.identifier) {
-			return [{identifier: first, expression, defaultValue: expression.alternate}];
-		}
-
-		return;
+		const read = getConditionalFallback(second.identifier.parent, context);
+		return read?.identifier === first ? [read] : undefined;
 	}
 
 	const firstExpression = first.parent;
@@ -220,7 +231,7 @@ const getFallbackReads = (references, context) => {
 	return reads;
 };
 
-const getDefaultValue = ({left, right, operator}) => {
+const getAssignmentDefaultValue = ({left, right, operator}, context) => {
 	if (left.type !== 'Identifier') {
 		return;
 	}
@@ -229,9 +240,20 @@ const getDefaultValue = ({left, right, operator}) => {
 		return right;
 	}
 
+	if (operator !== '=') {
+		return;
+	}
+
 	// Skip assignments that read a different identifier.
-	if (operator === '=' && isFallbackExpression(right) && isSameIdentifier(left, right.left)) {
+	if (isFallbackExpression(right) && isSameIdentifier(left, right.left)) {
 		return right.right;
+	}
+
+	if (right.type === 'ConditionalExpression') {
+		const read = getConditionalFallback(right, context);
+		if (read && isSameIdentifier(left, read.identifier)) {
+			return read.defaultValue;
+		}
 	}
 };
 
@@ -452,10 +474,6 @@ const create = context => {
 	};
 
 	const getFallbackDefinition = (fallback, variable) => {
-		if (fallback.type !== 'Identifier') {
-			return;
-		}
-
 		const fallbackVariable = getReferencedVariable(fallback, sourceCode);
 		if (
 			fallbackVariable?.defs.length !== 1
@@ -566,6 +584,11 @@ const create = context => {
 		}
 
 		if (root.type !== 'ThisExpression') {
+			// Moving a script's `await` identifier into an async function can produce invalid syntax.
+			if (root.type !== 'Identifier' || root.name === 'await') {
+				return;
+			}
+
 			const definition = getFallbackDefinition(root, variable);
 			if (!definition) {
 				return;
@@ -601,14 +624,14 @@ const create = context => {
 
 				const bindingTypes = getUnionMembers(bindingType);
 				const bindingConstraintTypes = getUnionMembers(checker.getBaseConstraintOfType(bindingType) ?? bindingType);
-				const isLogicalOr = ['||', '||='].includes(defaultValue.parent.operator);
+				const isLogicalOr = ['||', '||='].includes(expression.operator);
 				const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
 				if (isLogicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 					return 'skip';
 				}
 
 				// A nullable fallback can keep null in the result type even though it replaces the binding's null.
-				const preservesNull = ['IfStatement', 'ConditionalExpression'].includes(expression.type) || defaultValueType.intrinsicName === 'null';
+				const preservesNull = isUndefinedGuard(expression) || defaultValueType.intrinsicName === 'null';
 				if (!preservesNull && possibleTypes.some(member => member.intrinsicName === 'null')) {
 					return 'skip';
 				}
@@ -691,7 +714,7 @@ const create = context => {
 
 		// Replacing multiple reads can introduce new control-flow narrowing.
 		const canAutofix = actions.length === 1 && actions[0] === 'fix';
-		const suggestion = reads[0].expression.type === 'ConditionalExpression' ? MESSAGE_ID_SUGGEST_GUARD : MESSAGE_ID_SUGGEST_DECLARATION;
+		const suggestion = isUndefinedGuard(reads[0].expression) ? MESSAGE_ID_SUGGEST_GUARD : MESSAGE_ID_SUGGEST_DECLARATION;
 		return {
 			node: binding,
 			messageId: binding.parent === node ? MESSAGE_ID_PARAMETER_FALLBACK : MESSAGE_ID_DESTRUCTURING_FALLBACK,
@@ -715,11 +738,9 @@ const create = context => {
 		};
 	};
 
-	const getDefaultParameterProblem = (node, assignment, reference = assignment.left) => {
+	const getDefaultParameterProblem = (node, reference, defaultValue) => {
 		const {parent: block} = node;
 		const currentFunction = block.parent;
-		const isGuard = node.type === 'IfStatement';
-		const defaultValue = isGuard ? assignment.right : getDefaultValue(assignment);
 
 		if (
 			!defaultValue
@@ -749,14 +770,16 @@ const create = context => {
 			return;
 		}
 
-		// Both `x = x ?? value` and an explicit undefined check consume two references.
-		const remaining = references.slice(assignment.operator === '=' ? 2 : 1);
+		// The number of references in the assignment varies. Only count uses after the statement.
+		const end = sourceCode.getRange(node)[1];
+		const remaining = references.filter(({identifier}) => sourceCode.getRange(identifier)[0] >= end);
 		// A default can remove undefined from the binding's type and invalidate later writes.
 		if (isTypeScriptParser && remaining.some(reference => reference.isWrite())) {
 			return;
 		}
 
-		const action = getDefaultValueAction(variable, defaultValue, isGuard ? node : assignment);
+		const expression = node.type === 'IfStatement' ? node : defaultValue.parent;
+		const action = getDefaultValueAction(variable, defaultValue, expression);
 		if (action === 'skip') {
 			return;
 		}
@@ -769,7 +792,7 @@ const create = context => {
 		return {
 			node,
 			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID,
-			...getEdit(canAutofix, isGuard ? MESSAGE_ID_SUGGEST_GUARD : suggestion, function * (fixer, {abort}) {
+			...getEdit(canAutofix, isUndefinedGuard(expression) ? MESSAGE_ID_SUGGEST_GUARD : suggestion, function * (fixer, {abort}) {
 				if (sourceCode.getCommentsInside(node).length > 0) {
 					return abort();
 				}
@@ -790,7 +813,7 @@ const create = context => {
 
 	context.on('AssignmentExpression', node => {
 		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {
-			return getDefaultParameterProblem(node.parent, node);
+			return getDefaultParameterProblem(node.parent, node.left, getAssignmentDefaultValue(node, context));
 		}
 	});
 
@@ -804,7 +827,7 @@ const create = context => {
 		const reference = getUndefinedComparisonOperand(test, context);
 		const assignment = getOnlyExpression(consequent);
 		if (reference && assignment?.operator === '=' && isSameIdentifier(reference, assignment.left)) {
-			return getDefaultParameterProblem(node, assignment, reference);
+			return getDefaultParameterProblem(node, reference, assignment.right);
 		}
 	});
 };
