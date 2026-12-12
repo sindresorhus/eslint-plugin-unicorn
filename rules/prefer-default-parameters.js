@@ -18,6 +18,7 @@ import {
 	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
+	getParentPattern,
 	getPrimitiveLiteralValue,
 	getStaticValueForControlFlow,
 	hasClassOrExplicitThisBinding,
@@ -453,7 +454,7 @@ const create = context => {
 		return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
 	};
 
-	const canAutofixBinding = (variable, declaredType, checker) => {
+	const canAutofixBinding = (variable, expression, declaredType, checker) => {
 		const [{name: binding, node, type}] = variable.defs;
 		// ESLint's scope analysis cannot see `typeof binding` in JSDoc. A default can narrow that type.
 		if (!isTypeScriptSource(binding, context) && sourceCode.getCommentsInside(variable.scope.block).some(comment =>
@@ -474,18 +475,21 @@ const create = context => {
 		}
 
 		// A default on a discriminant can prevent TypeScript from narrowing the other properties, including in nested patterns.
-		for (let pattern = binding.parent; pattern !== node; pattern = pattern.parent) {
-			if (pattern.type === 'ObjectPattern' || pattern.type === 'ArrayPattern') {
-				const patternType = sourceCode.parserServices.getTypeAtLocation(pattern);
-				if ((checker.getBaseConstraintOfType(patternType) ?? patternType).isUnion()) {
-					return false;
-				}
+		let pattern = getParentPattern(binding);
+		while (pattern) {
+			const patternType = sourceCode.parserServices.getTypeAtLocation(pattern);
+			if ((checker.getBaseConstraintOfType(patternType) ?? patternType).isUnion()) {
+				return false;
 			}
 
 			// A default in an inferred parameter pattern can make a required property optional.
-			if (pattern.parent === node && pattern.type === 'AssignmentPattern' && !pattern.left.typeAnnotation) {
+			// An `if` guard has no result type to compare against the union inferred for a destructuring default.
+			const outerPattern = getParentPattern(pattern);
+			if (!outerPattern && !pattern.typeAnnotation && (pattern.parent.type === 'AssignmentPattern' || expression.type === 'IfStatement')) {
 				return false;
 			}
+
+			pattern = outerPattern;
 		}
 
 		// Other files can read a script's global binding without applying the fallback.
@@ -676,7 +680,7 @@ const create = context => {
 				if (
 					// A fallback can add a distinct type, such as a readonly object from `as const`.
 					expressionTypes.some(member => !bindingTypes.includes(member))
-					|| !canAutofixBinding(variable, declaredType, checker)
+					|| !canAutofixBinding(variable, expression, declaredType, checker)
 					|| !canAutofixNullishValues(bindingType, preservesNull, checker)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {
