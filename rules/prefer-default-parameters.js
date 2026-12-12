@@ -15,6 +15,7 @@ import {
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
 	hasWriteAfterInitialization,
+	isFirstTokenOfExpressionStatement,
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
@@ -22,6 +23,7 @@ import {
 	isTypeScriptSource,
 	isUniqueSymbolType,
 	isUnknownType,
+	needsSemicolon,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
@@ -36,8 +38,8 @@ const getEdit = (canAutofix, messageId, fix) => canAutofix ? {fix} : {suggest: [
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
-// A fallback can add a distinct union member, such as a readonly object from `as const`, even when it is assignable to the binding.
-const addsUnionMember = (expressionType, bindingTypes) => expressionType.isUnion() && expressionType.types.some(member => !bindingTypes.includes(member));
+// A fallback can add a distinct type, such as a readonly object from `as const`. TypeScript can also reduce the whole result to the fallback's type.
+const changesResultType = (expressionType, bindingTypes) => getUnionMembers(expressionType).some(member => !bindingTypes.includes(member));
 
 // Defaults retain falsy values that logical OR can replace with a different value.
 const canChangeFalsyValue = (types, defaultValueType, checker) => {
@@ -62,7 +64,8 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 // Even after the falsy checks, a branded primitive can look like an object, and 0 includes -0.
 const canAutofixLogicalOr = (member, checker) =>
 	(member.isLiteral() && member.value !== 0)
-	|| ['undefined', 'true', 'false', 'string', 'bigint'].includes(member.intrinsicName)
+	|| ['undefined', 'true', 'false', 'string', 'bigint', 'symbol'].includes(member.intrinsicName)
+	|| isUniqueSymbolType(member)
 	|| (!member.isIntersection() && checker.isTypeAssignableTo(member, checker.getNonPrimitiveType()));
 
 // `{} | undefined` excludes null only with strict null checks. Ask the checker so this also works when strict mode is implicit.
@@ -73,6 +76,10 @@ const canAutofixNullishValues = (bindingType, defaultValueType, checker) => {
 		&& (defaultValueType.intrinsicName === 'null' || checker.isTypeAssignableTo(bindingType, nonNullType));
 };
 
+const isInstanceFieldWithInitializer = element => !element.static
+	&& (element.type === 'PropertyDefinition' || element.type === 'AccessorProperty')
+	&& Boolean(element.value);
+
 // A single reference can run repeatedly in a loop, closure, or instance field. A default would share one array, object, or regular expression across those reads.
 const isReadAtMostOnce = (expression, variable) => {
 	for (let child = expression; child.parent; child = child.parent) {
@@ -82,7 +89,7 @@ const isReadAtMostOnce = (expression, variable) => {
 			return parent.type !== 'ForStatement' || parent.init === child;
 		}
 
-		if (isFunction(parent) || parent.type === 'ClassBody' || isRepeatedLoopPart(parent, child)) {
+		if (isFunction(parent) || (isInstanceFieldWithInitializer(parent) && parent.value === child) || isRepeatedLoopPart(parent, child)) {
 			return false;
 		}
 	}
@@ -92,9 +99,13 @@ const isReadAtMostOnce = (expression, variable) => {
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
-const usesLogicalOr = expression => {
-	const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
-	return operator === '||' || operator === '||=';
+const isSameFallback = (left, right) => {
+	if (left.type === 'Identifier') {
+		return isSameIdentifier(left, right);
+	}
+
+	const value = getPrimitiveLiteralValue(left);
+	return value !== undefined && Object.is(value, getPrimitiveLiteralValue(right));
 };
 
 const getDefaultValue = ({left, right, operator}) => {
@@ -140,9 +151,11 @@ const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
-const isInstanceFieldWithInitializer = element => !element.static
-	&& (element.type === 'PropertyDefinition' || element.type === 'AccessorProperty')
-	&& Boolean(element.value);
+// An await evaluates its operand before suspending.
+const getImmediateExpression = node => {
+	const expression = unwrapTypeScriptExpression(node);
+	return expression?.type === 'AwaitExpression' ? unwrapTypeScriptExpression(expression.argument) : expression;
+};
 
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
 const getFirstExpression = ({body}) => {
@@ -189,7 +202,8 @@ const create = context => {
 		// The opening parenthesis in `rows.map(items => …)` belongs to the call.
 		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
 		if (needsParentheses) {
-			yield fixer.insertTextBefore(binding, '(');
+			const needsSeparator = isFirstTokenOfExpressionStatement(binding, context) && needsSemicolon(sourceCode.getTokenBefore(binding), context, '(');
+			yield fixer.insertTextBefore(binding, needsSeparator ? ';(' : '(');
 		}
 
 		// Remove only the optional marker so comments and the type annotation stay in place.
@@ -208,6 +222,32 @@ const create = context => {
 			&& !(isTypeScriptParser && node.parent.kind === 'set');
 	};
 
+	const canAutofixParameter = (binding, declaredType, checker) => {
+		const {parent: node} = binding;
+		// A default can make a required parameter optional, including in JavaScript with JSDoc.
+		const parameter = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(binding).parent;
+		if (!checker.isOptionalParameter(parameter)) {
+			return false;
+		}
+
+		// A required rest tuple element can turn an optional parameter into a required one in the emitted declaration.
+		const lastParameter = node.params.at(-1);
+		if (lastParameter.type === 'RestElement') {
+			const restType = sourceCode.parserServices.getTypeAtLocation(lastParameter);
+			if (checker.isTupleType(restType) && restType.target.minLength > 0) {
+				return false;
+			}
+		}
+
+		// Returning a comparison of the defaulted parameter can turn an inferred boolean return type into a type predicate.
+		if (node.returnType || declaredType === checker.getBooleanType()) {
+			return true;
+		}
+
+		const signature = checker.getSignatureFromDeclaration(parameter.parent);
+		return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
+	};
+
 	const canAutofixBinding = (variable, declaredType, checker) => {
 		const [{name: binding, node, type}] = variable.defs;
 		// ESLint's scope analysis cannot see `typeof binding` in JSDoc. A default can narrow that type.
@@ -220,19 +260,7 @@ const create = context => {
 		}
 
 		if (type === 'Parameter' && binding.parent === node) {
-			// A default can make a required parameter optional, including in JavaScript with JSDoc.
-			const parameter = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(binding).parent;
-			if (!checker.isOptionalParameter(parameter)) {
-				return false;
-			}
-
-			// Returning a comparison of the defaulted parameter can turn an inferred boolean return type into a type predicate.
-			if (node.returnType || declaredType === checker.getBooleanType()) {
-				return true;
-			}
-
-			const signature = checker.getSignatureFromDeclaration(parameter.parent);
-			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
+			return canAutofixParameter(binding, declaredType, checker);
 		}
 
 		// A default on a discriminant can prevent TypeScript from narrowing the other properties, including in nested patterns.
@@ -254,9 +282,93 @@ const create = context => {
 		return type === 'Parameter' || node.parent.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(node.parent.parent));
 	};
 
+	const getEarlierBinding = (fallback, variable) => {
+		if (fallback.type !== 'Identifier') {
+			return;
+		}
+
+		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
+		if (
+			fallbackVariable?.defs.length !== 1
+			|| hasWriteAfterInitialization(fallbackVariable)
+			|| findVariable(variable.scope, fallback.name) !== fallbackVariable
+		) {
+			return;
+		}
+
+		const [definition] = fallbackVariable.defs;
+		const [target] = variable.defs;
+		if (definition.type === 'Parameter' || (definition.type === 'Variable' && definition.node === target.node)) {
+			// Direct eval in an enclosing function can also reassign its parameter.
+			const earlier = sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
+				&& !hasDirectEval(fallbackVariable.scope.block, context);
+			return earlier ? definition.name : undefined;
+		}
+
+		// Parameter defaults cannot see declarations in the function body. Only accept constants initialized before the target.
+		if (definition.parent?.kind === 'const' && sourceCode.getRange(definition.node)[1] <= sourceCode.getRange(target.node)[0]) {
+			return definition.name;
+		}
+	};
+
+	const isImmediateFallback = (fallback, expression, variable) => {
+		const [{type, node, name}] = variable.defs;
+		if (
+			type !== 'Parameter'
+			|| name.parent !== node
+			|| node.params.slice(node.params.indexOf(name) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
+			// A generator reads its parameters when called, but its body can run much later.
+			|| node.generator
+		) {
+			return false;
+		}
+
+		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
+		let member = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
+		while (isMemberExpression(member)) {
+			if (member.computed && !isLiteralPropertyKey(member.property)) {
+				return false;
+			}
+
+			member = member.object;
+		}
+
+		// TypeScript can emit field initializers between parameter defaults and the first constructor statement. We don't analyze initializers added by decorators.
+		if (node.parent.kind === 'constructor' && (member.type === 'ThisExpression' || node.parent.parent.body.some(element => isInstanceFieldWithInitializer(element)))) {
+			return false;
+		}
+
+		if (member.type !== 'ThisExpression' && !getEarlierBinding(member, variable)) {
+			return false;
+		}
+
+		const result = getImmediateExpression(getFirstExpression(node));
+		return result === expression || (
+			isCallOrNewExpression(result, {optional: false})
+			&& result.callee.type === 'Identifier'
+			&& getImmediateExpression(result.arguments[0]) === expression
+		);
+	};
+
+	const getDefaultValueDeclaration = (fallback, expression, variable) => {
+		if (fallback.type === 'Identifier') {
+			return getEarlierBinding(fallback, variable);
+		}
+
+		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.
+		if (!isLiteralValue(fallback)) {
+			return isImmediateFallback(fallback, expression, variable) ? fallback : undefined;
+		}
+
+		if (expression.type === 'AssignmentExpression' || getPrimitiveLiteralValue(fallback) !== undefined || isReadAtMostOnce(expression, variable)) {
+			return fallback;
+		}
+	};
+
 	const getDefaultValueAction = (variable, defaultValue, expression) => {
+		const defaultValueDeclaration = getDefaultValueDeclaration(defaultValue, expression, variable);
 		// Direct eval can read the original value without a visible reference.
-		if (hasDirectEval(variable.scope.block, context)) {
+		if (!defaultValueDeclaration || hasDirectEval(variable.scope.block, context)) {
 			return 'skip';
 		}
 
@@ -265,9 +377,6 @@ const create = context => {
 			binding.typeAnnotation?.typeAnnotation ?? binding,
 			context,
 			({type: declaredType, checker}) => {
-				const defaultValueDeclaration = defaultValue.type === 'Identifier'
-					? findVariable(sourceCode.getScope(defaultValue), defaultValue).defs[0].name
-					: defaultValue;
 				const defaultValueType = sourceCode.parserServices.getTypeAtLocation(defaultValueDeclaration);
 				const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
 				// Defaults can narrow inferred signatures when a binding or fallback has type any or unknown.
@@ -277,7 +386,7 @@ const create = context => {
 
 				const bindingTypes = getUnionMembers(bindingType);
 				const bindingConstraintTypes = getUnionMembers(checker.getBaseConstraintOfType(bindingType) ?? bindingType);
-				const isLogicalOr = usesLogicalOr(expression);
+				const isLogicalOr = ['||', '||='].includes(defaultValue.parent.operator);
 				const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
 				if (isLogicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 					return 'skip';
@@ -304,9 +413,13 @@ const create = context => {
 					return 'skip';
 				}
 
+				// A reduced type can have a different call signature even when both types are mutually assignable.
+				if (changesResultType(expressionType, bindingTypes)) {
+					return expressionType.isUnion() ? 'suggest' : 'skip';
+				}
+
 				if (
-					addsUnionMember(expressionType, bindingTypes)
-					|| !canAutofixBinding(variable, declaredType, checker)
+					!canAutofixBinding(variable, declaredType, checker)
 					|| !canAutofixNullishValues(bindingType, defaultValueType, checker)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {
@@ -316,97 +429,6 @@ const create = context => {
 				return 'fix';
 			},
 		) ?? 'suggest';
-	};
-
-	const isEarlierBinding = (fallback, variable) => {
-		if (fallback.type !== 'Identifier') {
-			return false;
-		}
-
-		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
-		if (
-			fallbackVariable?.defs.length !== 1
-			|| hasWriteAfterInitialization(fallbackVariable)
-			|| findVariable(variable.scope, fallback.name) !== fallbackVariable
-		) {
-			return false;
-		}
-
-		const [definition] = fallbackVariable.defs;
-		const [target] = variable.defs;
-		if (definition.type === 'Parameter' || (definition.type === 'Variable' && definition.node === target.node)) {
-			// Direct eval in an enclosing function can also reassign its parameter.
-			return sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
-				&& !hasDirectEval(fallbackVariable.scope.block, context);
-		}
-
-		// Parameter defaults cannot see declarations in the function body. Only accept constants initialized before the target.
-		return definition.parent?.kind === 'const'
-			&& sourceCode.getRange(definition.node)[1] <= sourceCode.getRange(target.node)[0];
-	};
-
-	const isImmediateMemberFallback = (fallback, expression, variable) => {
-		const [{type, node, name}] = variable.defs;
-		if (
-			type !== 'Parameter'
-			|| name.parent !== node
-			|| node.params.slice(node.params.indexOf(name) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
-			// A generator reads its parameters when called, but its body can run much later.
-			|| node.generator
-		) {
-			return false;
-		}
-
-		let member = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
-		if (!isMemberExpression(member)) {
-			return false;
-		}
-
-		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
-		while (isMemberExpression(member)) {
-			if (member.computed && !isLiteralPropertyKey(member.property)) {
-				return false;
-			}
-
-			member = member.object;
-		}
-
-		// TypeScript can emit field initializers between parameter defaults and the first constructor statement.
-		if (node.parent.kind === 'constructor' && (member.type === 'ThisExpression' || node.parent.parent.body.some(element => isInstanceFieldWithInitializer(element)))) {
-			return false;
-		}
-
-		if (member.type !== 'ThisExpression' && !isEarlierBinding(member, variable)) {
-			return false;
-		}
-
-		// An await evaluates its operand before suspending.
-		const first = unwrapTypeScriptExpression(getFirstExpression(node));
-		const result = first?.type === 'AwaitExpression' ? unwrapTypeScriptExpression(first.argument) : first;
-		return result === expression || (
-			isCallOrNewExpression(result, {optional: false})
-			&& result.callee.type === 'Identifier'
-			&& unwrapTypeScriptExpression(result.arguments[0]) === expression
-		);
-	};
-
-	const isMatchingFallback = (expression, expressions, variable) => {
-		const fallback = expression.right;
-		const firstFallback = expressions[0].right;
-
-		if (fallback.type === 'Identifier') {
-			return isSameIdentifier(fallback, firstFallback) && isEarlierBinding(fallback, variable);
-		}
-
-		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.
-		if (!isLiteralValue(fallback)) {
-			return expressions.length === 1 && isImmediateMemberFallback(fallback, expression, variable);
-		}
-
-		const value = getPrimitiveLiteralValue(fallback);
-		return value === undefined
-			? expressions.length === 1 && isReadAtMostOnce(expression, variable)
-			: Object.is(value, getPrimitiveLiteralValue(firstFallback));
 	};
 
 	const getDefaultReadProblem = (variable, node) => {
@@ -443,7 +465,7 @@ const create = context => {
 			|| expression.operator !== firstExpression.operator
 			// Deleting a bare identifier is a syntax error in strict mode.
 			|| getOutermostTypeScriptExpression(expression).parent.operator === 'delete'
-			|| !isMatchingFallback(expression, expressions, variable),
+			|| (index > 0 && !isSameFallback(expression.right, firstExpression.right)),
 		)) {
 			return;
 		}
@@ -469,7 +491,10 @@ const create = context => {
 						yield fixSpaceAroundKeyword(fixer, expression, context);
 					}
 
-					yield fixer.replaceText(expression, sourceCode.getText(expression.left));
+					// Removing `as const` can turn the next statement or class member into a call, property access, or tagged template.
+					const needsSeparator = expression.right.type === 'TSAsExpression'
+						&& ['(', '[', '`'].includes(sourceCode.getTokenAfter(expression)?.value[0]);
+					yield fixer.replaceText(expression, sourceCode.getText(expression.left) + (needsSeparator ? ';' : ''));
 				}
 			}),
 		};
@@ -500,21 +525,13 @@ const create = context => {
 		const {references} = variable;
 		const parameter = variable.defs[0]?.name;
 
-		if (
-			variable.defs.length !== 1
-			|| !canDefaultParameter(currentFunction, parameter)
-			|| !(
-				isLiteralValue(defaultValue)
-				|| isEarlierBinding(defaultValue, variable)
-				|| isImmediateMemberFallback(defaultValue, node.expression, variable)
-			)
-		) {
+		if (variable.defs.length !== 1 || !canDefaultParameter(currentFunction, parameter)) {
 			return;
 		}
 
 		// Don't move the assignment past an earlier reference or a call that could have side effects.
 		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
-		if (references[0].identifier !== left || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression))) {
+		if (references[0].identifier !== left || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
 			return;
 		}
 

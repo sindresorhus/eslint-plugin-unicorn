@@ -32,6 +32,51 @@ const typeAware = (code, filename = 'file.ts') => ({
 });
 
 test({
+	valid: [],
+	invalid: [
+		{
+			code: 'work()\nvalue => value ?? 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'work()\n;(value = 1) => value;'}],
+			}],
+		},
+		{
+			code: 'work() // keep\r\nvalue => { value ??= 1; return value; }',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'work() // keep\r\n;(value = 1) => { return value; }'}],
+			}],
+		},
+		{
+			code: 'async value => value ?? 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'async (value = 1) => value;'}],
+			}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		...['[0];', '(() => {})();', '`text`;'].map(statement => ({
+			...typeAware(`function fn(value?: string) { const result = value ?? "none" as const // keep\n${statement} return result; }`),
+			output: `function fn(value: string = "none" as const) { const result = value; // keep\n${statement} return result; }`,
+		})),
+		{
+			...typeAware('function fn(value?: number) { return class { field = value ?? 1 as const\n["method"]() {} }; }'),
+			output: 'function fn(value: number = 1 as const) { return class { field = value;\n["method"]() {} }; }',
+		},
+		{
+			...typeAware('const fn = (value?: number) => value ?? 1 as const'),
+			output: 'const fn = (value: number = 1 as const) => value',
+		},
+	].map(testCase => ({...testCase, errors: [{messageId: 'preferDefaultParameterOverFallback'}]})),
+});
+
+test({
 	valid: [
 		typeAware('function fn(value?: number) { type Size = number; "use strict"; return value ?? 1; }'),
 		typeAware('function fn(value?: number) { const enum Size { Small } "use strict"; return value ?? 1; }'),
@@ -79,9 +124,19 @@ test({
 		'class View { render(size) { return size ?? this.getSize(); } }',
 		'class View { render(size) { return size ?? this[key]; } }',
 		'class View { * render(size) { return size ?? this.size; } }',
+		'class View { constructor(target) { target ??= this; this.target = target; } }',
 		'function fail(options, message) { update(options); throw new Error(message ?? options.message); }',
+		'function fn(value) { (() => setup())(); value ??= 1; return value; }',
+		'function fn(value) { const read = () => value; value ??= 1; return read; }',
+		'function build(items) { for (const row of rows) { class Table { static list = items ?? []; } } }',
+		'const load = async (options, result) => render(await prepare(), result ?? options.result);',
 	],
 	invalid: [
+		{
+			...typeAware('function fn(value?: number) { function prepare() { return Math.random(); } value ??= 1; return value; }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'function fn(value: number = 1) { function prepare() { return Math.random(); } return value; }',
+		},
 		{
 			...typeAware('class View { size = 8; render(size?: number) { return size ?? this.size; } }'),
 			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
@@ -120,10 +175,13 @@ test({
 		...[
 			['function fail(options, message) { throw new Error(message ?? options.message); }', 'function fail(options, message = options.message) { throw new Error(message); }'],
 			['function fail(error) { throw error ?? this.error; }', 'function fail(error = this.error) { throw error; }'],
+			['class View { select(target) { return target ?? this; } }', 'class View { select(target = this) { return target; } }'],
 			['const view = {render(size) { return size ?? this.options?.size; }};', 'const view = {render(size = this.options?.size) { return size; }};'],
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
 			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
+			['const load = async (options, result) => render(await (result ?? options.result));', 'const load = async (options, result = options.result) => render(await (result));'],
+			['const build = items => class { static list = items ?? []; };', 'const build = (items = []) => class { static list = items; };'],
 			['const resize = (options, size, scale = 1) => render(size ?? options.size, scale);', 'const resize = (options, size = options.size, scale = 1) => render(size, scale);'],
 		].map(([code, output]) => ({
 			code,
@@ -198,6 +256,8 @@ test({
 });
 
 const incompatibleResultCases = [
+	'function read(fallback: {readonly size: number}, options?: {size: number}) { return options ?? fallback; }',
+	'function run(fallback: (value: number, label?: string) => void, callback?: (value: number) => void) { (callback ?? fallback)(1, "label"); }',
 	'declare const key: unique symbol; function read(fallback: typeof key, {token}: {token?: typeof key}): typeof key { return token ?? fallback; }',
 	'declare const key: unique symbol; function read(input: [(typeof key)?]): typeof key { const [token] = input; return token ?? key; }',
 	'function fn(items?: string[]) { return items ?? [1]; }',
@@ -690,6 +750,7 @@ test({
 	valid: [],
 	invalid: [
 		'function fn(value?: 0 | 1) { return 1 / (value || 0); }',
+		'type Args = [string]; function fn(value?: number, ...items: Args) { return value ?? 1; }',
 		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
 		'const defaults = {size: 1} as const; function fn(options?: {size: number}) { return options ?? defaults; }',
 		'type Price = number & {readonly currency: "USD"}; function fn(fallback: Price, value?: Price) { return value || fallback; }',
@@ -824,12 +885,23 @@ const getTypeScriptDeclaration = (t, code, options) => {
 	return declaration;
 };
 
-const getTypeAwareMessages = ({code, languageOptions, filename}) => new Linter().verify(code, {
+const getTypeAwareConfig = languageOptions => ({
 	files: ['**/*.{js,ts}'],
 	languageOptions,
 	plugins: {unicorn: {rules: {[ruleId]: rule}}},
 	rules: {[`unicorn/${ruleId}`]: 'error'},
-}, {filename});
+});
+
+const getTypeAwareMessages = ({code, languageOptions, filename}) => new Linter().verify(code, getTypeAwareConfig(languageOptions), {filename});
+
+nodeTest('overlapping fixes preserve both defaults and the function signature', t => {
+	const code = 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }';
+	const {languageOptions, filename} = typeAware(code);
+	const {output, messages} = new Linter().verifyAndFix(code, getTypeAwareConfig(languageOptions), {filename});
+	t.assert.deepStrictEqual(messages, []);
+	t.assert.strictEqual(output, 'function fn(count: number = 0, suffix: string = "!") { return [count, suffix]; }');
+	t.assert.strictEqual(getTypeScriptDeclaration(t, output), getTypeScriptDeclaration(t, code));
+});
 
 nodeTest('without strict null checks a nullable parameter stays a suggestion', t => {
 	const code = 'const fn = (value?: number | null) => value ?? 1;';
@@ -872,9 +944,14 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function fn(value?: number, ...items: [string?]) { return value ?? 1; }',
+		'function fn(fallback: symbol, value?: symbol) { return value || fallback; }',
+		'declare const key: unique symbol; function read(token?: typeof key): typeof key { return token || key; }',
+		'function fn(fallback: string[] | symbol, value?: string[] | symbol) { value ||= fallback; return value; }',
 		'declare const key: unique symbol; function read(token?: typeof key): typeof key { return token ?? key; }',
 		'class View { #size = 8; render(size?: number) { size ??= this.#size; return size; } }',
 		'function render(this: {size: number}, size?: number) { return size ?? this.size; }',
+		'function select(this: object, target?: object) { return target ?? this; }',
 		'function fail(options: {message: string}, message?: string) { throw new Error(message ?? options.message); }',
 		'const defaults = {size: 1}; class View { result: number; constructor(size?: number) { size ??= defaults.size; this.result = size; } }',
 		'class View { result: number; constructor(size?: number, readonly name = "view") { size ??= 1; this.result = size; } }',
@@ -906,6 +983,8 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 	];
 	const suggestions = [
+		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
+		'function fn(value?: number, ...[label]: [string]) { return value ?? 1; }',
 		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
 		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',

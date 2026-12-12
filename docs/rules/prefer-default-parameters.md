@@ -13,7 +13,7 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 
 With type information and `strictNullChecks`, the rule can automatically fix a single fallback read or an initial parameter assignment followed by one read in the same function. The rule assumes that values match their declared types. Without type information or strict null checks, it only offers suggestions.
 
-The rule offers suggestions for cases such as unconstrained generics, repeated reads, destructuring a union, required parameters, and edits that could turn an inferred boolean return type into a type predicate. Adding a default to a plain parameter can change `function.length`, including when the rule fixes it automatically.
+The rule offers suggestions for cases such as unconstrained generics, repeated reads, destructuring a union, required parameters, and parameters followed by a rest tuple with required elements. It also avoids automatic fixes that could turn an inferred boolean return type into a type predicate. Adding a default to a plain parameter can change `function.length`, including when the rule fixes it automatically.
 
 > [!IMPORTANT]
 > Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
@@ -44,9 +44,9 @@ Fallbacks can be literals, including signed numbers, negative BigInts, template 
 
 Every fallback read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. Otherwise, a default could share one instance across multiple reads. Parameters initialized by reassignment can still be read multiple times.
+Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. For example, a static field runs once per class definition, while an instance field can run many times. A default could share one instance across those reads. Parameters initialized by reassignment can still be read multiple times.
 
-For plain parameters, the rule also accepts property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately, for example in the first assignment, variable initializer, `return`, `throw`, or first argument of a call like `await resize(size ?? options.size)` or `new Image(size ?? options.size)`.
+For plain parameters, the rule also accepts `this` and property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately, for example in the first assignment, variable initializer, `return`, `throw`, or first argument of a call like `await resize(size ?? options.size)` or `new Image(size ?? options.size)`.
 
 The rule skips property reads when a dynamic key, guard, earlier statement, or later parameter initializer could affect the result. In constructors, it also skips reads from `this` and property reads that could move ahead of instance field initializers.
 
