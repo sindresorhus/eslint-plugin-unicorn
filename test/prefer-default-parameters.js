@@ -135,6 +135,7 @@ test({
 		'function fn(isOwner, isAdmin) { if (isAdmin || isOwner) { allow(); } }',
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner) && allow(); }',
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner || isEditor) && allow(); }',
+		'function fn(isOwner, isAdmin) { ready && (isAdmin || isOwner) && allow(); }',
 		'const fn = (options, debug) => Boolean(debug || options.verbose);',
 		'import {limit, update} from "./config.js"; function fn(value) { update(); return value ?? limit; }',
 		'import defaults from "./config.js"; const fn = value => () => value ?? defaults.size;',
@@ -247,6 +248,7 @@ test({
 			['import * as config from "./config.js"; const fn = size => resize(size ?? config.size);', 'import * as config from "./config.js"; const fn = (size = config.size) => resize(size);'],
 			['const fn = (options, {size}) => size ?? options.size;', 'const fn = (options, {size = options.size}) => size;', 'preferDestructuringDefaultOverFallback'],
 			['(options, {size, scale = 1}) => (size ?? options.size) * scale;', '(options, {size = options.size, scale = 1}) => (size) * scale;', 'preferDestructuringDefaultOverFallback'],
+			['(options, {size, scale = zoom}) => [size ?? options.size, scale];', '(options, {size = options.size, scale = zoom}) => [size, scale];', 'preferDestructuringDefaultOverFallback'],
 			['const fn = ({options, size: width}) => width ?? options.size;', 'const fn = ({options, size: width = options.size}) => width;', 'preferDestructuringDefaultOverFallback'],
 			['const fn = size => size ?? Infinity;', 'const fn = (size = Infinity) => size;'],
 			['const fn = size => size ?? -Infinity;', 'const fn = (size = -Infinity) => size;'],
@@ -1113,9 +1115,11 @@ test.typescript({
 	valid: [
 		'function fn(isOwner: boolean, isAdmin: boolean) { if ((isAdmin || isOwner) as boolean) { allow(); } }',
 		'function fn(isOwner: boolean, isAdmin: boolean) { ((isAdmin || isOwner) satisfies boolean) && allow(); }',
+		'function fn(isOwner: boolean, isAdmin: boolean) { ((isAdmin || isOwner) as boolean || isEditor) && allow(); }',
 		'import type {limit} from "./config.js"; const fn = value => value ?? limit;',
 		'import {type defaults} from "./config.js"; const fn = value => value ?? defaults.size;',
 		'import defer * as config from "./config.js"; const fn = value => value ?? config.size;',
+		'import defer * as config from "./config.js"; const fn = (options, size, scale = config.scale) => [size ?? options.size, scale];',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => [api["name"], value ?? limit];',
@@ -1282,6 +1286,7 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function fn(options: {size: number; scale: number}, size?: number, scale = options.scale) { return (size ?? options.size) * scale; }',
 		'function fn({options, size, label}: {options: {size: number}; size?: number; label: string}) { return [size ?? options.size, label]; }',
 		'function fn(flag: boolean) { const {mode}: {mode?: string} = {mode: flag ? "view" : undefined}; return (mode ?? "edit") === "print"; }',
 		'function fn(input: {options: {mode?: string}}) { const {mode} = input.options; return mode ?? "edit"; }',

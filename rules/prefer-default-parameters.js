@@ -13,7 +13,6 @@ import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getEvaluatedChildNodes,
-	getLogicalExpressionRoot,
 	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
@@ -24,6 +23,7 @@ import {
 	isGlobalIdentifier,
 	isLiteralPropertyKey,
 	isLiteralValue,
+	isLogicalExpression,
 	isParenthesized,
 	isRuntimeImportSpecifier,
 	isSafeStaticGlobalMember,
@@ -152,8 +152,17 @@ const isLogicalOrCondition = (expression, context) => {
 		return false;
 	}
 
-	const root = getOutermostTypeScriptExpression(getLogicalExpressionRoot(expression, '||'));
-	return isBooleanContext(root, context) || (root.parent.operator === '&&' && root.parent.left === root);
+	let root = getOutermostTypeScriptExpression(expression);
+	while (isLogicalExpression(root.parent)) {
+		// In `ready && (isAdmin || isOwner) && allow()`, the middle operand controls the last call.
+		if (root.parent.operator === '&&' && root.parent.left === root) {
+			return true;
+		}
+
+		root = getOutermostTypeScriptExpression(root.parent);
+	}
+
+	return isBooleanContext(root, context);
 };
 
 const getUndefinedComparisonOperand = ({left, right}, context) => {
@@ -238,11 +247,6 @@ const canFollowDefaultParameter = node => {
 	return parameter.optional || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement';
 };
 
-// Later initializers and destructuring can mutate an object before the original property read.
-const canMovePropertyReadBefore = binding => binding.type === 'Identifier'
-	|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
-	|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isLiteralValue(binding.right));
-
 const isMemberWithStaticKey = node => isMemberExpression(node) && (!node.computed || isLiteralPropertyKey(node.property));
 
 // Assume ordinary property access. Stop at calls, dynamic keys, and optional chains.
@@ -259,10 +263,12 @@ const isSimpleReference = (node, sourceCode) => {
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
+const isSimpleValue = (node, sourceCode) => isLiteralValue(node) || isSimpleReference(node, sourceCode);
+
 // Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
 const getFirstNonTrivialOperand = (operands, sourceCode) => operands.find(operand => {
 	const value = operand.type === 'Property' && !operand.computed ? operand.value : operand;
-	return !isSimpleReference(value, sourceCode) && !isLiteralValue(value);
+	return !isSimpleValue(value, sourceCode);
 });
 
 // Only move property reads that run before other statements, guards, or earlier operands can affect them.
@@ -480,6 +486,11 @@ const create = context => {
 			return definition;
 		}
 	};
+
+	// Later initializers and destructuring can mutate an object before the original property read.
+	const canMovePropertyReadBefore = binding => binding.type === 'Identifier'
+		|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
+		|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isSimpleValue(binding.right, sourceCode));
 
 	const isImmediateRead = (root, expression, variable) => {
 		const [{type, node, name}] = variable.defs;
