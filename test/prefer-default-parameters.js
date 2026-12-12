@@ -136,6 +136,12 @@ test({
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner) && allow(); }',
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner || isEditor) && allow(); }',
 		'function fn(isOwner, isAdmin) { ready && (isAdmin || isOwner) && allow(); }',
+		'function fn(isOwner, isAdmin) { isAdmin || isOwner || deny(); }',
+		'function fn(isOwner, isAdmin) { isAdmin || isOwner || deny`no access`; }',
+		'function fn(fallback, items) { return items || fallback || [...source]; }',
+		'function fn(isOwner, isAdmin) { return isAdmin || isOwner || isEditor || (denied = true); }',
+		'function fn(value) { return value || "default" || load(); }',
+		'function fn(value) { (value || true) && send(); }',
 		'const fn = (options, debug) => Boolean(debug || options.verbose);',
 		'import {limit, update} from "./config.js"; function fn(value) { update(); return value ?? limit; }',
 		'import defaults from "./config.js"; const fn = value => () => value ?? defaults.size;',
@@ -185,6 +191,8 @@ test({
 		'const fn = (options, items) => ({get items() { return items ?? options.items; }});',
 		'function fn(options, items) { for (const item of rows) { render(items ?? options.items); } }',
 		'function fn(options, size) { return update(options) + (size ?? options.size); }',
+		'function fn(options, size) { function update() { options.size++; } update(); return size ?? options.size; }',
+		'function fn(options, size) { class View { static size = options.size++; } return size ?? options.size; }',
 		'function fn(options, size) { return (update(options), size ?? options.size); }',
 		'function fn(options, size) { switch (mode) { case 1: return size ?? options.size; } }',
 		/* eslint-disable no-template-curly-in-string */
@@ -260,6 +268,11 @@ test({
 			['const fn = value => value ?? NaN;', 'const fn = (value = NaN) => value;'],
 			['const fn = angle => angle ?? Math.PI;', 'const fn = (angle = Math.PI) => angle;'],
 			['const fn = (fallback, name) => ready && (name || fallback);', 'const fn = (fallback, name = fallback) => ready && (name);'],
+			['const fn = (fallback, name) => name || fallback || "guest";', 'const fn = (fallback, name = fallback) => name || "guest";'],
+			[
+				'function fn(options, size) { function draw(value) { return render(value); } return draw(size ?? options.size); }',
+				'function fn(options, size = options.size) { function draw(value) { return render(value); } return draw(size); }',
+			],
 			['const {min} = range; use(min ?? Number[`NEGATIVE_INFINITY`]);', 'const {min = Number[`NEGATIVE_INFINITY`]} = range; use(min);', 'preferDestructuringDefaultOverFallback'],
 			['const fn = (options, size) => api.resize(size ?? options.size);', 'const fn = (options, size = options.size) => api.resize(size);'],
 			['const fn = (options, key) => lookup[key ?? options.key];', 'const fn = (options, key = options.key) => lookup[key];'],
@@ -651,6 +664,7 @@ test({
 
 const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	'function isEnabled(flag?: boolean): flag is true | undefined { return flag ?? true; }',
 	'const view = {size: 1, read(size?: number) { return size ?? this.size; }};',
 	'const view = {size: 1, read({size}: {size?: number}) { size ??= this.size; return size; }};',
 	'const view = {size: 1, make() { return (size?: number) => size ?? this.size; }};',
@@ -1210,6 +1224,10 @@ test.typescript({
 		'const fn = (options, size) => render(prepare(options)!, size ?? options.size);',
 		'const fn = (options, size) => getRender(options)!(size ?? options.size);',
 		'const fn = (options, size) => render!?.(size ?? options.size);',
+		'const fn = (options, size) => api?.view!.render(size ?? options.size);',
+		'const fn = (options, size) => size ?? getOptions()!.size;',
+		'function fn(options, size) { type Settings = {size: number}; return size ?? (options as Settings).size; }',
+		'function fn(options, size) { type Size = number; options.size++; return size ?? options.size; }',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => [api["name"], value ?? limit];',
@@ -1217,6 +1235,13 @@ test.typescript({
 		'class Foo { set value(repo: number | undefined) { console.log(repo ?? 3); } }',
 	],
 	invalid: [
+		{
+			code: 'const fn = (options: {size: number} | undefined, size?: number) => size ?? options!.size;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (options: {size: number} | undefined, size: number = options!.size) => size;'}],
+			}],
+		},
 		...primitiveFallbacks.map(({type, fallback}) => ({
 			code: `const fn = (value?: ${type}) => value || ${fallback};`,
 			errors: [{
@@ -1375,6 +1400,10 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function read(): number; function read(value: number): number; function read(value?: number) { return value ?? 1; }',
 		'const read = (({size}) => size ?? 1) satisfies (options: {size?: number}) => number;',
 		'declare const render: ((size: number) => void) | undefined; function fn(options: {size: number}, size?: number) { render!(size ?? options.size); }',
+		'function fn(options: {size: number}, size?: number) { type Size = number; const result: Size = size ?? options.size; return result; }',
+		'function fn(options: {ui?: {size: number}}, size?: number) { return size ?? options.ui!.size; }',
+		'function fn(options: {size?: number}, size?: number) { size ??= options.size!; return size; }',
+		'function fn(options: {size: number; api?: {draw(size: number): void}}, size?: number) { options.api!.draw(size ?? options.size); }',
 		'function fn(options: {items: string[]; index: number}, index?: number) { return options.items[index ?? options.index]; }',
 		'class Base { render(size: number) {} } class View extends Base { size = 1; render(size?: number) { super.render(size ?? this.size); } }',
 		'function read(value?: number | undefined): number { return value ?? 1; }',

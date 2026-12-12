@@ -4,6 +4,7 @@ import {
 	getStaticStringValue,
 	hasUseStrictDirective,
 	isCallOrNewExpression,
+	isErasedTypeScriptStatement,
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
@@ -20,6 +21,7 @@ import {
 	getPrimitiveLiteralValue,
 	getStaticValueForControlFlow,
 	hasClassOrExplicitThisBinding,
+	hasPossibleSideEffect,
 	hasWriteAfterInitialization,
 	isBooleanContext,
 	isFirstTokenOfExpressionStatement,
@@ -39,6 +41,7 @@ import {
 	needsSemicolon,
 	unwrapChainAndTypeScriptExpression,
 	unwrapTypeScriptExpression,
+	unwrapTypeScriptNonNullExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -156,21 +159,22 @@ const isSameFallback = (left, right, context) => {
 
 // In a condition, `isAdmin || isOwner` tests two independent flags. A default would ignore the second flag when the first is false.
 const isLogicalOrCondition = (expression, context) => {
-	if (expression.operator !== '||' || isLiteralValue(expression.right)) {
+	if (expression.operator !== '||') {
 		return false;
 	}
 
 	let root = getOutermostTypeScriptExpression(expression);
 	while (isLogicalExpression(root.parent)) {
-		// In `ready && (isAdmin || isOwner) && allow()`, the middle operand controls the last call.
-		if (root.parent.operator === '&&' && root.parent.left === root) {
+		// In `ready && (isAdmin || isOwner) && allow()` and `isAdmin || isOwner || deny()`, the flags control the last call.
+		const {left, operator, right} = root.parent;
+		if (left === root && (operator === '&&' || hasPossibleSideEffect(right, context))) {
 			return true;
 		}
 
 		root = getOutermostTypeScriptExpression(root.parent);
 	}
 
-	return isBooleanContext(root, context);
+	return isBooleanContext(root, context) && !isLiteralValue(expression.right);
 };
 
 const getUndefinedComparison = ({left, right, operator}, context) => {
@@ -285,7 +289,7 @@ const getReferencedVariable = (identifier, sourceCode) => getIdentifierReference
 // Assume ordinary property access. Stop at calls, dynamic keys, and optional chains.
 const isSimpleReference = (node, sourceCode) => {
 	while (isMemberWithStaticKey(node) && !node.optional) {
-		node = node.object;
+		node = unwrapTypeScriptNonNullExpression(node.object);
 	}
 
 	if (node.type !== 'Identifier') {
@@ -311,7 +315,6 @@ const getFirstNonTrivialOperand = (operands, sourceCode) => operands.find(operan
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
 const firstChildEvaluatedImmediately = new Set([
 	'AwaitExpression',
-	'BlockStatement',
 	'ConditionalExpression',
 	'ExpressionStatement',
 	'IfStatement',
@@ -326,6 +329,10 @@ const firstChildEvaluatedImmediately = new Set([
 ]);
 
 const getNextImmediateExpression = (node, sourceCode) => {
+	if (node.type === 'BlockStatement') {
+		return node.body.find(statement => statement.type !== 'FunctionDeclaration' && !isErasedTypeScriptStatement(statement));
+	}
+
 	// Optional calls and member accesses can skip their arguments or computed key.
 	if (node.optional || firstChildEvaluatedImmediately.has(node.type)) {
 		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
@@ -590,9 +597,10 @@ const create = context => {
 		}
 
 		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
-		let root = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
+		// Non-null assertions introduce no names. Other assertions can refer to types declared inside the function.
+		let root = unwrapTypeScriptNonNullExpression(fallback.type === 'ChainExpression' ? fallback.expression : fallback);
 		while (isMemberWithStaticKey(root)) {
-			root = root.object;
+			root = unwrapTypeScriptNonNullExpression(root.object);
 		}
 
 		if (root.type !== 'ThisExpression') {
