@@ -12,11 +12,13 @@ import {
 	isRepeatedLoopPart,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
+import {getArrayPredicateMethod} from './shared/array-predicate-methods.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {getUselessCollectionArgument, isFallbackExpression, isUselessFallbackInSpread} from './shared/useless-fallback.js';
 import {
 	containsNode,
 	getClassOrExplicitThisBinding,
+	getEnclosingFunction,
 	getEvaluatedChildNodes,
 	getIdentifierReference,
 	getModuleRequestPhase,
@@ -168,7 +170,10 @@ const isLogicalOrCondition = (expression, context) => {
 	}
 
 	let root = getOutermostTypeScriptExpression(expression);
-	while (root.parent.type === 'LogicalExpression') {
+	while (
+		root.parent.type === 'LogicalExpression'
+		|| (root.parent.type === 'ConditionalExpression' && root.parent.test !== root)
+	) {
 		// In `ready && (isAdmin || isOwner) && allow()` and `isAdmin || isOwner || deny()`, the flags control the last call.
 		const {left, operator, right} = root.parent;
 		if (left === root && (operator === '&&' || hasPossibleSideEffect(right, context))) {
@@ -178,7 +183,13 @@ const isLogicalOrCondition = (expression, context) => {
 		root = getOutermostTypeScriptExpression(root.parent);
 	}
 
-	return isBooleanContext(root, context) && !isLiteralValue(expression.right);
+	// Array predicates also use the callback's return value as a condition.
+	const {parent} = root;
+	return !isLiteralValue(expression.right) && (
+		isBooleanContext(root, context)
+		|| (parent.type === 'ArrowFunctionExpression' && Boolean(getArrayPredicateMethod(parent)))
+		|| (parent.type === 'ReturnStatement' && Boolean(getArrayPredicateMethod(getEnclosingFunction(parent))))
+	);
 };
 
 const getUndefinedComparison = ({left, right, operator}, context) => {
