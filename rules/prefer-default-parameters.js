@@ -89,6 +89,11 @@ const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, c
 // The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
 const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
 
+// An earlier binding can itself be undefined, in which case the default preserves the full binding type.
+const getDefaultedType = (bindingType, defaultValueType, checker) => checker.isTypeAssignableTo(checker.getUndefinedType(), defaultValueType)
+	? bindingType
+	: checker.getNonNullableType(bindingType);
+
 const canAutofixType = (type, logicalOr, checker) => {
 	const members = getUnionMembers(type);
 	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
@@ -358,7 +363,7 @@ const create = context => {
 
 			if (
 				!isTypeScriptSource(binding, context)
-				|| checker.getNonNullableType(bindingType) !== expressionType
+				|| getDefaultedType(bindingType, defaultValueType, checker) !== expressionType
 				|| !canAutofixType(constraint ?? bindingType, logicalOr, checker)
 				|| !canAutofixBinding(variable, declaredType, checker)
 			) {

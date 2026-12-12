@@ -1,3 +1,4 @@
+import path from 'node:path';
 import nodeTest from 'node:test';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
@@ -260,6 +261,10 @@ const destructuringDefaults = [
 	{
 		code: 'function fn([first, second]: string[]) { return second ?? first; }',
 		output: 'function fn([first, second = first]: string[]) { return second; }',
+	},
+	{
+		code: 'function fn({name, label}: {name?: string; label?: string}) { return label ?? name; }',
+		output: 'function fn({name, label = name}: {name?: string; label?: string}) { return label; }',
 	},
 	{
 		code: 'function fn(colors: Record<string, "red" | "green">) { const {primary, accent} = colors; return accent || primary; }',
@@ -750,6 +755,7 @@ test({
 		...nonNullishTypeCases.map(code => typeAware(code)),
 		...numericStructuralTypeCases.map(code => typeAware(code)),
 		typeAware('function fn({fallback, flag}: Record<string, false>) { return flag || fallback; }'),
+		typeAware('function fn({fallback, flag}: {fallback?: boolean; flag?: boolean}) { return flag || fallback; }'),
 		typeAware('function fn([fallback]: false[], flag?: boolean) { return flag || fallback; }'),
 		typeAware('function fn([initial]: false[], fallback = initial, flag?: boolean) { return flag || fallback; }'),
 		typeAware('function fn({fallback}: Record<string, "">, label?: string) { label ||= fallback; return label; }'),
@@ -919,6 +925,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn([start, end]: (number | undefined)[]) { end ??= start; return end; }',
+		output: 'function fn([start, end = start]: (number | undefined)[]) { return end; }',
+	},
 	{
 		code: 'function fn({start, end}: Record<string, number>) { end ??= start; return end; }',
 		output: 'function fn({start, end = start}: Record<string, number>) { return end; }',
@@ -1420,7 +1430,7 @@ for (const parser of ['vue', 'svelte']) {
 	});
 }
 
-const getTypeScriptDeclaration = (t, code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
+const getTypeScriptProgram = (code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
 	const options = {
 		strict: true,
 		declaration: true,
@@ -1437,7 +1447,11 @@ const getTypeScriptDeclaration = (t, code, {filename = '/prefer-default-paramete
 	host.getSourceFile = (name, ...arguments_) => name === filename
 		? typescript.createSourceFile(name, code, options.target, true)
 		: getSourceFile(name, ...arguments_);
-	const program = typescript.createProgram([filename], options, host);
+	return typescript.createProgram([filename], options, host);
+};
+
+const getTypeScriptDeclaration = (t, code, options) => {
+	const program = getTypeScriptProgram(code, options);
 	let declaration;
 	const {diagnostics} = program.emit(undefined, (file, text) => {
 		declaration = text;
@@ -1455,6 +1469,21 @@ const typeAwareConfig = {
 };
 
 const lintWithTypeInformation = code => new Linter().verifyAndFix(code, typeAwareConfig, {filename: 'file.ts'});
+
+nodeTest('autofixes preserve possibly missing array elements with noUncheckedIndexedAccess', t => {
+	const code = 'function fn([first, second]: string[][]) { return second || first; }';
+	const options = {filename: path.resolve('file.ts').replaceAll('\\', '/'), noUncheckedIndexedAccess: true};
+	const messages = new Linter().verify(code, {
+		...typeAwareConfig,
+		languageOptions: {parser: typescriptEslintParser, parserOptions: {programs: [getTypeScriptProgram(code, options)]}},
+	}, {filename: options.filename});
+	t.assert.strictEqual(messages.length, 1);
+	const {fix} = messages[0];
+	t.assert.ok(fix);
+	const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+	t.assert.strictEqual(output, 'function fn([first, second = first]: string[][]) { return second; }');
+	t.assert.strictEqual(getTypeScriptDeclaration(t, output, options), getTypeScriptDeclaration(t, code, options));
+});
 
 nodeTest('overlapping parameter fixes preserve the signature across ESLint passes', t => {
 	const code = 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }';
@@ -1509,6 +1538,7 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 		'const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
+		'function fn(fallback?: number, value?: number | undefined) { return value ?? fallback; }',
 		'function fn<Value extends string>(name: Value, repo?: Value) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; class Foo { set value({name, repo}: {name: string; repo?: string}) { consume(repo ?? name); } }',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
