@@ -142,6 +142,15 @@ test({
 		'function fn(options, size) { return update(options) + (size ?? options.size); }',
 		'function fn(options, size) { return (update(options), size ?? options.size); }',
 		'function fn(options, size) { switch (mode) { case 1: return size ?? options.size; } }',
+		/* eslint-disable no-template-curly-in-string */
+		'const fn = (options, size) => `${update(options)}: ${size ?? options.size}`;',
+		'const fn = (options, size) => getTag(options)`${size ?? options.size}`;',
+		/* eslint-enable no-template-curly-in-string */
+		'function fn(options, size) { for (; size ?? options.size;) { options.size--; } }',
+		'function fn(options, size) { for (let i = 1; i; i = size ?? options.size) { options.size--; } }',
+		'function fn(options, size) { this.size ||= size ?? options.size; }',
+		'function fn(options, size) { this[getKey(options)] = size ?? options.size; }',
+		'function fn(options, size) { getTarget(options).size = size ?? options.size; }',
 	],
 	invalid: [
 		{
@@ -198,6 +207,10 @@ test({
 			['const fn = (options, items) => [...(items ?? options.items)];', 'const fn = (options, items = options.items) => [...(items)];'],
 			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
 			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
+			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'], // eslint-disable-line no-template-curly-in-string
+			['function fn(options, count) { for (let i = count ?? options.count; i > 0; i--) {} }', 'function fn(options, count = options.count) { for (let i = count; i > 0; i--) {} }'],
+			['function fn(options, size) { this.size = size ?? options.size; }', 'function fn(options, size = options.size) { this.size = size; }'],
+			['let last; function fn(options, size) { last = size ?? options.size; }', 'let last; function fn(options, size = options.size) { last = size; }'],
 			['const fn = (options, enabled) => (enabled ?? options.enabled) ? 1 : 0;', 'const fn = (options, enabled = options.enabled) => (enabled) ? 1 : 0;'],
 			['function fn(options, items) { for (const item of items ?? options.items) { use(item); } }', 'function fn(options, items = options.items) { for (const item of items) { use(item); } }'],
 			['function fn(options, values) { for (const key in values ?? options.values) { use(key); } }', 'function fn(options, values = options.values) { for (const key in values) { use(key); } }'],
@@ -326,7 +339,12 @@ test({
 	],
 });
 
+const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	`${receiverTypes} function run(fallback: General, receiver?: General | Special) { (receiver ?? fallback).handle("cat"); }`,
+	`${receiverTypes} function run(fallback: General, {receiver}: {receiver?: General | Special}) { (receiver || fallback).handle("cat"); }`,
+	`${receiverTypes} function run(fallback: General, receiver?: General | Special) { receiver = receiver ?? fallback; receiver.handle("cat"); }`,
+	'type Base = {id: number}; type Detail = Base & {title: string}; function read(fallback: Base, input?: Base | Detail | string) { return input ?? fallback; }',
 	'function read(fallback: {readonly size: number}, options?: {size: number}) { return options ?? fallback; }',
 	'function run(fallback: (value: number, label?: string) => void, callback?: (value: number) => void) { (callback ?? fallback)(1, "label"); }',
 	'declare const key: unique symbol; function read(fallback: typeof key, {token}: {token?: typeof key}): typeof key { return token ?? fallback; }',
@@ -462,6 +480,7 @@ test({
 		typeAware('declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; console.log(repo || fallback);'),
 		typeAware('const fn = (value?: 0 | 1) => value || 1;'),
 		typeAware('const fn = (value?: "" | "fallback") => value || "fallback";'),
+		typeAware('type Key = "" | `key:${string}`; function fn(fallback: Key, value?: Key) { return value || fallback; }'), // eslint-disable-line no-template-curly-in-string
 		typeAware('const fn = (value?: 0n | 1n) => value || 1n;'),
 		...['number', 'string', 'bigint'].map(type => typeAware(`/** @param {${type}} name\n * @param {${type}} [value] */\nfunction fn(name, value) { return value || name; }`, 'file.js')),
 	],
@@ -821,6 +840,7 @@ test({
 	valid: [],
 	invalid: [
 		'function fn(value?: 0 | 1) { return 1 / (value || 0); }',
+		'type Key = `${number}`; function fn(fallback: Key, value?: Key) { return value || fallback; }', // eslint-disable-line no-template-curly-in-string
 		'type Args = [string]; function fn(value?: number, ...items: Args) { return value ?? 1; }',
 		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
 		'const defaults = {size: 1} as const; function fn(options?: {size: number}) { return options ?? defaults; }',
@@ -1015,6 +1035,14 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		/* eslint-disable no-template-curly-in-string */
+		'type Key = `key:${string}`; function fn(fallback: Key, value?: Key) { return value || fallback; }',
+		'function fn<Key extends `${string}.js`>(fallback: Key, value?: Key) { value ||= fallback; return value; }',
+		'type Key = `${string}:${number}`; function fn({fallback, value}: {fallback: Key; value?: Key}) { return value || fallback; }',
+		'function fn(options: {label: string}, label?: string) { return `label: ${label ?? options.label}`; }',
+		/* eslint-enable no-template-curly-in-string */
+		'function fn(options: {count: number}, count?: number) { for (let i = count ?? options.count; i > 0; i--) {} }',
+		'class View { size = 0; setSize(options: {size: number}, size?: number) { this.size = size ?? options.size; } }',
 		'const fn = (options: {items: string[]}, items?: string[]) => (items ?? options.items)?.map(String);',
 		'const fn = (options: {size: number}, size?: number) => ((size ?? options.size) + 1) satisfies number;',
 		'function fn(options: {items: string[]}, items?: string[]) { return (items ?? options.items).slice(); }',

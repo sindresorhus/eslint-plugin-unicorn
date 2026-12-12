@@ -20,6 +20,7 @@ import {
 	isLiteralValue,
 	isParenthesized,
 	isSameIdentifier,
+	isTemplateLiteralType,
 	isTypeScriptSource,
 	isUniqueSymbolType,
 	isUnknownType,
@@ -38,9 +39,6 @@ const MESSAGE_ID_SUGGEST_DECLARATION = 'moveDefaultToDeclaration';
 const getEdit = (canAutofix, messageId, fix) => canAutofix ? {fix} : {suggest: [{messageId, fix}]};
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
-
-// A fallback can add a distinct type, such as a readonly object from `as const`. TypeScript can also reduce the whole result to the fallback's type.
-const changesResultType = (expressionType, bindingTypes) => getUnionMembers(expressionType).some(member => !bindingTypes.includes(member));
 
 // Defaults retain falsy values that logical OR can replace with a different value.
 const canChangeFalsyValue = (types, defaultValueType, checker) => {
@@ -65,6 +63,8 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 // Even after the falsy checks, a branded primitive can look like an object, and 0 includes -0.
 const canAutofixLogicalOr = (member, checker) =>
 	(member.isLiteral() && member.value !== 0)
+	// Fixed text rules out the empty string without having to interpret the placeholders.
+	|| (isTemplateLiteralType(member) && member.texts.some(Boolean))
 	|| ['undefined', 'true', 'false', 'string', 'bigint', 'symbol'].includes(member.intrinsicName)
 	|| isUniqueSymbolType(member)
 	|| (!member.isIntersection() && checker.isTypeAssignableTo(member, checker.getNonPrimitiveType()));
@@ -187,8 +187,25 @@ const getFirstOperand = (node, sourceCode) => {
 		return !node.optional && node.callee.type === 'Identifier' ? node.arguments[0] : node.callee;
 	}
 
+	if (node.type === 'TemplateLiteral') {
+		return node.expressions[0];
+	}
+
+	// Skip conditional assignments and targets that can run code before the right side.
+	if (node.type === 'AssignmentExpression' && node.operator === '=') {
+		const {left} = node;
+		if (left.type === 'Identifier' || (isMemberExpression(left, {computed: false}) && left.object.type === 'ThisExpression')) {
+			return node.right;
+		}
+	}
+
 	if (node.type === 'VariableDeclaration') {
 		return node.declarations[0].init;
+	}
+
+	// Only the initializer runs once. The test and update can observe later changes.
+	if (node.type === 'ForStatement') {
+		return node.init;
 	}
 
 	if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
@@ -423,22 +440,20 @@ const create = context => {
 				}
 
 				// A declaration default cannot rely on type narrowing at a fallback read.
+				const expressionTypes = getUnionMembers(expressionType);
 				const compatible = checker.isTypeAssignableTo(defaultValueType, declaredType)
 					&& checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
 					&& checker.isTypeAssignableTo(defaultValueType, expressionType)
-					// Defaults replace undefined, but retain other values narrowed away by the fallback.
-					&& bindingTypes.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, expressionType));
+					// A default retains every member except undefined. TypeScript can reduce a fallback to a wider type with a different call signature, even when the types are mutually assignable.
+					&& bindingTypes.every(member => member.intrinsicName === 'undefined' || expressionTypes.includes(member));
 				if (!compatible) {
 					return 'skip';
 				}
 
-				// A reduced type can have a different call signature even when both types are mutually assignable.
-				if (changesResultType(expressionType, bindingTypes)) {
-					return expressionType.isUnion() ? 'suggest' : 'skip';
-				}
-
 				if (
-					!canAutofixBinding(variable, declaredType, checker)
+					// A fallback can add a distinct type, such as a readonly object from `as const`.
+					expressionTypes.some(member => !bindingTypes.includes(member))
+					|| !canAutofixBinding(variable, declaredType, checker)
 					|| !canAutofixNullishValues(bindingType, defaultValueType, checker)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {

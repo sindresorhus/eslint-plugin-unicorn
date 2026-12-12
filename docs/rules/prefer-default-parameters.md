@@ -46,13 +46,13 @@ Every fallback read must use the same operator (`??` or `||`) and fallback, and 
 
 Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. For example, a static field runs once per class definition, while an instance field can run many times. A default could share one instance across those reads. Parameters initialized by reassignment can still be read multiple times.
 
-For plain parameters, the rule also accepts `this` and property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately when the function body starts. This includes the first argument of a direct call, the receiver in `(items ?? options.items).map(render)`, and the source of a `for…of` loop.
+For plain parameters, the rule also accepts `this` and property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately when the function body starts. Examples include the first argument of a direct call, the first substitution in an untagged template literal, the receiver in `(items ?? options.items).map(render)`, and the initializer of a `for` loop.
 
 The rule skips property reads when a dynamic key, guard, earlier statement, or later parameter initializer could affect the result. In constructors, it also skips reads from `this` and property reads that could move ahead of instance field initializers.
 
 Plain parameters can precede optional, defaulted, or rest parameters. Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()` calls because they can access a binding by name.
 
-TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, defaults that depend on narrowing, and bindings or fallbacks of type `any` or `unknown`. This includes skipping destructuring defaults that would widen a `unique symbol` to `symbol`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declared type is exactly `null`.
+TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, defaults that depend on narrowing, and bindings or fallbacks of type `any` or `unknown`. For example, it skips edits that would restore a union member removed by TypeScript or widen a destructured `unique symbol` to `symbol`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declared type is exactly `null`.
 
 Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declared type is exactly the same falsy type. For example, `text || ''` preserves an empty string, while `text || 'default'` replaces it.
 
