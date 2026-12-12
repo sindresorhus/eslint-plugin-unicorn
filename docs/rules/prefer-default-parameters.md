@@ -24,7 +24,9 @@ If TypeScript infers a parameter's type from a default value, the rule only offe
 
 Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. Both `[value]` and `{0: value}` require an array with a uniform element type. For tuples, the rule only offers suggestions because `.shift()` can move a value of a different type into the same position. When destructuring a union, a default on a discriminant can prevent TypeScript from narrowing the other properties.
 
-The fix assumes the declared types are accurate. The binding's type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
+The fix assumes the declared types are accurate. The binding's type must exclude `null` and normally include `undefined`. With `noUncheckedIndexedAccess` off, the rule also autofixes literal defaults for missing array elements and dictionary entries typed as `string`, `number`, `boolean`, or `bigint`.
+
+For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 
 The rule recognizes arrays, tuples, symbols, functions, and constructors as truthy. It also recognizes template literal types with fixed text, such as `` `id-${string}` ``. For generic parameters, every type allowed by the constraint must pass the same checks.
 
@@ -105,7 +107,7 @@ The rule skips bindings in scopes with direct `eval()` calls because those calls
 
 TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible fallback types, defaults that depend on narrowing, and bindings or fallbacks typed as `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
 
-Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type.
+Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. For types that admit `false`, `0`, `''`, or `0n`, the fallback must be a literal or a plain parameter of exactly the same falsy type. A destructured fallback could be missing.
 
 Nullability checks require TypeScript's `strictNullChecks` option. Unconstrained generics are checked on a best-effort basis. Without type information, review types before applying suggestions. TypeScript setter parameters are skipped, except destructured bindings.
 

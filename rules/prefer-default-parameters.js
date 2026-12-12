@@ -56,7 +56,9 @@ const isSameDefaultValue = (left, right) => {
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
-const canChangeFalsyValue = (types, defaultValueType, checker) => {
+const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, checker) => {
+	// A destructured fallback can be missing at runtime even when its type is exactly false, '' or 0n.
+	const canBeMissing = defaultValueDeclaration.type === 'Identifier' && !isFunction(defaultValueDeclaration.parent);
 	const falsyTypes = [
 		checker.getFalseType(),
 		checker.getNumberLiteralType(0),
@@ -70,7 +72,7 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 		|| falsyTypes.some(falsyType =>
 			// A string enum member can be assignable to '' even though '' is not assignable to the enum.
 			(checker.isTypeAssignableTo(falsyType, member) || checker.isTypeAssignableTo(member, falsyType))
-			&& !checker.isTypeAssignableTo(defaultValueType, falsyType),
+			&& (canBeMissing || !checker.isTypeAssignableTo(defaultValueType, falsyType)),
 		),
 	);
 };
@@ -87,10 +89,13 @@ const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 		&& remainingReferences[0].from.variableScope === scope;
 };
 
-const canAutofixType = (type, logicalOr, checker) => {
-	// Without strict null checks, TypeScript erases undefined from unions. A standalone undefined type is possible in either mode.
+const canAutofixType = (type, defaultValue, logicalOr, checker) => {
 	if (!type.isUnion() || type.types.every(member => member.intrinsicName !== 'undefined')) {
-		return false;
+		// Unchecked indexes can be missing. Stick to primitive types and literal defaults because a default can reduce a union and another indexed binding can also be missing.
+		// Without strict null checks, null is assignable to each of these types.
+		return defaultValue.type !== 'Identifier'
+			&& [checker.getStringType(), checker.getNumberType(), checker.getBooleanType(), checker.getBigIntType()].includes(type)
+			&& !checker.isTypeAssignableTo(checker.getNullType(), type);
 	}
 
 	if (!logicalOr) {
@@ -113,7 +118,7 @@ const canAutofixType = (type, logicalOr, checker) => {
 	);
 };
 
-const getDestructuringPattern = (binding, context, checker) => {
+const getDestructuringPattern = (binding, bindingType, context, checker) => {
 	const {sourceCode} = context;
 	let pattern;
 	let {parent} = binding;
@@ -125,6 +130,11 @@ const getDestructuringPattern = (binding, context, checker) => {
 		if (parent.type === 'Property') {
 			const name = getStaticPropertyName(parent, context, sourceCode.getScope(parent));
 			if (name === undefined || (!isArray && /^\d+$/.test(name))) {
+				return;
+			}
+
+			// Array elements and index signatures can be missing even without noUncheckedIndexedAccess. A default on a required property can narrow its inferred type.
+			if (parent === binding.parent && type.getProperty(name) && !checker.isTypeAssignableTo(checker.getUndefinedType(), bindingType)) {
 				return;
 			}
 
@@ -269,7 +279,7 @@ const create = context => {
 			const {operator} = defaultValue.parent;
 			const logicalOr = operator === '||' || operator === '||=';
 			// Defaults retain falsy values that logical OR can replace with a different value.
-			if (logicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
+			if (logicalOr && canChangeFalsyValue(possibleTypes, defaultValueDeclaration, defaultValueType, checker)) {
 				return 'skip';
 			}
 
@@ -299,7 +309,7 @@ const create = context => {
 			if (
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
-				|| !canAutofixType(constraint ?? bindingType, logicalOr, checker)
+				|| !canAutofixType(constraint ?? bindingType, defaultValue, logicalOr, checker)
 				|| !canAutofixBinding(variable, declaredType, checker)
 			) {
 				return 'suggest';
@@ -337,7 +347,7 @@ const create = context => {
 			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
 		}
 
-		const pattern = getDestructuringPattern(binding, context, checker);
+		const pattern = getDestructuringPattern(binding, declaredType, context, checker);
 		if (!pattern) {
 			return false;
 		}

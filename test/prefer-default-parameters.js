@@ -192,7 +192,7 @@ test({
 	],
 });
 
-const callbackDefaults = [
+const destructuringDefaults = [
 	{
 		code: 'function fn(items: {label?: string}[]) { return items.map(({label}) => label ?? "none"); }',
 		output: 'function fn(items: {label?: string}[]) { return items.map(({label = "none"}) => label); }',
@@ -209,16 +209,35 @@ const callbackDefaults = [
 		code: 'const fn = (({name, label}) => label ?? name) satisfies (item: {name: string; label: string | undefined}) => string;',
 		output: 'const fn = (({name, label = name}) => label) satisfies (item: {name: string; label: string | undefined}) => string;',
 	},
+	{
+		code: 'function fn(names: string[]) { const [first] = names; return first ?? "none"; }',
+		output: 'function fn(names: string[]) { const [first = "none"] = names; return first; }',
+	},
+	{
+		code: 'function fn({0: label}: readonly string[]) { return label || ""; }',
+		output: 'function fn({0: label = ""}: readonly string[]) { return label; }',
+	},
+	{
+		code: 'function fn(counts: Record<string, number>) { const {total} = counts; return total ?? 0; }',
+		output: 'function fn(counts: Record<string, number>) { const {total = 0} = counts; return total; }',
+	},
+	{
+		code: 'function fn({enabled}: Record<string, boolean>) { return enabled ?? true; }',
+		output: 'function fn({enabled = true}: Record<string, boolean>) { return enabled; }',
+	},
 ];
 
 test({
 	valid: [
+		typeAware('function fn(names: (string | null)[]) { const [first] = names; return first ?? "none"; }'),
+		typeAware('function fn({total}: Record<string, number | null>) { return total ?? 0; }'),
+		typeAware('function fn([count]: number[]) { return count || 0; }'),
 		typeAware('function fn(input: {count?: number}) { let {count} = input; count = undefined; return count ?? 0; }'),
 		typeAware('function fn(items: {label?: string | null}[]) { return items.map(({label}) => label ?? "none"); }'),
 		typeAware('function fn(input: {name: string; label?: string}) { let {name, label} = input; name = "changed"; return label ?? name; }'),
 	],
 	invalid: [
-		...callbackDefaults.map(({code, output}) => ({...typeAware(code), output})),
+		...destructuringDefaults.map(({code, output}) => ({...typeAware(code), output})),
 		{
 			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
 			output: 'const fn = ({label = "none"}: {label?: string}) => label;',
@@ -320,6 +339,15 @@ test({
 	valid: [],
 	invalid: [
 		{code: 'const fn = ({label} = {label: "a" as string | undefined}) => label ?? "b";', output: 'const fn = ({label = "b"} = {label: "a" as string | undefined}) => label;'},
+		{code: 'function fn() { const {count} = {count: 1}; return count ?? 0; }', output: 'function fn() { const {count = 0} = {count: 1}; return count; }'},
+		{
+			code: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item] = items; return item ?? ""; }',
+			output: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item = ""] = items; return item; }',
+		},
+		{
+			code: 'function fn([first, second]: string[]) { return second ?? first; }',
+			output: 'function fn([first, second = first]: string[]) { return second; }',
+		},
 		{
 			code: 'const fn = ({settings: {label} = {label: "a" as string | undefined}}) => label ?? "b";',
 			output: 'const fn = ({settings: {label = "b"} = {label: "a" as string | undefined}}) => label;',
@@ -378,6 +406,13 @@ test({
 test({
 	valid: [],
 	invalid: [{
+		...withoutStrictNullChecks,
+		code: 'function fn([first]: string[]) { return first ?? "none"; } fn([null]);',
+		errors: [{
+			messageId: 'preferDestructuringDefaultOverFallback',
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn([first = "none"]: string[]) { return first; } fn([null]);'}],
+		}],
+	}, {
 		...withoutStrictNullChecks,
 		code: 'function fn(fallback: undefined, value?: undefined) { return value ?? fallback; } fn(undefined, null);',
 		errors: [{
@@ -503,6 +538,9 @@ test({
 		...falsyLiteralCases.map(code => typeAware(code)),
 		...nonNullishTypeCases.map(code => typeAware(code)),
 		...numericStructuralTypeCases.map(code => typeAware(code)),
+		typeAware('function fn({fallback, flag}: Record<string, false>) { return flag || fallback; }'),
+		typeAware('function fn([fallback]: false[], flag?: boolean) { return flag || fallback; }'),
+		typeAware('function fn({fallback}: Record<string, "">, label?: string) { label ||= fallback; return label; }'),
 		typeAware('const fn = ({value}: {value?: Number}) => value || 0;'),
 		typeAware('const fn: (value?: Number) => Number = value => value || 0;'),
 		typeAware('enum Value { One = 1, Two = 2 } function fn(fallback: Value, value?: Value) { return value || fallback; }'),
@@ -562,6 +600,10 @@ test({
 		{
 			...typeAware('const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];'),
 			output: 'const fn = (count: number = 0, suffix?: string) => [count, suffix];',
+		},
+		{
+			...typeAware('function fn(fallback: false, flag?: boolean) { return flag || fallback; }'),
+			output: 'function fn(fallback: false, flag: boolean = fallback) { return flag; }',
 		},
 		{
 			...typeAware('function fn(value?: number, ...items: [label?: string, ...string[]]) { return value ?? 1; }'),
@@ -664,6 +706,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn([count]: number[]) { count ??= 1; return count; }',
+		output: 'function fn([count = 1]: number[]) { return count; }',
+	},
 	{
 		code: 'function fn(prepare: () => void, {label}: {label?: string}) { prepare(); label ||= ""; return label; }',
 		output: 'function fn(prepare: () => void, {label = ""}: {label?: string}) { prepare(); return label; }',
@@ -1199,7 +1245,7 @@ nodeTest('examples with incompatible defaults compile before linting', t => {
 
 nodeTest('autofixes preserve TypeScript declarations and leave no reports', t => {
 	const codes = [
-		...callbackDefaults.map(({code}) => code),
+		...destructuringDefaults.map(({code}) => code),
 		...destructuredParameterAssignments.map(({code}) => code),
 		'class Base {} class Child extends Base { count: number; constructor(count?: number) { super(); count ??= 1; this.count = count; } }',
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
