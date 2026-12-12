@@ -46,7 +46,7 @@ Every fallback read must use the same operator (`??` or `||`) and fallback, and 
 
 Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. For example, a static field runs once per class definition, while an instance field can run many times. A default could share one instance across those reads. Parameters initialized by reassignment can still be read multiple times.
 
-For plain parameters, the rule also accepts `this` and property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately, for example in the first assignment, variable initializer, `return`, `throw`, or first argument of a call like `await resize(size ?? options.size)` or `new Image(size ?? options.size)`.
+For plain parameters, the rule also accepts `this` and property paths on `this`, an earlier parameter, or a constant. Examples include `this.size`, `options?.theme.size`, and `formats["none"]`. The read must happen immediately when the function body starts. This includes the first argument of a direct call, the receiver in `(items ?? options.items).map(render)`, and the source of a `for…of` loop.
 
 The rule skips property reads when a dynamic key, guard, earlier statement, or later parameter initializer could affect the result. In constructors, it also skips reads from `this` and property reads that could move ahead of instance field initializers.
 
@@ -67,7 +67,7 @@ Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest
 Type: `boolean`\
 Default: `true`
 
-Whether to check `||` and `??` fallback reads of parameters and destructured variables. The rule always checks parameter reassignments.
+Whether to check `||` and `??` fallback reads of parameters and destructured variables. The rule always checks parameter reassignments, including assignments to destructured parameters.
 
 The following examples pass with `checkFallbackExpressions: false`.
 
@@ -115,6 +115,19 @@ const fn = ({items}) => process(items ?? []);
 
 // ✅
 const fn = ({items = []}) => process(items);
+```
+
+```js
+// ❌
+function render({items} = {}) {
+	items ??= [];
+	return items.map(draw);
+}
+
+// ✅
+function render({items = []} = {}) {
+	return items.map(draw);
+}
 ```
 
 ```js

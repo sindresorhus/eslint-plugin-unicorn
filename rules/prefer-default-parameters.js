@@ -6,12 +6,12 @@ import {
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
-	isReturnOrThrowStatement,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
+	getEvaluatedChildNodes,
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
 	hasWriteAfterInitialization,
@@ -24,11 +24,12 @@ import {
 	isUniqueSymbolType,
 	isUnknownType,
 	needsSemicolon,
-	unwrapTypeScriptExpression,
+	unwrapChainAndTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
 const MESSAGE_ID = 'preferDefaultParameters';
+const MESSAGE_ID_DESTRUCTURING_ASSIGNMENT = 'preferDestructuringDefaultOverReassignment';
 const MESSAGE_ID_SUGGEST = 'preferDefaultParametersSuggest';
 const MESSAGE_ID_PARAMETER_FALLBACK = 'preferDefaultParameterOverFallback';
 const MESSAGE_ID_DESTRUCTURING_FALLBACK = 'preferDestructuringDefaultOverFallback';
@@ -133,11 +134,14 @@ const callLikeExpressionTypes = new Set([
 
 const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
 
-const hasSingleReadAfterAssignment = (variable, assignment) => {
+// A default on the whole parameter, as in `({items} = {})`, also creates initialization references for the destructured bindings.
+const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
+
+const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 	// Removing the only use can leave an unused parameter. `x = x ?? value` consumes two references.
-	const remaining = variable.references.slice(assignment.operator === '=' ? 2 : 1);
+	const remaining = references.slice(assignment.operator === '=' ? 2 : 1);
 	// A default can change narrowing across multiple reads or inside a closure, and invalidate later writes.
-	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === variable.scope;
+	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === scope;
 };
 
 // Match ESLint's `default-param-last`. Only required parameters must come before a default.
@@ -151,29 +155,44 @@ const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
-// An await evaluates its operand before suspending.
-const getImmediateExpression = node => {
-	const expression = unwrapTypeScriptExpression(node);
-	return expression?.type === 'AwaitExpression' ? unwrapTypeScriptExpression(expression.argument) : expression;
-};
-
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
-const getFirstExpression = ({body}) => {
-	if (body.type !== 'BlockStatement') {
-		return body;
+// These nodes always evaluate their first child. An await evaluates its operand before suspending.
+const firstChildEvaluatedImmediately = new Set([
+	'ArrayExpression',
+	'AwaitExpression',
+	'BinaryExpression',
+	'BlockStatement',
+	'ConditionalExpression',
+	'ExpressionStatement',
+	'IfStatement',
+	'LogicalExpression',
+	'MemberExpression',
+	'ObjectExpression',
+	'Property',
+	'ReturnStatement',
+	'SequenceExpression',
+	'SpreadElement',
+	'SwitchStatement',
+	'ThrowStatement',
+	'UnaryExpression',
+]);
+
+const getFirstOperand = (node, sourceCode) => {
+	if (firstChildEvaluatedImmediately.has(node.type)) {
+		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
 	}
 
-	const [first] = body.body;
-	if (isReturnOrThrowStatement(first)) {
-		return first.argument;
+	if (isCallOrNewExpression(node)) {
+		// A direct call always evaluates its first argument. An optional call may skip it.
+		return !node.optional && node.callee.type === 'Identifier' ? node.arguments[0] : node.callee;
 	}
 
-	if (first?.type === 'ExpressionStatement') {
-		return first.expression;
+	if (node.type === 'VariableDeclaration') {
+		return node.declarations[0].init;
 	}
 
-	if (first?.type === 'VariableDeclaration') {
-		return first.declarations[0].init;
+	if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
+		return node.right;
 	}
 };
 
@@ -342,12 +361,12 @@ const create = context => {
 			return false;
 		}
 
-		const result = getImmediateExpression(getFirstExpression(node));
-		return result === expression || (
-			isCallOrNewExpression(result, {optional: false})
-			&& result.callee.type === 'Identifier'
-			&& getImmediateExpression(result.arguments[0]) === expression
-		);
+		let current = unwrapChainAndTypeScriptExpression(node.body);
+		while (current && current !== expression) {
+			current = unwrapChainAndTypeScriptExpression(getFirstOperand(current, sourceCode));
+		}
+
+		return current === expression;
 	};
 
 	const getDefaultValueDeclaration = (fallback, expression, variable) => {
@@ -431,7 +450,7 @@ const create = context => {
 		) ?? 'suggest';
 	};
 
-	const getDefaultReadProblem = (variable, node) => {
+	const getDefaultableBinding = (variable, node) => {
 		const [definition] = variable.defs;
 		if (
 			variable.defs.length !== 1
@@ -446,11 +465,18 @@ const create = context => {
 		const isDestructuring = binding.parent.type === 'ArrayPattern'
 			|| (binding.parent.type === 'Property' && binding.parent.parent.type === 'ObjectPattern');
 
-		if (!isDestructuring && (definition.type !== 'Parameter' || !canDefaultParameter(node, binding))) {
+		if (isDestructuring || (definition.type === 'Parameter' && canDefaultParameter(node, binding))) {
+			return binding;
+		}
+	};
+
+	const getDefaultReadProblem = (variable, node) => {
+		const binding = getDefaultableBinding(variable, node);
+		if (!binding) {
 			return;
 		}
 
-		const references = variable.references.filter(reference => !reference.init);
+		const references = getReferencesAfterInitialization(variable);
 		if (references.length === 0 || references.some(reference => !reference.isReadOnly())) {
 			return;
 		}
@@ -479,7 +505,7 @@ const create = context => {
 		const canAutofix = actions.length === 1 && actions[0] === 'fix';
 		return {
 			node: binding,
-			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_FALLBACK : MESSAGE_ID_PARAMETER_FALLBACK,
+			messageId: binding.parent === node ? MESSAGE_ID_PARAMETER_FALLBACK : MESSAGE_ID_DESTRUCTURING_FALLBACK,
 			...getEdit(canAutofix, MESSAGE_ID_SUGGEST_DECLARATION, function * (fixer, {abort}) {
 				if (expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)) {
 					return abort();
@@ -522,14 +548,13 @@ const create = context => {
 			return;
 		}
 
-		const {references} = variable;
-		const parameter = variable.defs[0]?.name;
-
-		if (variable.defs.length !== 1 || !canDefaultParameter(currentFunction, parameter)) {
+		const binding = getDefaultableBinding(variable, currentFunction);
+		if (!binding) {
 			return;
 		}
 
 		// Don't move the assignment past an earlier reference or a call that could have side effects.
+		const references = getReferencesAfterInitialization(variable);
 		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
 		if (references[0].identifier !== left || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
 			return;
@@ -540,16 +565,17 @@ const create = context => {
 			return;
 		}
 
-		const canAutofix = action === 'fix' && hasSingleReadAfterAssignment(variable, node.expression);
+		const canAutofix = action === 'fix' && hasSingleReadAfterAssignment(references, node.expression, variable.scope);
+		const isDestructuring = binding.parent !== currentFunction;
 		return {
 			node,
-			messageId: MESSAGE_ID,
-			...getEdit(canAutofix, MESSAGE_ID_SUGGEST, function * (fixer, {abort}) {
+			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID,
+			...getEdit(canAutofix, isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST, function * (fixer, {abort}) {
 				if (sourceCode.getCommentsInside(node).length > 0) {
 					return abort();
 				}
 
-				yield fixDefaultBinding(fixer, parameter, defaultValue);
+				yield fixDefaultBinding(fixer, binding, defaultValue);
 				yield fixDefaultExpression(fixer, context, node);
 			}),
 		};
@@ -596,6 +622,7 @@ const config = {
 		defaultOptions: [{checkFallbackExpressions: true}],
 		messages: {
 			[MESSAGE_ID]: 'Prefer default parameters over reassignment.',
+			[MESSAGE_ID_DESTRUCTURING_ASSIGNMENT]: 'Prefer a destructuring default over reassignment.',
 			[MESSAGE_ID_SUGGEST]: 'Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.',
 			[MESSAGE_ID_PARAMETER_FALLBACK]: 'Prefer a default parameter over fallback expressions.',
 			[MESSAGE_ID_DESTRUCTURING_FALLBACK]: 'Prefer a destructuring default over fallback expressions.',

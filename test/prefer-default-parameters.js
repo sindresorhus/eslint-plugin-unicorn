@@ -130,6 +130,18 @@ test({
 		'function fn(value) { const read = () => value; value ??= 1; return read; }',
 		'function build(items) { for (const row of rows) { class Table { static list = items ?? []; } } }',
 		'const load = async (options, result) => render(await prepare(), result ?? options.result);',
+		'const fn = (options, items) => ready && (items ?? options.items).length;',
+		'const fn = (options, items) => ready ? (items ?? options.items).length : 0;',
+		'const fn = (options, key) => lookup[key ?? options.key];',
+		'const fn = (options, items) => render?.((items ?? options.items).length);',
+		'const fn = (options, items) => api?.render((items ?? options.items).length);',
+		'const fn = (options, items) => [prepare(), ...(items ?? options.items)];',
+		'const fn = (options, items) => ({[prepare()]: items ?? options.items});',
+		'const fn = (options, items) => ({get items() { return items ?? options.items; }});',
+		'function fn(options, items) { for (const item of rows) { render(items ?? options.items); } }',
+		'function fn(options, size) { return update(options) + (size ?? options.size); }',
+		'function fn(options, size) { return (update(options), size ?? options.size); }',
+		'function fn(options, size) { switch (mode) { case 1: return size ?? options.size; } }',
 	],
 	invalid: [
 		{
@@ -181,6 +193,17 @@ test({
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
 			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
 			['const load = async (options, result) => render(await (result ?? options.result));', 'const load = async (options, result = options.result) => render(await (result));'],
+			['const fn = (options, items) => (items ?? options.items).map(render);', 'const fn = (options, items = options.items) => (items).map(render);'],
+			['const fn = (options, items) => render((items ?? options.items)?.length);', 'const fn = (options, items = options.items) => render((items)?.length);'],
+			['const fn = (options, items) => [...(items ?? options.items)];', 'const fn = (options, items = options.items) => [...(items)];'],
+			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
+			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
+			['const fn = (options, enabled) => (enabled ?? options.enabled) ? 1 : 0;', 'const fn = (options, enabled = options.enabled) => (enabled) ? 1 : 0;'],
+			['function fn(options, items) { for (const item of items ?? options.items) { use(item); } }', 'function fn(options, items = options.items) { for (const item of items) { use(item); } }'],
+			['function fn(options, values) { for (const key in values ?? options.values) { use(key); } }', 'function fn(options, values = options.values) { for (const key in values) { use(key); } }'],
+			['function fn(options, enabled) { if (!(enabled ?? options.enabled)) { return; } }', 'function fn(options, enabled = options.enabled) { if (!(enabled)) { return; } }'],
+			['function fn(options, mode) { switch (mode ?? options.mode) { case 1: return true; } }', 'function fn(options, mode = options.mode) { switch (mode) { case 1: return true; } }'],
+			['const fn = (options, items) => ((items ?? options.items).push(1), done());', 'const fn = (options, items = options.items) => ((items).push(1), done());'],
 			['const build = items => class { static list = items ?? []; };', 'const build = (items = []) => class { static list = items; };'],
 			['const resize = (options, size, scale = 1) => render(size ?? options.size, scale);', 'const resize = (options, size = options.size, scale = 1) => render(size, scale);'],
 		].map(([code, output]) => ({
@@ -253,6 +276,54 @@ test({
 		...typeAware(code),
 		errors: [{messageId: 'preferDefaultParameters', suggestions: 1}],
 	})),
+});
+
+test({
+	valid: [
+		'function fn({items = []}) { items ??= []; return items; }',
+		'function fn({items, backup = items}) { items ??= []; return backup; }',
+		'function fn({items, backup = (items = [])}) { items ??= []; return backup; }',
+		'function fn({items}, other = items) { items ??= []; return other; }',
+		'function fn({items}) { log(items); items ??= []; return items; }',
+		'function fn({items}) { function reset() { items ??= []; } return reset; }',
+		'function fn({items}) { items ??= create(); return items; }',
+		'function fn({items, fallback}) { items ??= fallback; return items; }',
+		'function fn({items, ...rest}) { rest ??= {}; return rest; }',
+		'function fn(options) { let {items} = options; items ??= []; return items; }',
+		typeAware('function fn({size}: {size?: number | null}) { size ??= 1; return size; }'),
+	],
+	invalid: [
+		{
+			...typeAware('function fn({items}: {items?: string[]} = {}) { items ??= []; return items; }'),
+			output: 'function fn({items = []}: {items?: string[]} = {}) { return items; }',
+		},
+		{
+			...typeAware('function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }'),
+			output: 'function fn({size: count = 1}: {size?: number}, scale: number) { return count * scale; }',
+		},
+		{
+			...typeAware('function fn([fallback, items]: [string[], string[]?]) { items ||= fallback; return items; }'),
+			output: 'function fn([fallback, items = fallback]: [string[], string[]?]) { return items; }',
+		},
+	].map(testCase => ({...testCase, errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'const fn = ({settings: {theme}}) => { theme ||= "dark"; return theme; };',
+			options: [{checkFallbackExpressions: false}],
+			errors: [{
+				messageId: 'preferDestructuringDefaultOverReassignment',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = ({settings: {theme = "dark"}}) => { return theme; };'}],
+			}],
+		},
+		{
+			code: 'function fn({items}) { items ??= /* keep */ []; return items; }',
+			errors: [{messageId: 'preferDestructuringDefaultOverReassignment', suggestions: 0}],
+		},
+	],
 });
 
 const incompatibleResultCases = [
@@ -944,6 +1015,14 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'const fn = (options: {items: string[]}, items?: string[]) => (items ?? options.items)?.map(String);',
+		'const fn = (options: {size: number}, size?: number) => ((size ?? options.size) + 1) satisfies number;',
+		'function fn(options: {items: string[]}, items?: string[]) { return (items ?? options.items).slice(); }',
+		'function fn(options: {size: number}, size?: number) { return {size: size ?? options.size}; }',
+		'function fn(options: {items: string[]}, items?: string[]) { for (const item of items ?? options.items) { return item; } }',
+		'function fn({items}: {items?: string[]} = {}) { items ??= []; return items; }',
+		'function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }',
+		'function fn([fallback, items]: [string[], string[]?]) { items ||= fallback; return items; }',
 		'function fn(value?: number, ...items: [string?]) { return value ?? 1; }',
 		'function fn(fallback: symbol, value?: symbol) { return value || fallback; }',
 		'declare const key: unique symbol; function read(token?: typeof key): typeof key { return token || key; }',
@@ -983,6 +1062,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 	];
 	const suggestions = [
+		'function fn({items}: {items?: string[]}) { items ??= []; items.push("text"); return items; }',
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
 		'function fn(value?: number, ...[label]: [string]) { return value ?? 1; }',
 		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
