@@ -11,6 +11,8 @@ export const isLiteralPropertyKey = node => (node.type === 'Literal' && !node.re
 	|| getStaticStringValue(node) !== undefined
 	|| isSignedNumericLiteral(node);
 
+export const isPropertyWithStaticKey = node => node.type === 'Property' && (!node.computed || isLiteralPropertyKey(node.key));
+
 export function isLiteralValue(node) {
 	switch (node.type) {
 		case 'Literal': {
@@ -31,9 +33,8 @@ export function isLiteralValue(node) {
 
 		case 'ObjectExpression': {
 			return node.properties.every(property =>
-				property.type === 'Property'
+				isPropertyWithStaticKey(property)
 				&& property.kind === 'init'
-				&& (!property.computed || isLiteralPropertyKey(property.key))
 				&& isLiteralValue(property.value));
 		}
 

@@ -141,7 +141,7 @@ export {isWeakSet, isKnownNonWeakSet} from './is-weak-set.js';
 export {isKnownNonDomNode, isKnownNonKeyboardEvent} from './is-dom-node.js';
 export {default as isHtmlRcdataNode} from './is-html-rcdata-node.js';
 export {default as isLeftHandSide} from './is-left-hand-side.js';
-export {isLiteralPropertyKey, isLiteralValue} from './is-literal-value.js';
+export {isLiteralPropertyKey, isLiteralValue, isPropertyWithStaticKey} from './is-literal-value.js';
 export {
 	default as isLogicalExpression,
 	getLogicalEqualityComparisons,
@@ -172,7 +172,7 @@ export {default as isUrl, isFreshUrl} from './is-url.js';
 export {default as isNodeValueNotDomNode} from './is-node-value-not-dom-node.js';
 export {default as isNodeValueNotFunction} from './is-node-value-not-function.js';
 export {default as isNodeContainsLexicalThis} from './is-node-contains-lexical-this.js';
-export {default as hasClassOrExplicitThisBinding} from './has-class-or-explicit-this-binding.js';
+export {default as getClassOrExplicitThisBinding} from './get-class-or-explicit-this-binding.js';
 export {default as isOnSameLine} from './is-on-same-line.js';
 export {default as isPromiseType, isKnownNonPromise} from './is-promise-type.js';
 export {default as isReactHookName} from './is-react-hook-name.js';

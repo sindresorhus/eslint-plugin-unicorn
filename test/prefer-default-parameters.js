@@ -113,6 +113,8 @@ test({
 		'const resize = (options, size) => render("width", options.size++, size ?? options.size);',
 		'const resize = (options, size) => render({width: update(options)}, size ?? options.size);',
 		'const resize = (options, size) => render(options[getKey()], size ?? options.size);',
+		'const resize = (options, size) => render(options?.update(), size ?? options.size);',
+		'const resize = (options, size) => render(options?.[getKey()], size ?? options.size);',
 		'const resize = (options, size) => api.render?.(options, size ?? options.size);',
 		'const resize = (options, size) => api?.image.render(options, size ?? options.size);',
 		'const resize = (options, size) => getApi(options).render(size ?? options.size);',
@@ -125,6 +127,7 @@ test({
 		'const resize = (options, size, {scale} = {}) => render(size ?? options.size, scale);',
 		'const fn = (options, {size, scale = update(options)}) => size ?? options.size;',
 		'const fn = (options, {size, [update(options)]: label}) => size ?? options.size;',
+		'const fn = (options, {size, ["name"]: name = update(options)}) => size ?? options.size;',
 		'const fn = (options, {size, metadata: {label = update(options)}}) => size ?? options.size;',
 		'const fn = (options, {size, ...rest}) => size ?? options.size;',
 		'const fn = (options, {size}, scale = update(options)) => size ?? options.size;',
@@ -186,6 +189,8 @@ test({
 		'const fn = (options, size) => [options.width, options.size++, size ?? options.size];',
 		'const fn = (options, size) => [options[getKey()], size ?? options.size];',
 		'const fn = (options, items) => ({[prepare()]: items ?? options.items});',
+		'const fn = (options, size) => ({[key]: size ?? options.size});',
+		'const fn = (options, size) => ({["id"]: update(options), size: size ?? options.size});',
 		'const fn = (options, size) => ({id: update(options), size: size ?? options.size});',
 		'const fn = (options, size) => ({...source, size: size ?? options.size});',
 		'const fn = (options, items) => ({get items() { return items ?? options.items; }});',
@@ -279,6 +284,8 @@ test({
 			['const load = (options, path) => import(path ?? options.path);', 'const load = (options, path = options.path) => import(path);'],
 			['class View extends Base { constructor(options, size) { super(size ?? options.size); } }', 'class View extends Base { constructor(options, size = options.size) { super(size); } }'],
 			['const fn = (options, size) => api.image.resize(options.url, size ?? options.size);', 'const fn = (options, size = options.size) => api.image.resize(options.url, size);'],
+			['(options, size) => render(options.ui?.label, size ?? options.size);', '(options, size = options.size) => render(options.ui?.label, size);'],
+			['(options, {size, ["id"]: id}) => size ?? options.size;', '(options, {size = options.size, ["id"]: id}) => size;', 'preferDestructuringDefaultOverFallback'],
 			['const fn = (options, size) => api["resize"](options[`url`], size ?? options.size);', 'const fn = (options, size = options.size) => api["resize"](options[`url`], size);'],
 			['class View { show(item, size) { return this.render(item, size ?? this.size); } }', 'class View { show(item, size = this.size) { return this.render(item, size); } }'],
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
@@ -291,6 +298,7 @@ test({
 			['const fn = (options, size) => "width: " + (size ?? options.size);', 'const fn = (options, size = options.size) => "width: " + (size);'],
 			['const fn = (options, size) => (0, size ?? options.size);', 'const fn = (options, size = options.size) => (0, size);'],
 			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
+			['(options, size) => ({["id"]: options.id, [`size`]: size ?? options.size});', '(options, size = options.size) => ({["id"]: options.id, [`size`]: size});'],
 			['const fn = (options, size) => ({id: options.id, size: size ?? options.size});', 'const fn = (options, size = options.size) => ({id: options.id, size: size});'],
 			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
 			/* eslint-disable no-template-curly-in-string */
@@ -1230,6 +1238,7 @@ test.typescript({
 		'function fn(options, size) { type Size = number; options.size++; return size ?? options.size; }',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
+		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api?.name, value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => [api["name"], value ?? limit];',
 		'class Foo { set value(repo: number) { repo ||= 3; } }',
 		'class Foo { set value(repo: number | undefined) { console.log(repo ?? 3); } }',
@@ -1382,6 +1391,31 @@ nodeTest('incompatible transformations are not reported', t => {
 	}
 });
 
+nodeTest('a JSDoc @this type is unavailable in parameter initializers', t => {
+	for (const code of [
+		outdent`
+			export class View {
+				/** @this {{size: number}}
+				 * @param {number} [size] */
+				read(size) { return size ?? this.size; }
+			}
+		`,
+		outdent`
+			export class View {
+				/** @this {{size: number}} */
+				create() {
+					/** @param {number} [size] */
+					const read = size => size ?? this.size;
+					return read;
+				}
+			}
+		`,
+	]) {
+		getTypeScriptDeclaration(t, code, {filename: '/file.js', allowJs: true, checkJs: true});
+		t.assert.deepStrictEqual(getTypeAwareMessages(typeAware(code, 'file.js')), [], code);
+	}
+});
+
 nodeTest('any types cannot change inferred call signatures or return types', t => {
 	for (const code of anyTypeCases) {
 		getTypeScriptDeclaration(t, code, {noImplicitAny: false});
@@ -1417,6 +1451,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(flag: boolean) { const {mode}: {mode?: string} = {mode: flag ? "view" : undefined}; return (mode ?? "edit") === "print"; }',
 		'function fn(input: {options: {mode?: string}}) { const {mode} = input.options; return mode ?? "edit"; }',
 		'function fn(options: {id: number; size: number}, size?: number) { return {id: options.id, size: size ?? options.size}; }',
+		'function fn(options: {ui?: {label: string}; size: number}, size?: number) { return {label: options.ui?.label, ["size"]: size ?? options.size}; }',
 		'function fn(target: {size: number}, options: {size: number}, size?: number) { target.size = size ?? options.size; }',
 		'function prepare(options?: {size?: number}) { if (typeof options === "undefined") options = {}; return options; }',
 		'function fn(value?: number | null) { return typeof value !== "undefined" ? value : 1; }',
@@ -1517,6 +1552,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 	const cases = [
 		...autofixes.map(code => typeAware(code)),
 		typeAware('/** @param {number} [size] */\nexport function resize(size) { return size ?? 1; }', 'file.js'),
+		typeAware('export class View { size = 1;\n/** @param {number} [size] */\nread(size) { return size ?? this.size; } }', 'file.js'),
 		typeAware(outdent`
 			const sizes = [1];
 			/** @param {number} [size] */

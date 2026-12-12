@@ -13,6 +13,7 @@ import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
+	getClassOrExplicitThisBinding,
 	getEvaluatedChildNodes,
 	getIdentifierReference,
 	getModuleRequestPhase,
@@ -21,7 +22,6 @@ import {
 	getParentPattern,
 	getPrimitiveLiteralValue,
 	getStaticValueForControlFlow,
-	hasClassOrExplicitThisBinding,
 	hasPossibleSideEffect,
 	hasWriteAfterInitialization,
 	isBooleanContext,
@@ -31,6 +31,7 @@ import {
 	isLiteralValue,
 	isLogicalExpression,
 	isParenthesized,
+	isPropertyWithStaticKey,
 	isRuntimeImportSpecifier,
 	isSafeStaticGlobalMember,
 	isSameIdentifier,
@@ -282,22 +283,33 @@ const canFollowDefaultParameter = node => {
 	return parameter.optional || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement';
 };
 
-const isMemberWithStaticKey = node => isMemberExpression(node) && (!node.computed || isLiteralPropertyKey(node.property));
-
 // Parameter initializers and switch discriminants can see a different binding than a name lookup in the enclosing scope finds.
 const getReferencedVariable = (identifier, sourceCode) => getIdentifierReference(identifier, sourceCode.getScope(identifier))?.resolved;
 
-// Assume ordinary property access. Stop at calls, dynamic keys, and optional chains.
+// Assume ordinary property access. Stop at calls, dynamic keys, and optional chains that can skip the next operand.
+const getReferenceRoot = node => {
+	const isChain = node.type === 'ChainExpression';
+	// Non-null assertions introduce no names. Other assertions can refer to types declared inside the function.
+	let root = unwrapTypeScriptNonNullExpression(isChain ? node.expression : node);
+	while (isMemberExpression(root) && (!root.computed || isLiteralPropertyKey(root.property))) {
+		// A complete chain in an earlier argument, as in `render(options?.label, size)`, cannot skip the next argument.
+		if (root.optional && !isChain) {
+			break;
+		}
+
+		root = unwrapTypeScriptNonNullExpression(root.object);
+	}
+
+	return root;
+};
+
 const isSimpleReference = (node, sourceCode) => {
-	while (isMemberWithStaticKey(node) && !node.optional) {
-		node = unwrapTypeScriptNonNullExpression(node.object);
+	const root = getReferenceRoot(node);
+	if (root.type !== 'Identifier') {
+		return root.type === 'ThisExpression' || root.type === 'Super';
 	}
 
-	if (node.type !== 'Identifier') {
-		return node.type === 'ThisExpression' || node.type === 'Super';
-	}
-
-	const definition = getReferencedVariable(node, sourceCode)?.defs[0];
+	const definition = getReferencedVariable(root, sourceCode)?.defs[0];
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
@@ -307,10 +319,9 @@ const isSimpleValue = (node, sourceCode) => {
 };
 
 // Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
-const getFirstNonTrivialOperand = (operands, sourceCode) => operands.find(operand => {
-	const value = operand.type === 'Property' && !operand.computed ? operand.value : operand;
-	return !isSimpleValue(value, sourceCode);
-});
+const getFirstNonTrivialOperand = (operands, sourceCode) => operands
+	.map(operand => isPropertyWithStaticKey(operand) ? operand.value : operand)
+	.find(operand => !isSimpleValue(operand, sourceCode));
 
 // Only move property reads that run before other statements, guards, or earlier operands can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
@@ -548,7 +559,7 @@ const create = context => {
 		if (name.parent.type === 'Property') {
 			const pattern = name.parent.parent;
 			const laterProperties = pattern.properties.slice(pattern.properties.indexOf(name.parent) + 1);
-			if (laterProperties.some(property => property.type !== 'Property' || property.computed || !canMovePropertyReadBefore(property.value))) {
+			if (laterProperties.some(property => !isPropertyWithStaticKey(property) || !canMovePropertyReadBefore(property.value))) {
 				return false;
 			}
 
@@ -565,9 +576,21 @@ const create = context => {
 			return false;
 		}
 
-		// TypeScript cannot infer an object method's contextual `this` in a parameter initializer.
-		if (root.type === 'ThisExpression' && isTypeScriptParser && !hasClassOrExplicitThisBinding(root)) {
-			return false;
+		if (root.type === 'ThisExpression' && isTypeScriptParser) {
+			// TypeScript cannot infer an object method's contextual `this` in a parameter initializer.
+			const binding = getClassOrExplicitThisBinding(root);
+			if (!binding) {
+				return false;
+			}
+
+			// Even in a class, a JSDoc `@this` type only applies inside the method body.
+			if (
+				isFunction(binding)
+				&& !isTypeScriptSource(binding, context)
+				&& withTypeInformation(binding, context, ({type}) => type.getCallSignatures().some(signature => signature.thisParameter))
+			) {
+				return false;
+			}
 		}
 
 		// TypeScript can emit field initializers between parameter defaults and the first constructor statement. We don't analyze initializers added by decorators.
@@ -601,12 +624,7 @@ const create = context => {
 		}
 
 		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
-		// Non-null assertions introduce no names. Other assertions can refer to types declared inside the function.
-		let root = unwrapTypeScriptNonNullExpression(fallback.type === 'ChainExpression' ? fallback.expression : fallback);
-		while (isMemberWithStaticKey(root)) {
-			root = unwrapTypeScriptNonNullExpression(root.object);
-		}
-
+		const root = getReferenceRoot(fallback);
 		if (root.type !== 'ThisExpression') {
 			// Moving a script's `await` identifier into an async function can produce invalid syntax.
 			if (root.type !== 'Identifier' || root.name === 'await') {

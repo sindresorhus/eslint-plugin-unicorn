@@ -1,5 +1,5 @@
 import {isInTypeQuery} from './ast/index.js';
-import {hasClassOrExplicitThisBinding} from './utils/index.js';
+import {getClassOrExplicitThisBinding} from './utils/index.js';
 
 const MESSAGE_ID = 'no-this-outside-of-class';
 const messages = {
@@ -13,7 +13,7 @@ const create = context => {
 	context.on('ThisExpression', node => {
 		// A type query has no `this` value at runtime
 		// `typeof this` and `typeof this.foo` are a `TSTypeQuery`, the `ThisExpression` is nested in the queried name, so the whole chain is a type position.
-		if (isInTypeQuery(node) || hasClassOrExplicitThisBinding(node)) {
+		if (isInTypeQuery(node) || getClassOrExplicitThisBinding(node)) {
 			return;
 		}
 

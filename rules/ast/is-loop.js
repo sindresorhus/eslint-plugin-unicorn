@@ -4,24 +4,5 @@ export default function isLoop(node) {
 	return loopTypes.includes(node.type);
 }
 
-export const isRepeatedLoopPart = (loop, child) => {
-	switch (loop.type) {
-		case 'ForStatement': {
-			return child !== loop.init;
-		}
-
-		case 'ForInStatement':
-		case 'ForOfStatement': {
-			return child !== loop.right;
-		}
-
-		case 'DoWhileStatement':
-		case 'WhileStatement': {
-			return true;
-		}
-
-		default: {
-			return false;
-		}
-	}
-};
+// Only the initializer of a classic `for` and the right side of `for…in` or `for…of` run once.
+export const isRepeatedLoopPart = (loop, child) => isLoop(loop) && child !== loop.init && child !== loop.right;
