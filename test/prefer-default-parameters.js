@@ -166,6 +166,9 @@ test({
 		typeAware('class View { size = 1; constructor(size?: number) { size ??= this.size; this.size = size; } }'),
 		typeAware('class View { constructor(size: number | undefined, public name: string) { size ??= 1; } }'),
 		'class View { render(size) { this.size++; return size ?? this.size; } }',
+		'class View { static size = 1; render(size) { View.size++; return size ?? View.size; } }',
+		'class Defaults { static size = 1; } function render(size) { return size ?? Defaults.size; } Defaults = other;',
+		typeAware('function select(mode?: number) { enum Mode { View } return mode ?? Mode.View; }'),
 		'class View { render(size) { return size ?? this.getSize(); } }',
 		'class View { render(size) { return size ?? this[key]; } }',
 		'class View { * render(size) { return size ?? this.size; } }',
@@ -175,6 +178,7 @@ test({
 		'function fn(value) { const read = () => value; value ??= 1; return read; }',
 		'function build(items) { for (const row of rows) { class Table { static list = items ?? []; } } }',
 		'const load = async (options, result) => render(await prepare(), result ?? options.result);',
+		'const schedule = (options, delay) => setTimeout(makeCallback(options), delay ?? options.delay);',
 		'const fn = (options, items) => ready && (items ?? options.items).length;',
 		'const fn = (options, items) => ready ? (items ?? options.items).length : 0;',
 		'const fn = (options, key) => lookup?.[key ?? options.key];',
@@ -265,6 +269,9 @@ test({
 			['class View { select(target) { return target ?? this; } }', 'class View { select(target = this) { return target; } }'],
 			['const view = {render(size) { return size ?? this.options?.size; }};', 'const view = {render(size = this.options?.size) { return size; }};'],
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
+			['const schedule = (options, delay) => setTimeout(() => work(), delay ?? options.delay);', 'const schedule = (options, delay = options.delay) => setTimeout(() => work(), delay);'],
+			['function fn(view, size) { const draw = function () {}; return [draw, size ?? view.size]; }', 'function fn(view, size = view.size) { const draw = function () {}; return [draw, size]; }'],
+			['class View { static size = 1; } function render(size) { return size ?? View.size; }', 'class View { static size = 1; } function render(size = View.size) { return size; }'],
 			['const create = (options, size) => new Image("icon", size ?? options.size);', 'const create = (options, size = options.size) => new Image("icon", size);'],
 			['const collect = items => new Set(items ?? [1]);', 'const collect = (items = [1]) => new Set(items);'],
 			['const collect = items => new Set(items || []);', 'const collect = (items = []) => new Set(items);'],
@@ -1460,6 +1467,9 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'enum Mode { Edit, View } function select(mode?: Mode) { return mode ?? Mode.View; }',
+		'class Chart { static size = 1; draw(size?: number) { return size ?? Chart.size; } }',
+		'declare function enqueue(callback: () => void, delay: number): void; function schedule(options: {delay: number}, delay?: number) { enqueue(() => options.delay++, delay ?? options.delay); }',
 		'function read(): number; function read(value: number): number; function read(value?: number) { return value ?? 1; }',
 		'const read = (({size}) => size ?? 1) satisfies (options: {size?: number}) => number;',
 		'declare const render: ((size: number) => void) | undefined; function fn(options: {size: number}, size?: number) { render!(size ?? options.size); }',

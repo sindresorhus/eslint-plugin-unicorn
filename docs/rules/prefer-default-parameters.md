@@ -42,7 +42,7 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 - Literals and built-in numeric constants. Array, object, and regular expression literals must be evaluated at most once per binding. Plain parameters exclude [non-empty object literals](no-object-as-default-parameter.md).
 - Module-level function declarations, earlier parameters and `const` bindings, and earlier names in the same destructuring pattern.
-- Immediate reads of imports, `this`, and properties like `options?.size` in plain parameters and top-level object parameter bindings.
+- Immediate reads of imports, `this`, and properties like `options?.size`, `Chart.size`, or `Mode.View` in plain parameters and top-level object parameter bindings.
 
 Fallback reads must use the same operator and fallback, with no reassignment of either binding. The rule skips conditions like `if (isAdmin || isOwner)` and scopes with direct `eval()`.
 

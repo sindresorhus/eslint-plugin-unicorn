@@ -332,10 +332,10 @@ const isSimpleReference = (node, sourceCode) => {
 
 const isSimpleValue = (node, sourceCode) => {
 	const value = unwrapTypeScriptExpression(node);
-	return isLiteralValue(value) || isSimpleReference(value, sourceCode);
+	return isLiteralValue(value) || isFunction(value) || isSimpleReference(value, sourceCode);
 };
 
-// Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
+// Earlier operands can mutate the fallback or suspend execution. Creating a callback does not run its body.
 const getFirstNonTrivialOperand = (operands, sourceCode) => operands
 	.map(operand => isPropertyWithStaticKey(operand) ? operand.value : operand)
 	.find(operand => !isSimpleValue(operand, sourceCode));
@@ -539,6 +539,16 @@ const create = context => {
 		return type === 'Parameter' || node.parent.parent.type !== 'Program' || !isTypeScriptGlobalScript();
 	};
 
+	const isEarlierBinding = (definition, target, fallback) => {
+		if (sourceCode.getRange(definition.name)[0] >= sourceCode.getRange(target.name)[0]) {
+			return false;
+		}
+
+		return definition.type === 'Parameter'
+			|| (definition.type === 'Variable' && definition.node === target.node)
+			|| (fallback.parent.type === 'MemberExpression' && ['ClassName', 'TSEnumName'].includes(definition.type));
+	};
+
 	const getFallbackDefinition = (fallback, variable) => {
 		const fallbackVariable = getReferencedVariable(fallback, sourceCode);
 		if (
@@ -555,11 +565,9 @@ const create = context => {
 		}
 
 		const [target] = variable.defs;
-		if (definition.type === 'Parameter' || (definition.type === 'Variable' && definition.node === target.node)) {
-			// Direct eval in an enclosing function can also reassign its parameter.
-			const earlier = sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
-				&& !hasDirectEval(fallbackVariable.scope.block, context);
-			return earlier ? definition : undefined;
+		if (isEarlierBinding(definition, target, fallback)) {
+			// Direct eval in an enclosing scope can also reassign the binding.
+			return hasDirectEval(fallbackVariable.scope.block, context) ? undefined : definition;
 		}
 
 		// Module functions are hoisted. Parameter defaults cannot see functions declared in the body.
