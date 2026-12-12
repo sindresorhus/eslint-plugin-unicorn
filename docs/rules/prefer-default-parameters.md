@@ -11,12 +11,26 @@
 
 The rule detects fallback expressions, parameter reassignments (including `??=` and `||=`), and `undefined` checks using strict equality or `typeof`.
 
-With type information and `strictNullChecks`, the rule can autofix a single fallback expression or an initial reassignment followed by one read. Fixes assume accurate types and can change `function.length`.
-
 > [!IMPORTANT]
-> Suggestions can change behavior. Defaults only handle `undefined`. `??` also handles `null`, and `||` handles all falsy values. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
+> Suggestions can change behavior. Defaults only handle `undefined`, while `??` also handles `null` and `||` handles all falsy values. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-The suggestion changes the result for an empty `versionRange`.
+## Autofix
+
+With type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial assignment followed by one read in the same function. Fixes assume accurate types and can change `function.length`.
+
+Autofixes must preserve falsy values. For optional booleans, `enabled || false` preserves `false`. For numbers, `count || 0` turns `-0` into `0`.
+
+```ts
+// ❌
+const format = (name: string, label?: string) => label ?? name;
+
+// ✅
+const format = (name: string, label: string = name) => label;
+```
+
+## Suggestions
+
+The suggestion changes the result when `versionRange` is empty.
 
 ```js
 // Before.
@@ -48,9 +62,9 @@ Fallback reads must use the same operator and fallback, with no reassignment of 
 
 Only optional, defaulted, or rest parameters may follow a default parameter. Local destructuring requires an unexported `const` or `let`. [Non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
 
-With the TypeScript parser, the rule skips plain setter parameters and parameters reassigned later. It only moves `this` when a class or an explicit `this` parameter supplies its type.
+A fallback assignment must be the parameter’s first use. With the TypeScript parser, the rule skips plain setter parameters and parameters reassigned later. It only moves `this` when a class or an explicit `this` parameter supplies its type.
 
-With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. Autofixes preserve falsy values like `null`, `NaN`, and `-0`. Suggestions can affect narrowing.
+With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. Suggestions can affect narrowing.
 
 ## Options
 

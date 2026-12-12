@@ -4,7 +4,10 @@ import {
 	getStaticStringValue,
 	hasUseStrictDirective,
 	isCallOrNewExpression,
+	isClassMethodFunction,
 	isDirective,
+	isEmptyArrayExpression,
+	isEmptyObjectExpression,
 	isErasedTypeScriptStatement,
 	isFunction,
 	isLoop,
@@ -24,15 +27,16 @@ import {
 	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
-	getParentPattern,
 	getPrimitiveLiteralValue,
+	getStaticPropertyName,
 	getStaticValueForControlFlow,
+	getTypeScriptTypeAssertion,
 	hasPossibleSideEffect,
-	hasWriteAfterInitialization,
 	isBooleanContext,
 	isExpressionValueDiscarded,
 	isFirstTokenOfExpressionStatement,
 	isGlobalIdentifier,
+	isLeftHandSide,
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
@@ -41,6 +45,7 @@ import {
 	isSafeStaticGlobalMember,
 	isSameIdentifier,
 	isTemplateLiteralType,
+	isTypeScriptConstAssertion,
 	isTypeScriptSource,
 	isUndefinedSentinel,
 	isUniqueSymbolType,
@@ -78,8 +83,17 @@ const canWidenDestructuredType = (bindingTypes, expressionType, checker) => {
 	});
 };
 
+// Indexed reads and destructured bindings can be missing even when TypeScript gives them a literal type.
+const canFallbackBeMissing = ({type, parent}) => type === 'MemberExpression'
+	|| type === 'ChainExpression'
+	|| (type === 'Identifier' && !isFunction(parent)
+		&& !(parent.type === 'AssignmentPattern' && getPrimitiveLiteralValue(parent.right) !== undefined));
+
+// The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
+const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
+
 // Defaults retain falsy values that logical OR can replace with a different value.
-const canChangeFalsyValue = (types, defaultValueType, checker) => {
+const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, checker) => {
 	const falsyTypes = [
 		checker.getFalseType(),
 		checker.getNumberLiteralType(0),
@@ -93,9 +107,23 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 		|| falsyTypes.some(falsyType =>
 			// A string enum member can be assignable to '' even when '' is not assignable to the enum.
 			(checker.isTypeAssignableTo(falsyType, member) || checker.isTypeAssignableTo(member, falsyType))
-			&& !checker.isTypeAssignableTo(defaultValueType, falsyType),
+			&& (canFallbackBeMissing(defaultValueDeclaration) || !checker.isTypeAssignableTo(defaultValueType, falsyType)),
 		),
 	);
+};
+
+const canAutofixBindingType = (binding, bindingTypes, expressionTypes) => {
+	// A fallback can add a distinct type, such as a readonly object from `as const`.
+	if (expressionTypes.some(member => !bindingTypes.includes(member))) {
+		return false;
+	}
+
+	// Without undefined in the binding type, a destructuring default can reduce an object union or widen an enum. Enum literals have a symbol.
+	return isFunction(binding.parent)
+		|| bindingTypes.some(member => member.intrinsicName === 'undefined')
+		|| bindingTypes.every(member =>
+			['string', 'number', 'bigint', 'true', 'false'].includes(member.intrinsicName) || (member.isLiteral() && !member.getSymbol()),
+		);
 };
 
 // Even after the falsy checks, a branded primitive can look like an object, and 0 includes -0.
@@ -109,10 +137,85 @@ const canAutofixLogicalOr = (member, checker) =>
 
 // `{} | undefined` excludes null only with strict null checks. Ask the checker so this also works when strict mode is implicit.
 // An unconstrained type parameter can still include null even if no union member explicitly mentions it.
-const canAutofixNullishValues = (bindingType, preservesNull, checker) => {
+const canAutofixNullishValues = (bindingType, expression, nullFallback, checker) => {
+	const preservesNull = isUndefinedGuard(expression) || (nullFallback !== undefined && !canFallbackBeMissing(nullFallback));
 	const nonNullType = checker.getUnionType([checker.getNonNullableType(checker.getUnknownType()), checker.getUndefinedType()]);
 	return !checker.isTypeAssignableTo(checker.getNullType(), nonNullType)
 		&& (preservesNull || checker.isTypeAssignableTo(bindingType, nonNullType));
+};
+
+// A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
+const hasIndependentInitializerType = (node, sourceCode) => {
+	// An explicit type assertion fixes the source type. `as const` and `satisfies` still use the inferred type.
+	const assertion = getTypeScriptTypeAssertion(node);
+	if (assertion && !isTypeScriptConstAssertion(assertion)) {
+		return true;
+	}
+
+	const initializer = unwrapChainAndTypeScriptExpression(node);
+	if (initializer.type === 'AwaitExpression') {
+		return hasIndependentInitializerType(initializer.argument, sourceCode);
+	}
+
+	// Check every possible source. An empty fallback has no values to narrow.
+	if (isFallbackExpression(initializer)) {
+		return hasIndependentInitializerType(initializer.left, sourceCode) && hasIndependentInitializerType(initializer.right, sourceCode);
+	}
+
+	if (initializer.type === 'ConditionalExpression') {
+		return hasIndependentInitializerType(initializer.consequent, sourceCode) && hasIndependentInitializerType(initializer.alternate, sourceCode);
+	}
+
+	// A dynamic import gets its type from the module, independently of the pattern.
+	if (initializer.type === 'ImportExpression' || isEmptyObjectExpression(initializer) || isEmptyArrayExpression(initializer)) {
+		return true;
+	}
+
+	// An immediately invoked function can infer its return type from the pattern.
+	const isCall = isCallOrNewExpression(initializer);
+	const reference = isCall ? unwrapChainAndTypeScriptExpression(initializer.callee) : initializer;
+	if (!['Identifier', 'MemberExpression', 'ThisExpression'].includes(reference.type)) {
+		return false;
+	}
+
+	// Explicit type arguments prevent the pattern from influencing generic inference. Omitted type parameters use their defaults.
+	if (!isCall || initializer.typeArguments?.params.length > 0) {
+		return true;
+	}
+
+	// Use the callee's asserted signature. An optional call can hide a generic signature until we exclude undefined.
+	const calleeType = sourceCode.parserServices.getTypeAtLocation(initializer.callee).getNonNullableType();
+	const signatures = initializer.type === 'NewExpression' ? calleeType.getConstructSignatures() : calleeType.getCallSignatures();
+	return signatures.length > 0 && signatures.every(signature => !signature.typeParameters?.length);
+};
+
+const getDestructuringPattern = (binding, context, checker) => {
+	const {sourceCode} = context;
+	let pattern;
+	let {parent} = binding;
+	while (parent.type === 'Property' || parent.type === 'ArrayPattern') {
+		pattern = parent.type === 'Property' ? parent.parent : parent;
+		const type = sourceCode.parserServices.getTypeAtLocation(pattern);
+		// Avoid dynamic keys and tuple indexes. Both [value] and {0: value} need a uniform element type because .shift() can change tuple positions without changing the type.
+		const isArray = checker.isArrayType(type);
+		if (parent.type === 'Property') {
+			const name = getStaticPropertyName(parent, context, sourceCode.getScope(parent));
+			if (name === undefined || (!isArray && /^\d+$/.test(name))) {
+				return;
+			}
+
+			// A default on a discriminant can prevent TypeScript from narrowing the other properties.
+			if ((checker.getBaseConstraintOfType(type) ?? type).isUnion()) {
+				return;
+			}
+		} else if (!isArray) {
+			return;
+		}
+
+		parent = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.parent : pattern.parent;
+	}
+
+	return pattern;
 };
 
 const isInstanceFieldWithInitializer = element => !element.static
@@ -242,7 +345,7 @@ const getReferencesAfterInitialization = variable => variable.references.filter(
 
 const getFallbackReads = (variable, context) => {
 	const references = getReferencesAfterInitialization(variable);
-	if (references.length === 0 || references.some(reference => !reference.isReadOnly())) {
+	if (references.length === 0 || references.some(reference => !isReadOnlyReference(reference))) {
 		return;
 	}
 
@@ -491,11 +594,23 @@ const create = context => {
 			&& !(isTypeScriptParser && node.parent.kind === 'set');
 	};
 
+	const isContextuallyTypedCallback = (function_, checker) => {
+		const {parent} = function_;
+		if (function_.type === 'FunctionDeclaration' || isClassMethodFunction(function_)) {
+			return false;
+		}
+
+		// Object methods get their context from the object literal.
+		const expression = parent.method ? parent.parent : function_;
+		return Boolean(checker.getContextualType(sourceCode.parserServices.esTreeNodeToTSNodeMap.get(expression)));
+	};
+
 	const canAutofixParameter = (binding, declaredType, checker) => {
 		const {parent: node} = binding;
 		// A default can make a required parameter optional, including in JavaScript with JSDoc.
 		const parameter = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(binding).parent;
-		if (!checker.isOptionalParameter(parameter)) {
+		// Removing the optional marker can change a generic call's inferred type.
+		if (!checker.isOptionalParameter(parameter) || isContextuallyTypedCallback(node, checker)) {
 			return false;
 		}
 
@@ -532,31 +647,20 @@ const create = context => {
 			return canAutofixParameter(binding, declaredType, checker);
 		}
 
-		// A destructuring default can contextually type the initializer, narrowing a string or number to a literal union.
-		if (type === 'Variable' && node.init && !node.id.typeAnnotation && !isSimpleReference(node.init, sourceCode)) {
+		const pattern = getDestructuringPattern(binding, context, checker);
+		if (!pattern) {
 			return false;
 		}
 
-		// A default on a discriminant can prevent TypeScript from narrowing the other properties, including in nested patterns.
-		let pattern = getParentPattern(binding);
-		while (pattern) {
-			const patternType = sourceCode.parserServices.getTypeAtLocation(pattern);
-			if ((checker.getBaseConstraintOfType(patternType) ?? patternType).isUnion()) {
-				return false;
-			}
-
-			// A default in an inferred parameter pattern can make a required property optional.
-			// An `if` guard has no result type to compare against the union inferred for a destructuring default.
-			const outerPattern = getParentPattern(pattern);
-			if (!outerPattern && !pattern.typeAnnotation && (pattern.parent.type === 'AssignmentPattern' || expression.type === 'IfStatement')) {
-				return false;
-			}
-
-			pattern = outerPattern;
+		// Other files can read a script's global binding without applying the fallback.
+		if (type === 'Variable' && node.parent.parent.type === 'Program' && isTypeScriptGlobalScript()) {
+			return false;
 		}
 
-		// Other files can read a script's global binding without applying the fallback.
-		return type === 'Parameter' || node.parent.parent.type !== 'Program' || !isTypeScriptGlobalScript();
+		// An annotation fixes the type of the outer initializer. A default can otherwise narrow its inferred type or make a required property optional.
+		// An `if` guard has no result type to compare against the union inferred for a destructuring default.
+		const initializer = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.right : pattern.parent.init;
+		return Boolean(pattern.typeAnnotation) || (expression.type !== 'IfStatement' && (!initializer || hasIndependentInitializerType(initializer, sourceCode)));
 	};
 
 	const isEarlierBinding = (definition, target, fallback) => {
@@ -573,7 +677,7 @@ const create = context => {
 		const fallbackVariable = getReferencedVariable(fallback, sourceCode);
 		if (
 			fallbackVariable?.defs.length !== 1
-			|| hasWriteAfterInitialization(fallbackVariable)
+			|| getReferencesAfterInitialization(fallbackVariable).some(reference => !isReadOnlyReference(reference))
 			|| findVariable(variable.scope, fallback.name) !== fallbackVariable
 		) {
 			return;
@@ -719,17 +823,27 @@ const create = context => {
 					return 'skip';
 				}
 
+				// Even with an outer type annotation, adding a default to `[{count} = {count: 1}]` can make the initializer's required property optional.
+				if (variable.references.some(({init, writeExpr}) =>
+					init
+					&& writeExpr.parent.type === 'AssignmentPattern'
+					&& !isFunction(writeExpr.parent.parent)
+					&& !hasIndependentInitializerType(writeExpr, sourceCode),
+				)) {
+					return 'skip';
+				}
+
 				const bindingTypes = getUnionMembers(bindingType);
 				const bindingConstraintTypes = getUnionMembers(checker.getBaseConstraintOfType(bindingType) ?? bindingType);
 				const isLogicalOr = ['||', '||='].includes(expression.operator);
 				const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
-				if (isLogicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
+				if (isLogicalOr && canChangeFalsyValue(possibleTypes, defaultValueDeclaration, defaultValueType, checker)) {
 					return 'skip';
 				}
 
 				// A nullable fallback can keep null in the result type even though it replaces the binding's null.
-				const preservesNull = isUndefinedGuard(expression) || defaultValueType.intrinsicName === 'null';
-				if (!preservesNull && possibleTypes.some(member => member.intrinsicName === 'null')) {
+				const nullFallback = defaultValueType.intrinsicName === 'null' ? defaultValueDeclaration : undefined;
+				if (!isUndefinedGuard(expression) && !nullFallback && possibleTypes.some(member => member.intrinsicName === 'null')) {
 					return 'skip';
 				}
 
@@ -741,9 +855,8 @@ const create = context => {
 
 				// A declaration default cannot rely on type narrowing at a fallback read.
 				const expressionTypes = getUnionMembers(expressionType);
-				const compatible = checker.isTypeAssignableTo(defaultValueType, declaredType)
-					&& checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
-					&& checker.isTypeAssignableTo(defaultValueType, expressionType)
+				const targetTypes = [declaredType, sourceCode.parserServices.getTypeAtLocation(defaultValue), expressionType];
+				const compatible = targetTypes.every(type => checker.isTypeAssignableTo(defaultValueType, type))
 					// A default retains every member except undefined. TypeScript can reduce a fallback to a wider type with a different call signature, even when the types are mutually assignable.
 					&& bindingTypes.every(member => member.intrinsicName === 'undefined' || expressionTypes.includes(member));
 				if (!compatible) {
@@ -751,10 +864,9 @@ const create = context => {
 				}
 
 				if (
-					// A fallback can add a distinct type, such as a readonly object from `as const`.
-					expressionTypes.some(member => !bindingTypes.includes(member))
+					!canAutofixBindingType(binding, bindingTypes, expressionTypes)
 					|| !canAutofixBinding(variable, expression, declaredType, checker)
-					|| !canAutofixNullishValues(bindingType, preservesNull, checker)
+					|| !canAutofixNullishValues(bindingType, expression, nullFallback, checker)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {
 					return 'suggest';
@@ -856,8 +968,7 @@ const create = context => {
 
 		// Don't move the assignment past an earlier reference or a call that could have side effects.
 		const references = getReferencesAfterInitialization(variable);
-		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
-		if (references[0].identifier !== reference || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
+		if (references[0].identifier !== reference) {
 			return;
 		}
 
@@ -865,7 +976,7 @@ const create = context => {
 		const end = sourceCode.getRange(node)[1];
 		const remaining = references.filter(({identifier}) => sourceCode.getRange(identifier)[0] >= end);
 		// A default can remove undefined from the binding's type and invalidate later writes.
-		if (isTypeScriptParser && remaining.some(reference => reference.isWrite())) {
+		if (isTypeScriptParser && remaining.some(reference => !isReadOnlyReference(reference))) {
 			return;
 		}
 
@@ -877,7 +988,18 @@ const create = context => {
 
 		// Removing the only use can leave an unused parameter. A default can change narrowing across multiple reads or inside a closure.
 		// An earlier return can also expose a hoisted closure before the assignment executes.
-		const canAutofix = action === 'fix' && remaining.length === 1 && remaining[0].from.variableScope === variable.scope;
+		const isCaptured = remaining.some(reference => reference.from.variableScope !== variable.scope);
+		const canAutofix = action === 'fix' && remaining.length === 1 && !isCaptured;
+		if (!canAutofix) {
+			const precedingStatements = block.body.slice(0, block.body.indexOf(node));
+			if (
+				(isCaptured && precedingStatements.length > 0)
+				|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))
+			) {
+				return;
+			}
+		}
+
 		const isDestructuring = binding.parent !== currentFunction;
 		const suggestion = isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST;
 		return {

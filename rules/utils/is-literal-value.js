@@ -1,10 +1,6 @@
-import {getStaticStringValue, isNumericLiteral, isRegexLiteral} from '../ast/index.js';
-import {isNumeric} from './numeric.js';
+import {getStaticStringValue, isRegexLiteral} from '../ast/index.js';
+import {isSignedNumericLiteral} from './numeric.js';
 import {isTypeScriptConstAssertion} from './unwrap-typescript-expression.js';
-
-const isSignedNumericLiteral = node => node.type === 'UnaryExpression'
-	&& ((node.operator === '-' && isNumeric(node.argument))
-		|| (node.operator === '+' && isNumericLiteral(node.argument)));
 
 // Object-valued keys can invoke user code during coercion.
 export const isLiteralPropertyKey = node => (node.type === 'Literal' && !node.regex)
