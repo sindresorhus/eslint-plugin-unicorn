@@ -665,6 +665,10 @@ test({
 
 const destructuredParameterAssignments = [
 	{
+		code: 'function fn(prepare: () => void, {label}: {label?: string}) { prepare(); label ||= ""; return label; }',
+		output: 'function fn(prepare: () => void, {label = ""}: {label?: string}) { prepare(); return label; }',
+	},
+	{
 		code: 'function fn(items: {label?: string}[]) { return items.map(function ({label}) { label ??= "none"; return label; }); }',
 		output: 'function fn(items: {label?: string}[]) { return items.map(function ({label = "none"}) { return label; }); }',
 	},
@@ -722,8 +726,24 @@ test({
 });
 
 test({
-	valid: [],
+	valid: [
+		typeAware('function fn(count?: number) { const value = read(); count ??= 1; return value; function read() { return count; } }'),
+		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { fallback = 2; } }'),
+		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { (fallback satisfies number) = 2; } }'),
+		typeAware('function fn(fallback: number, count?: number) { (fallback! as number) = 2; return count ?? fallback; }'),
+		typeAware('function fn(count?: number) { console.log(count); count ??= 1; return count; }'),
+	],
 	invalid: [
+		{
+			...typeAware('class Base {} class Child extends Base { count: number; constructor(count?: number) { super(); count ??= 1; this.count = count; } }'),
+			output: 'class Base {} class Child extends Base { count: number; constructor(count: number = 1) { super(); this.count = count; } }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(prepare: () => void, fallback: string, label?: string) { prepare(); label = label ?? fallback; return label; }'),
+			output: 'function fn(prepare: () => void, fallback: string, label: string = fallback) { prepare(); return label; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
 		{
 			...typeAware('function fn(value?: number) { function prepare() { return Math.random(); } value ??= 1; return value; }'),
 			output: 'function fn(value: number = 1) { function prepare() { return Math.random(); } return value; }',
@@ -808,6 +828,7 @@ test({
 		'return value === 1;',
 		'const isOne = value === 1; if (isOne) { return value; } return 0;',
 		'function read() { return value; } return read;',
+		'(value satisfies number) = 2;',
 		'',
 	].map(body => ({
 		...typeAware(`function fn(value?: number) { value ??= 1; ${body}}`),
@@ -1180,6 +1201,7 @@ nodeTest('autofixes preserve TypeScript declarations and leave no reports', t =>
 	const codes = [
 		...callbackDefaults.map(({code}) => code),
 		...destructuredParameterAssignments.map(({code}) => code),
+		'class Base {} class Child extends Base { count: number; constructor(count?: number) { super(); count ??= 1; this.count = count; } }',
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
 		'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',

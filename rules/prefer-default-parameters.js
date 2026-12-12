@@ -11,8 +11,8 @@ import {
 	containsNode,
 	getOutermostTypeScriptExpression,
 	getStaticPropertyName,
-	hasWriteAfterInitialization,
 	isFirstTokenOfExpressionStatement,
+	isLeftHandSide,
 	isParenthesized,
 	isSameIdentifier,
 	isSignedNumericLiteral,
@@ -75,12 +75,15 @@ const canChangeFalsyValue = (types, defaultValueType, checker) => {
 	);
 };
 
+// The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
+const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
+
 const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 	// Skip both occurrences in `value = value ?? fallback`. The parameter must still be used after removing the assignment.
 	const remainingReferences = references.slice(assignment.operator === '=' ? 2 : 1);
 	// A default can invalidate later writes of undefined and change narrowing across multiple reads or inside closures.
 	return remainingReferences.length === 1
-		&& remainingReferences[0].isReadOnly()
+		&& isReadOnlyReference(remainingReferences[0])
 		&& remainingReferences[0].from.variableScope === scope;
 };
 
@@ -239,7 +242,7 @@ const create = context => {
 			&& fallbackDefinition.type === definition.type
 			&& fallbackDefinition.node === definition.node
 			&& sourceCode.getRange(fallbackDefinition.name)[0] < sourceCode.getRange(definition.name)[0]
-			&& !hasWriteAfterInitialization(fallbackVariable)
+			&& fallbackVariable.references.every(reference => reference.init || isReadOnlyReference(reference))
 		) {
 			return fallbackDefinition.name;
 		}
@@ -382,7 +385,7 @@ const create = context => {
 		}
 
 		const {binding, isDestructuring, references} = candidate;
-		if (references.some(reference => !reference.isReadOnly())) {
+		if (references.some(reference => !isReadOnlyReference(reference))) {
 			return;
 		}
 
@@ -460,18 +463,9 @@ const create = context => {
 			return;
 		}
 
+		// The assignment must be the first reference to the parameter.
 		const candidate = getDefaultCandidate(variable, currentFunction);
-		if (!candidate) {
-			return;
-		}
-
-		// Skip assignments that follow a parameter reference or a call with possible side effects.
-		const {binding, isDestructuring, references} = candidate;
-		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
-		if (
-			references[0].identifier !== left
-			|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))
-		) {
+		if (!candidate || candidate.references[0].identifier !== left) {
 			return;
 		}
 
@@ -480,6 +474,7 @@ const create = context => {
 			return;
 		}
 
+		const {binding, isDestructuring, references} = candidate;
 		function * fix(fixer, {abort}) {
 			if (sourceCode.getCommentsInside(node).length > 0) {
 				return abort();
@@ -490,8 +485,15 @@ const create = context => {
 		}
 
 		const problem = {node, messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID};
+		// With one later read in this function, an earlier call like super() cannot observe the parameter. The fallback is a literal or an unchanged earlier binding.
 		if (action === 'fix' && hasSingleReadAfterAssignment(references, node.expression, variable.scope)) {
 			return {...problem, fix};
+		}
+
+		// Otherwise an earlier call could access the parameter through a hoisted function.
+		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
+		if (precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
+			return;
 		}
 
 		return {...problem, suggest: [{messageId: isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST, fix}]};
