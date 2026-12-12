@@ -36,7 +36,7 @@ export {default as isFunction, isClassMethodFunction, isNonArrowFunction} from '
 export {default as isIdentifierNamed} from './is-identifier-named.js';
 export {default as isInDirectivePrologue, isInDirectiveStatementList} from './is-in-directive-prologue.js';
 export {default as isInTypeQuery} from './is-in-type-query.js';
-export {default as isLoop} from './is-loop.js';
+export {default as isLoop, isRepeatedLoopPart} from './is-loop.js';
 export {default as isMemberExpression} from './is-member-expression.js';
 export {default as isMethodCall} from './is-method-call.js';
 export {default as isNegativeOne} from './is-negative-one.js';

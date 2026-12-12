@@ -140,6 +140,7 @@ export {isWeakSet, isKnownNonWeakSet} from './is-weak-set.js';
 export {isKnownNonDomNode, isKnownNonKeyboardEvent} from './is-dom-node.js';
 export {default as isHtmlRcdataNode} from './is-html-rcdata-node.js';
 export {default as isLeftHandSide} from './is-left-hand-side.js';
+export {isLiteralPropertyKey, isLiteralValue} from './is-literal-value.js';
 export {
 	default as isLogicalExpression,
 	getLogicalEqualityComparisons,

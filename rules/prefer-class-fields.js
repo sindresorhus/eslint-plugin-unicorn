@@ -1,5 +1,4 @@
 import {getStringIfConstant, isSemicolonToken} from '@eslint-community/eslint-utils';
-import {getStaticStringValue} from './ast/index.js';
 import {removeStatement} from './fix/index.js';
 import {
 	getEslintDisableDirectives,
@@ -8,8 +7,9 @@ import {
 	getLinebreak,
 	hasJavaScriptTypeAnnotations,
 	hasMultilineToken,
+	isLiteralPropertyKey,
+	isLiteralValue,
 	isNodeContainsLexicalThis,
-	isSignedNumericLiteral,
 	isTypeScriptConstAssertion,
 	isTypeScriptFile,
 	reindentText,
@@ -33,11 +33,6 @@ const cannotHaveInitializer = property => Boolean(
 	|| property.type === 'TSAbstractPropertyDefinition',
 );
 
-// Object-valued keys can invoke user code during coercion.
-const isLiteralPropertyKey = node => (node.type === 'Literal' && !node.regex)
-	|| getStaticStringValue(node) !== undefined
-	|| isSignedNumericLiteral(node);
-
 function getPropertyKey(node, computed = false) {
 	if (!computed && node.type === 'Identifier') {
 		return `.${node.name}`;
@@ -51,43 +46,6 @@ function getPropertyKey(node, computed = false) {
 		const name = getStringIfConstant(node);
 		if (typeof name === 'string') {
 			return `.${name}`;
-		}
-	}
-}
-
-function isLiteralValue(node) {
-	switch (node.type) {
-		case 'Literal': {
-			return true;
-		}
-
-		case 'TemplateLiteral': {
-			return getStaticStringValue(node) !== undefined;
-		}
-
-		case 'UnaryExpression': {
-			return isSignedNumericLiteral(node);
-		}
-
-		case 'ArrayExpression': {
-			return node.elements.every(element => !element || isLiteralValue(element));
-		}
-
-		case 'ObjectExpression': {
-			return node.properties.every(property =>
-				property.type === 'Property'
-				&& property.kind === 'init'
-				&& (!property.computed || isLiteralPropertyKey(property.key))
-				&& isLiteralValue(property.value));
-		}
-
-		case 'TSAsExpression':
-		case 'TSTypeAssertion': {
-			return isTypeScriptConstAssertion(node) && isLiteralValue(node.expression);
-		}
-
-		default: {
-			return false;
 		}
 	}
 }

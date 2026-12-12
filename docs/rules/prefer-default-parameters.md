@@ -9,28 +9,16 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-The rule checks `??` and `||` fallbacks, including `??=` and `||=`.
+This rule prefers default parameters and destructuring defaults over fallback expressions and parameter reassignments, including `||=` and `??=`.
+
+With type information and `strictNullChecks`, the rule can automatically fix a single fallback read or an initial parameter assignment followed by one read in the same function. The rule assumes that values match their declared types. Without type information or strict null checks, it only offers suggestions.
+
+The rule offers suggestions for cases such as unconstrained generics, repeated reads, destructuring a union, required parameters, and edits that could turn an inferred boolean return type into a type predicate. Adding a default to a plain parameter can change `function.length`, including when the rule fixes it automatically.
 
 > [!IMPORTANT]
-> Suggestions can change behavior. Defaults only handle `undefined`, while `??` also handles `null` and `||` handles all falsy values. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
+> Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-## Autofix
-
-In TypeScript files with type information and `strictNullChecks`, the rule can autofix explicitly typed optional parameters and destructured bindings. It requires one fallback read or an initial assignment followed by one read in the same function.
-
-Autofixes must preserve falsy values. For optional booleans, `enabled || false` preserves `false`. For numbers, `count || 0` turns `-0` into `0`.
-
-```ts
-// ❌
-const format = (name: string, label?: string) => label ?? name;
-
-// ✅
-const format = (name: string, label: string = name) => label;
-```
-
-## Suggestions
-
-The suggestion changes the result when `versionRange` is empty.
+An empty `versionRange` produces different output after the suggestion.
 
 ```js
 // Before.
@@ -52,19 +40,23 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-## What the rule checks
+Fallbacks can be literals, including signed numbers, negative BigInts, template literals without expressions, and nested arrays and objects of literals. TypeScript `as const` assertions are supported. Fallbacks can also refer to earlier bindings in the same parameter list or destructuring pattern, or to an earlier `const` visible at both the declaration and the read.
 
-Fallbacks can be literals (including signed numbers and negative BigInts), untagged templates without substitutions, or earlier bindings in the same parameter list or pattern. Only reassignments allow regular expressions.
+Every fallback read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-- All fallback reads must use the same operator and value. Neither binding may be reassigned.
-- A fallback assignment must be the parameter’s first use and, in TypeScript, its only write.
-- The rule skips plain parameters in TypeScript setters or before required parameters.
-- Local destructuring requires an unexported `const` or `let`.
-- Scopes with direct `eval()` calls are skipped.
+Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. Otherwise, a default could share one instance across multiple reads. Parameters initialized by reassignment can still be read multiple times.
 
-With type information (including JSDoc), the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, types that include `null` require a fallback of type `null`.
+For plain parameters, the rule also accepts property paths like `options.size`, `options?.theme.size`, and `formats["none"]` on an earlier parameter or constant. The read must happen immediately, for example in the first assignment, variable initializer, return, or first argument of a call like `resize(size ?? options.size)`. The rule skips dynamic keys, guards, preceding statements, and later parameter initializers because they can affect the property read.
 
-Parameter defaults can change `function.length` and break [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign).
+Plain parameters can precede optional, defaulted, or rest parameters. Local destructuring declarations must use `const` or `let` and must not be exported. Edits preserve binding order, names, and local declarations.
+
+TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, defaults that depend on narrowing, and bindings or fallbacks of type `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declared type is exactly `null`.
+
+Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type. For example, `text || ''` preserves an empty string, while `text || 'default'` replaces it.
+
+Nullability checks require TypeScript's `strictNullChecks` option. Unconstrained generics are checked on a best-effort basis. Without type information, review types before applying suggestions. TypeScript setter parameters are skipped, except destructured bindings.
+
+Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported. Parameter defaults break that connection.
 
 ## Options
 
@@ -73,9 +65,9 @@ Parameter defaults can change `function.length` and break [non-strict `arguments
 Type: `boolean`\
 Default: `true`
 
-Whether to check `||` and `??` fallback reads. The rule always checks parameter reassignments.
+Whether to check `||` and `??` fallback reads of parameters and destructured variables. The rule always checks parameter reassignments.
 
-With `checkFallbackExpressions: false`:
+The following examples pass with `checkFallbackExpressions: false`.
 
 ```js
 // ✅
@@ -113,6 +105,35 @@ const fn = ({a}) => a ?? 3;
 
 // ✅
 const fn = ({a = 3}) => a;
+```
+
+```js
+// ❌
+const fn = ({items}) => process(items ?? []);
+
+// ✅
+const fn = ({items = []}) => process(items);
+```
+
+```js
+// ❌
+function render(options) {
+	options ??= {size: 16};
+	return draw(options);
+}
+
+// ✅
+function render(options = {size: 16}) {
+	return draw(options);
+}
+```
+
+```js
+// ❌
+const fn = (options, size) => resize(size ?? options.size);
+
+// ✅
+const fn = (options, size = options.size) => resize(size);
 ```
 
 ```js
