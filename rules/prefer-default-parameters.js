@@ -4,8 +4,10 @@ import {
 	getStaticStringValue,
 	hasUseStrictDirective,
 	isCallOrNewExpression,
+	isDirective,
 	isErasedTypeScriptStatement,
 	isFunction,
+	isLoop,
 	isMemberExpression,
 	isRepeatedLoopPart,
 } from './ast/index.js';
@@ -40,6 +42,8 @@ import {
 	isUndefinedSentinel,
 	isUniqueSymbolType,
 	isUnknownType,
+	isUsingDeclaration,
+	isValueNotUsable,
 	needsSemicolon,
 	unwrapChainAndTypeScriptExpression,
 	unwrapTypeScriptExpression,
@@ -201,6 +205,15 @@ const getUndefinedComparison = ({left, right, operator}, context) => {
 
 const isUndefinedGuard = node => node.type === 'IfStatement' || node.type === 'ConditionalExpression';
 
+const canReplaceFallbackRead = expression => {
+	const value = getOutermostTypeScriptExpression(expression);
+	const {parent} = value;
+	// Don't leave a standalone identifier. Deleting a bare identifier is a syntax error in strict mode.
+	return !isValueNotUsable(value)
+		&& !['delete', 'void'].includes(parent.operator)
+		&& (parent.type !== 'ForStatement' || parent.test === value);
+};
+
 const getConditionalFallback = (expression, context) => {
 	const comparison = getUndefinedComparison(expression.test, context);
 	if (!comparison) {
@@ -323,6 +336,25 @@ const getFirstNonTrivialOperand = (operands, sourceCode) => operands
 	.map(operand => isPropertyWithStaticKey(operand) ? operand.value : operand)
 	.find(operand => !isSimpleValue(operand, sourceCode));
 
+const getFirstNonTrivialStatementOrInitializer = (statements, sourceCode) => {
+	for (const statement of statements) {
+		if (isDirective(statement) || statement.type === 'FunctionDeclaration' || isErasedTypeScriptStatement(statement)) {
+			continue;
+		}
+
+		if (statement.type !== 'VariableDeclaration') {
+			return statement;
+		}
+
+		// Destructuring and resource registration can run code after the initializer.
+		for (const {id, init} of statement.declarations) {
+			if (id.type !== 'Identifier' || isUsingDeclaration(statement) || (init && !isSimpleValue(init, sourceCode))) {
+				return init;
+			}
+		}
+	}
+};
+
 // Only move property reads that run before other statements, guards, or earlier operands can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
 const firstChildEvaluatedImmediately = new Set([
@@ -342,7 +374,11 @@ const firstChildEvaluatedImmediately = new Set([
 
 const getNextImmediateExpression = (node, sourceCode) => {
 	if (node.type === 'BlockStatement') {
-		return node.body.find(statement => statement.type !== 'FunctionDeclaration' && !isErasedTypeScriptStatement(statement));
+		return getFirstNonTrivialStatementOrInitializer(node.body, sourceCode);
+	}
+
+	if (node.type === 'VariableDeclaration') {
+		return getFirstNonTrivialStatementOrInitializer([node], sourceCode);
 	}
 
 	// Optional calls and member accesses can skip their arguments or computed key.
@@ -377,17 +413,9 @@ const getNextImmediateExpression = (node, sourceCode) => {
 		}
 	}
 
-	if (node.type === 'VariableDeclaration') {
-		return node.declarations[0].init;
-	}
-
-	// Only the initializer runs once. The test and update can observe later changes.
-	if (node.type === 'ForStatement') {
-		return node.init;
-	}
-
-	if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
-		return node.right;
+	// Only the initializer of a classic `for` and the right side of `for…in` or `for…of` run once. The test and update can observe later changes.
+	if (isLoop(node)) {
+		return node.init ?? node.right;
 	}
 };
 
@@ -744,8 +772,7 @@ const create = context => {
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
 		const reads = getFallbackReads(references, context);
-		// Deleting a bare identifier is a syntax error in strict mode.
-		if (!reads || reads.some(({expression}) => getOutermostTypeScriptExpression(expression).parent.operator === 'delete')) {
+		if (!reads?.every(({expression}) => canReplaceFallbackRead(expression))) {
 			return;
 		}
 
