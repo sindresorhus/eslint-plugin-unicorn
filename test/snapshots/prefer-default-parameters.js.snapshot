@@ -956,6 +956,9 @@ Message:
 > 1 | const fn = (a /* Keep comment. */: number | undefined) => a ?? 3;
     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a default parameter over fallback expressions.
 
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (a /* Keep comment. */: number | undefined = 3) => a;
+
 `;
 
 exports[`prefer-default-parameters > invalid(53): const fn = <Value,>(a: number | undefined) => <span>{a ?? 3}</span>; 1`] = `
