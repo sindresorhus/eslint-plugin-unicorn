@@ -87,7 +87,7 @@ test({
 
 const typeAwareLanguageOptions = {
 	parser: typescriptEslintParser,
-	parserOptions: {projectService: {allowDefaultProject: ['file.ts', 'file.js']}},
+	parserOptions: {projectService: {allowDefaultProject: ['file.ts', 'file.tsx', 'file.js']}},
 };
 
 const typeAware = (code, filename = 'file.ts') => ({code, filename, languageOptions: typeAwareLanguageOptions});
@@ -228,6 +228,10 @@ const destructuringDefaults = [
 	{
 		code: 'function fn(options: {settings?: {label?: string}}) { const {settings: {label} = {}} = options; return label ?? "none"; }',
 		output: 'function fn(options: {settings?: {label?: string}}) { const {settings: {label = "none"} = {}} = options; return label; }',
+	},
+	{
+		code: 'function fn(defaults: {count: number}, [{count} = defaults]: {count: number}[]) { return count ?? 0; }',
+		output: 'function fn(defaults: {count: number}, [{count = 0} = defaults]: {count: number}[]) { return count; }',
 	},
 	{
 		code: 'function fn(items: {label?: string}[]) { return items.map(({label}) => label ?? "none"); }',
@@ -399,6 +403,10 @@ test({
 	invalid: [
 		...destructuringDefaults.map(({code, output}) => ({...typeAware(code), output})),
 		{
+			...typeAware('function Label({text}: {text?: string}) { return <span>{text ?? "none"}</span>; }', 'file.tsx'),
+			output: 'function Label({text = "none"}: {text?: string}) { return <span>{text}</span>; }',
+		},
+		{
 			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
 			output: 'const fn = ({label = "none"}: {label?: string}) => label;',
 		},
@@ -540,14 +548,6 @@ test({
 			code: 'function fn([first, second]: string[]) { return second ?? first; }',
 			output: 'function fn([first, second = first]: string[]) { return second; }',
 		},
-		{
-			code: 'const fn = ({settings: {label} = {label: "a" as string | undefined}} = {}) => label ?? "b";',
-			output: 'const fn = ({settings: {label = "b"} = {label: "a" as string | undefined}} = {}) => label;',
-		},
-		{
-			code: 'function fn(flag: boolean) { const {settings: {count} = {count: flag ? 1 : undefined}} = {}; return count ?? 0; }',
-			output: 'function fn(flag: boolean) { const {settings: {count = 0} = {count: flag ? 1 : undefined}} = {}; return count; }',
-		},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
 		{code: 'function fn([bit]: (0 | 1)[]) { return bit || 0; }', output: 'function fn([bit = 0]: (0 | 1)[]) { return bit; }'},
 		{code: 'enum Mode { Off, On } function fn([mode]: Mode[]) { return mode ?? 0; }', output: 'enum Mode { Off, On } function fn([mode = 0]: Mode[]) { return mode; }'},
@@ -621,6 +621,11 @@ test({
 });
 
 const incompatibleResultCases = [
+	'function fn([{count} = {count: 1}]: {count: number}[]) { return count ?? 0; }',
+	'function fn({settings: {count} = {count: 1}}: Record<string, {count: number}>) { count ??= 0; return count; }',
+	'function fn(items: {count: number}[]) { const [{count} = {count: 1}]: {count: number}[] = items; return count ?? 0; }',
+	'const fn = ({settings: {label} = {label: "a" as string | undefined}} = {}) => label ?? "b";',
+	'function fn(flag: boolean) { const {settings: {count} = {count: flag ? 1 : undefined}} = {}; return count ?? 0; }',
 	'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
 	'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
 	'function read(fallback: {readonly size: number}, options?: {size: number}) { return options ?? fallback; }',

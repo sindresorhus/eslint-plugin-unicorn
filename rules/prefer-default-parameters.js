@@ -313,11 +313,20 @@ const create = context => {
 				return 'skip';
 			}
 
+			// Even with an outer type annotation, adding a default to `[{count} = {count: 1}]` can make the initializer's required property optional.
+			if (variable.references.some(({init, writeExpr}) =>
+				init
+				&& writeExpr.parent.type === 'AssignmentPattern'
+				&& !isFunction(writeExpr.parent.parent)
+				&& !hasIndependentInitializerType(writeExpr, sourceCode),
+			)) {
+				return 'skip';
+			}
+
 			const bindingTypes = getUnionMembers(bindingType);
 			const constraint = checker.getBaseConstraintOfType(bindingType);
 			const possibleTypes = constraint ? [...bindingTypes, ...getUnionMembers(constraint)] : bindingTypes;
-			const {operator} = defaultValue.parent;
-			const logicalOr = operator === '||' || operator === '||=';
+			const logicalOr = ['||', '||='].includes(defaultValue.parent.operator);
 			// Defaults retain falsy values that logical OR can replace with a different value.
 			if (logicalOr && canChangeFalsyValue(possibleTypes, defaultValueDeclaration, defaultValueType, checker)) {
 				return 'skip';
@@ -414,13 +423,9 @@ const create = context => {
 			return false;
 		}
 
-		// A callback can get its parameter type from context. Check every enclosing initializer because a nested default can narrow a local type or make a required property optional.
-		return Boolean(pattern.typeAnnotation) || variable.references.every(({init, writeExpr}) =>
-			!init
-			// A for-of pattern cannot influence the type of the iterable.
-			|| writeExpr.parent.type === 'ForOfStatement'
-			|| hasIndependentInitializerType(writeExpr, sourceCode),
-		);
+		// An annotation fixes the type of the outer initializer. A callback can get its parameter type from context, and a for-of pattern cannot influence the type of the iterable.
+		const initializer = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.right : pattern.parent.init;
+		return Boolean(pattern.typeAnnotation) || !initializer || hasIndependentInitializerType(initializer, sourceCode);
 	};
 
 	const getDefaultCandidate = (variable, node) => {
