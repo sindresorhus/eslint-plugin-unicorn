@@ -214,9 +214,6 @@ Message:
 > 1 | new Set(a ?? /* keep */ null)
     |                         ^^^^ The \`null\` is useless.
 
-Suggestion 1/1: Remove the \`null\`:
-  1 | new Set(a)
-
 `;
 
 exports[`no-useless-collection-argument > invalid(2): new Set(\"\") 1`] = `
@@ -265,9 +262,6 @@ Message:
 > 1 | new Set(a /* keep */ ?? null)
     |                         ^^^^ The \`null\` is useless.
 
-Suggestion 1/1: Remove the \`null\`:
-  1 | new Set(a)
-
 `;
 
 exports[`no-useless-collection-argument > invalid(21): new Set(a ?? // keep\n\t\tnull) 1`] = `
@@ -283,9 +277,6 @@ Message:
   1 | new Set(a ?? // keep
 > 2 | 		null)
     | 		^^^^ The \`null\` is useless.
-
-Suggestion 1/1: Remove the \`null\`:
-  1 | new Set(a)
 
 `;
 

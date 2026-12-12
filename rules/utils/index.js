@@ -89,6 +89,7 @@ export {
 	getStaticValueForControlFlow,
 	getStaticRegExp,
 	isBranchExpression,
+	isSafeStaticGlobalMember,
 	isSafeStaticPassThroughCall,
 	hasPotentiallyMutableMemberAccess,
 	hasSideEffectfulConstInitializer,
@@ -140,6 +141,7 @@ export {isWeakSet, isKnownNonWeakSet} from './is-weak-set.js';
 export {isKnownNonDomNode, isKnownNonKeyboardEvent} from './is-dom-node.js';
 export {default as isHtmlRcdataNode} from './is-html-rcdata-node.js';
 export {default as isLeftHandSide} from './is-left-hand-side.js';
+export {isLiteralPropertyKey, isLiteralValue, isPropertyWithStaticKey} from './is-literal-value.js';
 export {
 	default as isLogicalExpression,
 	getLogicalEqualityComparisons,
@@ -170,6 +172,7 @@ export {default as isUrl, isFreshUrl} from './is-url.js';
 export {default as isNodeValueNotDomNode} from './is-node-value-not-dom-node.js';
 export {default as isNodeValueNotFunction} from './is-node-value-not-function.js';
 export {default as isNodeContainsLexicalThis} from './is-node-contains-lexical-this.js';
+export {default as getClassOrExplicitThisBinding} from './get-class-or-explicit-this-binding.js';
 export {default as isOnSameLine} from './is-on-same-line.js';
 export {default as isPromiseType, isKnownNonPromise} from './is-promise-type.js';
 export {default as isReactHookName} from './is-react-hook-name.js';
@@ -179,6 +182,7 @@ export {default as isSameStatement} from './is-same-statement.js';
 export {default as isSameTokens} from './is-same-tokens.js';
 export {default as isFirstTokenOfExpressionStatement} from './is-first-token-of-expression-statement.js';
 export {default as isSameReference} from './is-same-reference.js';
+export {default as isUndefinedSentinel} from './is-undefined-sentinel.js';
 export {default as isUnresolvedVariable} from './is-unresolved-variable.js';
 export {default as isGlobalIdentifier, isGlobalNameAvailable} from './is-global-identifier.js';
 export {
@@ -197,7 +201,7 @@ export {default as isShorthandImportLocal} from './is-shorthand-import-local.js'
 export {default as isStrongPrecedenceNode} from './is-strong-precedence-node.js';
 export {default as isStringLiteralRequired} from './is-string-literal-required.js';
 export {default as isShorthandPropertyValue} from './is-shorthand-property-value.js';
-export {default as isValueNotUsable} from './is-value-not-usable.js';
+export {default as isValueNotUsable, isExpressionValueDiscarded} from './is-value-not-usable.js';
 export {default as isReferenceContext} from './is-reference-context.js';
 export {default as needsSemicolon} from './needs-semicolon.js';
 export {default as normalizeComment} from './normalize-comment.js';

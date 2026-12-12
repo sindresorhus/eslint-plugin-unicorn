@@ -15,6 +15,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(1): const fn = a => a ?? {}; 1`] = `
+
+  1 | const fn = a => a ?? {};
+
+`;
+
+exports[`prefer-default-parameters > invalid(1): const fn = a => a ?? {}; 2`] = `
+
+Message:
+> 1 | const fn = a => a ?? {};
+    |            ^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (a = {}) => a;
+
+`;
+
 exports[`prefer-default-parameters > invalid(1): const fn = a => a || 3; 1`] = `
 
 Options:
@@ -36,6 +53,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(1): const name = \"default\"; const fn = repo => repo ?? name; 1`] = `
+
+  1 | const name = "default"; const fn = repo => repo ?? name;
+
+`;
+
+exports[`prefer-default-parameters > invalid(1): const name = \"default\"; const fn = repo => repo ?? name; 2`] = `
+
+Message:
+> 1 | const name = "default"; const fn = repo => repo ?? name;
+    |                                    ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const name = "default"; const fn = (repo = name) => repo;
+
+`;
+
 exports[`prefer-default-parameters > invalid(10): const fn = (a) => (a) ?? (3); 1`] = `
 
   1 | const fn = (a) => (a) ?? (3);
@@ -50,6 +84,68 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3) => a;
+
+`;
+
+exports[`prefer-default-parameters > invalid(10): const fn = items => items ?? [/* Keep comment. */]; 1`] = `
+
+  1 | const fn = items => items ?? [/* Keep comment. */];
+
+`;
+
+exports[`prefer-default-parameters > invalid(10): const fn = items => items ?? [/* Keep comment. */]; 2`] = `
+
+Message:
+> 1 | const fn = items => items ?? [/* Keep comment. */];
+    |            ^^^^^ Prefer a default parameter over fallback expressions.
+
+`;
+
+exports[`prefer-default-parameters > invalid(10): function fn(options, size) { return resize(size || options.size, true); } 1`] = `
+
+  1 | function fn(options, size) { return resize(size || options.size, true); }
+
+`;
+
+exports[`prefer-default-parameters > invalid(10): function fn(options, size) { return resize(size || options.size, true); } 2`] = `
+
+Message:
+> 1 | function fn(options, size) { return resize(size || options.size, true); }
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options, size = options.size) { return resize(size, true); }
+
+`;
+
+exports[`prefer-default-parameters > invalid(11): const fn = (items?: string[]) => items ?? []; 1`] = `
+
+  1 | const fn = (items?: string[]) => items ?? [];
+
+`;
+
+exports[`prefer-default-parameters > invalid(11): const fn = (items?: string[]) => items ?? []; 2`] = `
+
+Message:
+> 1 | const fn = (items?: string[]) => items ?? [];
+    |             ^^^^^^^^^^^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (items: string[] = []) => items;
+
+`;
+
+exports[`prefer-default-parameters > invalid(11): const fn = (options, size) => size ?? options./* Keep comment. */size; 1`] = `
+
+  1 | const fn = (options, size) => size ?? options./* Keep comment. */size;
+
+`;
+
+exports[`prefer-default-parameters > invalid(11): const fn = (options, size) => size ?? options./* Keep comment. */size; 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => size ?? options./* Keep comment. */size;
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
 
 `;
 
@@ -70,6 +166,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(12): const fn = (options, size) => size ?? options[\"size\"]; 1`] = `
+
+  1 | const fn = (options, size) => size ?? options["size"];
+
+`;
+
+exports[`prefer-default-parameters > invalid(12): const fn = (options, size) => size ?? options[\"size\"]; 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => size ?? options["size"];
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options, size = options["size"]) => size;
+
+`;
+
 exports[`prefer-default-parameters > invalid(12): const fn = a => ({[a ?? 3]: a ?? 3}); 1`] = `
 
   1 | const fn = a => ({[a ?? 3]: a ?? 3});
@@ -84,6 +197,40 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3) => ({[a]: a});
+
+`;
+
+exports[`prefer-default-parameters > invalid(12): rows.map(items => items ?? []); 1`] = `
+
+  1 | rows.map(items => items ?? []);
+
+`;
+
+exports[`prefer-default-parameters > invalid(12): rows.map(items => items ?? []); 2`] = `
+
+Message:
+> 1 | rows.map(items => items ?? []);
+    |          ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | rows.map((items = []) => items);
+
+`;
+
+exports[`prefer-default-parameters > invalid(13): const fn = (options, size) => size ?? options?.size; 1`] = `
+
+  1 | const fn = (options, size) => size ?? options?.size;
+
+`;
+
+exports[`prefer-default-parameters > invalid(13): const fn = (options, size) => size ?? options?.size; 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => size ?? options?.size;
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options, size = options?.size) => size;
 
 `;
 
@@ -104,6 +251,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(13): const fn = items => items ?? [1]; 1`] = `
+
+  1 | const fn = items => items ?? [1];
+
+`;
+
+exports[`prefer-default-parameters > invalid(13): const fn = items => items ?? [1]; 2`] = `
+
+Message:
+> 1 | const fn = items => items ?? [1];
+    |            ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (items = [1]) => items;
+
+`;
+
+exports[`prefer-default-parameters > invalid(14): const fn = (options, size) => size ?? options.default.size; 1`] = `
+
+  1 | const fn = (options, size) => size ?? options.default.size;
+
+`;
+
+exports[`prefer-default-parameters > invalid(14): const fn = (options, size) => size ?? options.default.size; 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => size ?? options.default.size;
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options, size = options.default.size) => size;
+
+`;
+
 exports[`prefer-default-parameters > invalid(14): const fn = a => { { const a = 1; console.log(a ?? 4); } return a ?? 3; }; 1`] = `
 
   1 | const fn = a => { { const a = 1; console.log(a ?? 4); } return a ?? 3; };
@@ -118,6 +299,57 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3) => { { const a = 1; console.log(a ?? 4); } return a; };
+
+`;
+
+exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? [{size: 1}]; 1`] = `
+
+  1 | const fn = options => options ?? [{size: 1}];
+
+`;
+
+exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? [{size: 1}]; 2`] = `
+
+Message:
+> 1 | const fn = options => options ?? [{size: 1}];
+    |            ^^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options = [{size: 1}]) => options;
+
+`;
+
+exports[`prefer-default-parameters > invalid(15): const fn = (options, size) => size ?? options?.[\`defaults\`]?.size; 1`] = `
+
+  1 | const fn = (options, size) => size ?? options?.[\`defaults\`]?.size;
+
+`;
+
+exports[`prefer-default-parameters > invalid(15): const fn = (options, size) => size ?? options?.[\`defaults\`]?.size; 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => size ?? options?.[\`defaults\`]?.size;
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options, size = options?.[\`defaults\`]?.size) => size;
+
+`;
+
+exports[`prefer-default-parameters > invalid(15): const fn = ({options}) => options ?? {deps: {}, missing: [{count: -1, pattern: /a/}]}; 1`] = `
+
+  1 | const fn = ({options}) => options ?? {deps: {}, missing: [{count: -1, pattern: /a/}]};
+
+`;
+
+exports[`prefer-default-parameters > invalid(15): const fn = ({options}) => options ?? {deps: {}, missing: [{count: -1, pattern: /a/}]}; 2`] = `
+
+Message:
+> 1 | const fn = ({options}) => options ?? {deps: {}, missing: [{count: -1, pattern: /a/}]};
+    |              ^^^^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = ({options = {deps: {}, missing: [{count: -1, pattern: /a/}]}}) => options;
 
 `;
 
@@ -138,6 +370,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(16): const fn = a => a ?? /pattern/; 1`] = `
+
+  1 | const fn = a => a ?? /pattern/;
+
+`;
+
+exports[`prefer-default-parameters > invalid(16): const fn = a => a ?? /pattern/; 2`] = `
+
+Message:
+> 1 | const fn = a => a ?? /pattern/;
+    |            ^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (a = /pattern/) => a;
+
+`;
+
 exports[`prefer-default-parameters > invalid(16): const fn = function(a) { return a ?? 3; }; 1`] = `
 
   1 | const fn = function(a) { return a ?? 3; };
@@ -152,6 +401,23 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = function(a = 3) { return a; };
+
+`;
+
+exports[`prefer-default-parameters > invalid(16): function fn(options, size) { size ??= options.size; } 1`] = `
+
+  1 | function fn(options, size) { size ??= options.size; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(16): function fn(options, size) { size ??= options.size; } 2`] = `
+
+Message:
+> 1 | function fn(options, size) { size ??= options.size; }
+    |                              ^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options, size = options.size) { }
 
 `;
 
@@ -172,6 +438,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(17): const fn = pattern => (pattern || /x/g).test(value); 1`] = `
+
+  1 | const fn = pattern => (pattern || /x/g).test(value);
+
+`;
+
+exports[`prefer-default-parameters > invalid(17): const fn = pattern => (pattern || /x/g).test(value); 2`] = `
+
+Message:
+> 1 | const fn = pattern => (pattern || /x/g).test(value);
+    |            ^^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (pattern = /x/g) => (pattern).test(value);
+
+`;
+
+exports[`prefer-default-parameters > invalid(17): function fn(options, size) { size = size || options.defaults.size; return size; } 1`] = `
+
+  1 | function fn(options, size) { size = size || options.defaults.size; return size; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(17): function fn(options, size) { size = size || options.defaults.size; return size; } 2`] = `
+
+Message:
+> 1 | function fn(options, size) { size = size || options.defaults.size; return size; }
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options, size = options.defaults.size) { return size; }
+
+`;
+
 exports[`prefer-default-parameters > invalid(18): function * fn(a) { yield a ?? 3; } 1`] = `
 
   1 | function * fn(a) { yield a ?? 3; }
@@ -189,6 +489,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(18): function fn(items) { items ??= []; items.push(1); return items; } 1`] = `
+
+  1 | function fn(items) { items ??= []; items.push(1); return items; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(18): function fn(items) { items ??= []; items.push(1); return items; } 2`] = `
+
+Message:
+> 1 | function fn(items) { items ??= []; items.push(1); return items; }
+    |                      ^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(items = []) { items.push(1); return items; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(18): function fn(options, size) { render(size ?? options.size); } 1`] = `
+
+  1 | function fn(options, size) { render(size ?? options.size); }
+
+`;
+
+exports[`prefer-default-parameters > invalid(18): function fn(options, size) { render(size ?? options.size); } 2`] = `
+
+Message:
+> 1 | function fn(options, size) { render(size ?? options.size); }
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options, size = options.size) { render(size); }
+
+`;
+
 exports[`prefer-default-parameters > invalid(19): const object = { fn(a) { return a ?? 3; } }; 1`] = `
 
   1 | const object = { fn(a) { return a ?? 3; } };
@@ -203,6 +537,40 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const object = { fn(a = 3) { return a; } };
+
+`;
+
+exports[`prefer-default-parameters > invalid(19): function fn(options) { options = options || {}; } 1`] = `
+
+  1 | function fn(options) { options = options || {}; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(19): function fn(options) { options = options || {}; } 2`] = `
+
+Message:
+> 1 | function fn(options) { options = options || {}; }
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options = {}) { }
+
+`;
+
+exports[`prefer-default-parameters > invalid(19): function fn(options, size) { const result = size ?? options.size; return result; } 1`] = `
+
+  1 | function fn(options, size) { const result = size ?? options.size; return result; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(19): function fn(options, size) { const result = size ?? options.size; return result; } 2`] = `
+
+Message:
+> 1 | function fn(options, size) { const result = size ?? options.size; return result; }
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(options, size = options.size) { const result = size; return result; }
 
 `;
 
@@ -227,6 +595,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(2): const fn = ({items}) => process(items ?? []); 1`] = `
+
+  1 | const fn = ({items}) => process(items ?? []);
+
+`;
+
+exports[`prefer-default-parameters > invalid(2): const fn = ({items}) => process(items ?? []); 2`] = `
+
+Message:
+> 1 | const fn = ({items}) => process(items ?? []);
+    |              ^^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = ({items = []}) => process(items);
+
+`;
+
 exports[`prefer-default-parameters > invalid(2): const fn = a => [a || 3, a || 3]; 1`] = `
 
   1 | const fn = a => [a || 3, a || 3];
@@ -241,6 +626,23 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3) => [a, a];
+
+`;
+
+exports[`prefer-default-parameters > invalid(2): const {name} = options; const {repo} = options; console.log(repo ?? name); 1`] = `
+
+  1 | const {name} = options; const {repo} = options; console.log(repo ?? name);
+
+`;
+
+exports[`prefer-default-parameters > invalid(2): const {name} = options; const {repo} = options; console.log(repo ?? name); 2`] = `
+
+Message:
+> 1 | const {name} = options; const {repo} = options; console.log(repo ?? name);
+    |                                ^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const {name} = options; const {repo = name} = options; console.log(repo);
 
 `;
 
@@ -261,6 +663,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(20): function fn(items) { items = items ?? [\"text\"]; return items; } 1`] = `
+
+  1 | function fn(items) { items = items ?? ["text"]; return items; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(20): function fn(items) { items = items ?? [\"text\"]; return items; } 2`] = `
+
+Message:
+> 1 | function fn(items) { items = items ?? ["text"]; return items; }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(items = ["text"]) { return items; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(20): function outer() { const fallback = 1; return size => size ?? fallback; } 1`] = `
+
+  1 | function outer() { const fallback = 1; return size => size ?? fallback; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(20): function outer() { const fallback = 1; return size => size ?? fallback; } 2`] = `
+
+Message:
+> 1 | function outer() { const fallback = 1; return size => size ?? fallback; }
+    |                                               ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function outer() { const fallback = 1; return (size = fallback) => size; }
+
+`;
+
 exports[`prefer-default-parameters > invalid(21): const fn = ({a}, b) => a ?? 3; 1`] = `
 
   1 | const fn = ({a}, b) => a ?? 3;
@@ -275,6 +711,40 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = ({a = 3}, b) => a;
+
+`;
+
+exports[`prefer-default-parameters > invalid(21): function fn({options}) { options ||= {size: 1}; return options; } 1`] = `
+
+  1 | function fn({options}) { options ||= {size: 1}; return options; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(21): function fn({options}) { options ||= {size: 1}; return options; } 2`] = `
+
+Message:
+> 1 | function fn({options}) { options ||= {size: 1}; return options; }
+    |                          ^^^^^^^^^^^^^^^^^^^^^^ Prefer a destructuring default over reassignment.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn({options = {size: 1}}) { return options; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(21): function outer() { const options = {size: 1}; return size => size ?? options.size; } 1`] = `
+
+  1 | function outer() { const options = {size: 1}; return size => size ?? options.size; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(21): function outer() { const options = {size: 1}; return size => size ?? options.size; } 2`] = `
+
+Message:
+> 1 | function outer() { const options = {size: 1}; return size => size ?? options.size; }
+    |                                                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function outer() { const options = {size: 1}; return (size = options.size) => size; }
 
 `;
 
@@ -295,6 +765,54 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(22): const fn = (size, ...rest) => [size ?? 1, rest]; 1`] = `
+
+  1 | const fn = (size, ...rest) => [size ?? 1, rest];
+
+`;
+
+exports[`prefer-default-parameters > invalid(22): const fn = (size, ...rest) => [size ?? 1, rest]; 2`] = `
+
+Message:
+> 1 | const fn = (size, ...rest) => [size ?? 1, rest];
+    |             ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (size = 1, ...rest) => [size, rest];
+
+`;
+
+exports[`prefer-default-parameters > invalid(22): function fn(items) { items ??= [/* Keep comment. */ 1]; } 1`] = `
+
+  1 | function fn(items) { items ??= [/* Keep comment. */ 1]; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(22): function fn(items) { items ??= [/* Keep comment. */ 1]; } 2`] = `
+
+Message:
+> 1 | function fn(items) { items ??= [/* Keep comment. */ 1]; }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+`;
+
+exports[`prefer-default-parameters > invalid(23): const fn = (items?: readonly string[]) => items ?? [\"text\"] as const; 1`] = `
+
+  1 | const fn = (items?: readonly string[]) => items ?? ["text"] as const;
+
+`;
+
+exports[`prefer-default-parameters > invalid(23): const fn = (items?: readonly string[]) => items ?? [\"text\"] as const; 2`] = `
+
+Message:
+> 1 | const fn = (items?: readonly string[]) => items ?? ["text"] as const;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (items: readonly string[] = ["text"] as const) => items;
+
+`;
+
 exports[`prefer-default-parameters > invalid(23): const fn = ({property: a}) => a ?? 3; 1`] = `
 
   1 | const fn = ({property: a}) => a ?? 3;
@@ -309,6 +827,23 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = ({property: a = 3}) => a;
+
+`;
+
+exports[`prefer-default-parameters > invalid(23): function fn(size, other = 2) { size ??= 1; return [size, other]; } 1`] = `
+
+  1 | function fn(size, other = 2) { size ??= 1; return [size, other]; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(23): function fn(size, other = 2) { size ??= 1; return [size, other]; } 2`] = `
+
+Message:
+> 1 | function fn(size, other = 2) { size ??= 1; return [size, other]; }
+    |                                ^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(size = 1, other = 2) { return [size, other]; }
 
 `;
 
@@ -439,6 +974,40 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3) => [a, a];
+
+`;
+
+exports[`prefer-default-parameters > invalid(3): const fn = items => items || []; 1`] = `
+
+  1 | const fn = items => items || [];
+
+`;
+
+exports[`prefer-default-parameters > invalid(3): const fn = items => items || []; 2`] = `
+
+Message:
+> 1 | const fn = items => items || [];
+    |            ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (items = []) => items;
+
+`;
+
+exports[`prefer-default-parameters > invalid(3): const {name} = options, {repo} = options; console.log(repo ?? name); 1`] = `
+
+  1 | const {name} = options, {repo} = options; console.log(repo ?? name);
+
+`;
+
+exports[`prefer-default-parameters > invalid(3): const {name} = options, {repo} = options; console.log(repo ?? name); 2`] = `
+
+Message:
+> 1 | const {name} = options, {repo} = options; console.log(repo ?? name);
+    |                          ^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const {name} = options, {repo = name} = options; console.log(repo);
 
 `;
 
@@ -638,6 +1207,23 @@ Message:
 
 `;
 
+exports[`prefer-default-parameters > invalid(4): const defaults = []; const fn = items => [items ?? defaults, items ?? defaults]; 1`] = `
+
+  1 | const defaults = []; const fn = items => [items ?? defaults, items ?? defaults];
+
+`;
+
+exports[`prefer-default-parameters > invalid(4): const defaults = []; const fn = items => [items ?? defaults, items ?? defaults]; 2`] = `
+
+Message:
+> 1 | const defaults = []; const fn = items => [items ?? defaults, items ?? defaults];
+    |                                 ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const defaults = []; const fn = (items = defaults) => [items, items];
+
+`;
+
 exports[`prefer-default-parameters > invalid(4): const fn = a => [a ?? 3n, a ?? 0x3n]; 1`] = `
 
   1 | const fn = a => [a ?? 3n, a ?? 0x3n];
@@ -652,6 +1238,23 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3n) => [a, a];
+
+`;
+
+exports[`prefer-default-parameters > invalid(4): const {config: options} = input; use(options || {}); 1`] = `
+
+  1 | const {config: options} = input; use(options || {});
+
+`;
+
+exports[`prefer-default-parameters > invalid(4): const {config: options} = input; use(options || {}); 2`] = `
+
+Message:
+> 1 | const {config: options} = input; use(options || {});
+    |                ^^^^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const {config: options = {}} = input; use(options);
 
 `;
 
@@ -872,6 +1475,23 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(5): const defaultSize = 10; function fn(size) { size ??= defaultSize; } 1`] = `
+
+  1 | const defaultSize = 10; function fn(size) { size ??= defaultSize; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(5): const defaultSize = 10; function fn(size) { size ??= defaultSize; } 2`] = `
+
+Message:
+> 1 | const defaultSize = 10; function fn(size) { size ??= defaultSize; }
+    |                                             ^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+
+Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
+  1 | const defaultSize = 10; function fn(size = defaultSize) { }
+
+`;
+
 exports[`prefer-default-parameters > invalid(5): const fn = a => [a ?? \"default\", a ?? \"\\u0064efault\"]; 1`] = `
 
   1 | const fn = a => [a ?? "default", a ?? "\\u0064efault"];
@@ -907,6 +1527,23 @@ Message:
 
 Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
   1 | function fn(a = 3) { }
+
+`;
+
+exports[`prefer-default-parameters > invalid(5): function fn(items) { for (const item of items ?? []) { use(item); } } 1`] = `
+
+  1 | function fn(items) { for (const item of items ?? []) { use(item); } }
+
+`;
+
+exports[`prefer-default-parameters > invalid(5): function fn(items) { for (const item of items ?? []) { use(item); } } 2`] = `
+
+Message:
+> 1 | function fn(items) { for (const item of items ?? []) { use(item); } }
+    |             ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(items = []) { for (const item of items) { use(item); } }
 
 `;
 
@@ -1091,6 +1728,40 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = false) => a;
+
+`;
+
+exports[`prefer-default-parameters > invalid(6): const formats = {none: \"none\"}; const fn = format => format ?? formats.none; 1`] = `
+
+  1 | const formats = {none: "none"}; const fn = format => format ?? formats.none;
+
+`;
+
+exports[`prefer-default-parameters > invalid(6): const formats = {none: \"none\"}; const fn = format => format ?? formats.none; 2`] = `
+
+Message:
+> 1 | const formats = {none: "none"}; const fn = format => format ?? formats.none;
+    |                                            ^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const formats = {none: "none"}; const fn = (format = formats.none) => format;
+
+`;
+
+exports[`prefer-default-parameters > invalid(6): for (const [items] of rows) { for (const item of items ?? []) { use(item); } } 1`] = `
+
+  1 | for (const [items] of rows) { for (const item of items ?? []) { use(item); } }
+
+`;
+
+exports[`prefer-default-parameters > invalid(6): for (const [items] of rows) { for (const item of items ?? []) { use(item); } } 2`] = `
+
+Message:
+> 1 | for (const [items] of rows) { for (const item of items ?? []) { use(item); } }
+    |             ^^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | for (const [items = []] of rows) { for (const item of items) { use(item); } }
 
 `;
 
@@ -1302,6 +1973,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(7): const formats = {none: \"none\"}; const fn = format => render(format ?? formats.none); 1`] = `
+
+  1 | const formats = {none: "none"}; const fn = format => render(format ?? formats.none);
+
+`;
+
+exports[`prefer-default-parameters > invalid(7): const formats = {none: \"none\"}; const fn = format => render(format ?? formats.none); 2`] = `
+
+Message:
+> 1 | const formats = {none: "none"}; const fn = format => render(format ?? formats.none);
+    |                                            ^^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const formats = {none: "none"}; const fn = (format = formats.none) => render(format);
+
+`;
+
+exports[`prefer-default-parameters > invalid(7): for (const row of rows) { const {items} = row; use(items ?? []); } 1`] = `
+
+  1 | for (const row of rows) { const {items} = row; use(items ?? []); }
+
+`;
+
+exports[`prefer-default-parameters > invalid(7): for (const row of rows) { const {items} = row; use(items ?? []); } 2`] = `
+
+Message:
+> 1 | for (const row of rows) { const {items} = row; use(items ?? []); }
+    |                                  ^^^^^ Prefer a destructuring default over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | for (const row of rows) { const {items = []} = row; use(items); }
+
+`;
+
 exports[`prefer-default-parameters > invalid(7): function fn(name, repo) { repo ??= name; } 1`] = `
 
 Options:
@@ -1509,6 +2214,40 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
+exports[`prefer-default-parameters > invalid(8): const fn = (name, repo) => repo ?? name.value; 1`] = `
+
+  1 | const fn = (name, repo) => repo ?? name.value;
+
+`;
+
+exports[`prefer-default-parameters > invalid(8): const fn = (name, repo) => repo ?? name.value; 2`] = `
+
+Message:
+> 1 | const fn = (name, repo) => repo ?? name.value;
+    |                   ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (name, repo = name.value) => repo;
+
+`;
+
+exports[`prefer-default-parameters > invalid(8): function fn(items) { for (let list = items ?? []; list.length;) { list.pop(); } } 1`] = `
+
+  1 | function fn(items) { for (let list = items ?? []; list.length;) { list.pop(); } }
+
+`;
+
+exports[`prefer-default-parameters > invalid(8): function fn(items) { for (let list = items ?? []; list.length;) { list.pop(); } } 2`] = `
+
+Message:
+> 1 | function fn(items) { for (let list = items ?? []; list.length;) { list.pop(); } }
+    |             ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(items = []) { for (let list = items; list.length;) { list.pop(); } }
+
+`;
+
 exports[`prefer-default-parameters > invalid(8): function outer(a) { function inner(b) { b ??= 3; } return a || 3; } 1`] = `
 
 Options:
@@ -1641,5 +2380,39 @@ Message:
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
   1 | const fn = (a = 3,) => a;
+
+`;
+
+exports[`prefer-default-parameters > invalid(9): const fn = (options, size) => resize(size ?? options.size); 1`] = `
+
+  1 | const fn = (options, size) => resize(size ?? options.size);
+
+`;
+
+exports[`prefer-default-parameters > invalid(9): const fn = (options, size) => resize(size ?? options.size); 2`] = `
+
+Message:
+> 1 | const fn = (options, size) => resize(size ?? options.size);
+    |                      ^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | const fn = (options, size = options.size) => resize(size);
+
+`;
+
+exports[`prefer-default-parameters > invalid(9): function fn(items) { return(items)??[]; } 1`] = `
+
+  1 | function fn(items) { return(items)??[]; }
+
+`;
+
+exports[`prefer-default-parameters > invalid(9): function fn(items) { return(items)??[]; } 2`] = `
+
+Message:
+> 1 | function fn(items) { return(items)??[]; }
+    |             ^^^^^ Prefer a default parameter over fallback expressions.
+
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn(items = []) { return items; }
 
 `;

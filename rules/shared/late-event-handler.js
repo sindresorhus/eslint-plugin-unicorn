@@ -1,3 +1,4 @@
+import {isRepeatedLoopPart} from '../ast/index.js';
 import {
 	containsSuspensionPoint,
 	getEnclosingFunction,
@@ -7,32 +8,6 @@ import {
 } from '../utils/index.js';
 
 const eventParameterNamePattern = /^(?:e|event|evt|[a-z][\dA-Za-z]*Event)$/u;
-
-const isRepeatedLoopPart = (loop, child) => {
-	switch (loop.type) {
-		case 'ForStatement': {
-			return [
-				loop.test,
-				loop.update,
-				loop.body,
-			].includes(child);
-		}
-
-		case 'ForInStatement':
-		case 'ForOfStatement': {
-			return child !== loop.right;
-		}
-
-		case 'DoWhileStatement':
-		case 'WhileStatement': {
-			return true;
-		}
-
-		default: {
-			return false;
-		}
-	}
-};
 
 /**
 Track suspension by handler and return a predicate for accesses after suspension.

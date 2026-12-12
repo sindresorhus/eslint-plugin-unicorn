@@ -29,7 +29,7 @@ const staticGlobalProperties = new Map([
 ]);
 
 // Like `getStaticValue`, this assumes that built-in globals are not monkey-patched.
-const isSafeStaticGlobalMember = (node, context) =>
+export const isSafeStaticGlobalMember = (node, context) =>
 	Boolean(
 		node.type === 'MemberExpression'
 		&& !node.optional

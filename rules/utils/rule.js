@@ -1,10 +1,6 @@
 import toEslintCreate, {markFunctionWrapped} from '../rule/to-eslint-create.js';
 
-export function checkVueTemplate(unicornCreate, options) {
-	const {
-		visitScriptBlock = true,
-	} = options ?? {};
-
+export function checkVueTemplate(unicornCreate, {visitScriptBlock = true} = {}) {
 	const create = toEslintCreate(unicornCreate);
 
 	return markFunctionWrapped(context => {

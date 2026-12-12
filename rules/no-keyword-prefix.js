@@ -3,19 +3,6 @@ const messages = {
 	[MESSAGE_ID]: 'Do not prefix identifiers with keyword `{{keyword}}`.',
 };
 
-const prepareOptions = ({
-	disallowedPrefixes,
-	checkProperties = true,
-	onlyCamelCase = true,
-} = {}) => ({
-	disallowedPrefixes: (disallowedPrefixes || [
-		'new',
-		'class',
-	]),
-	checkProperties,
-	onlyCamelCase,
-});
-
 function findKeywordPrefix(name, options) {
 	for (const keyword of options.disallowedPrefixes) {
 		if (!name.startsWith(keyword)) {
@@ -100,7 +87,7 @@ function reportObjectPatternAndShouldSkipPropertyCheck(report, node, options, pr
 // Core logic copied from:
 // https://github.com/eslint/eslint/blob/master/lib/rules/camelcase.js
 const create = context => {
-	const options = prepareOptions(context.options[0]);
+	const [options] = context.options;
 
 	// Reported start positions, a shorthand property has a separate node for its key and its value at the same position, and both would otherwise be reported
 	const reported = new Set();
@@ -217,7 +204,11 @@ const config = {
 			recommended: false,
 		},
 		schema,
-		defaultOptions: [{}],
+		defaultOptions: [{
+			disallowedPrefixes: ['new', 'class'],
+			checkProperties: true,
+			onlyCamelCase: true,
+		}],
 		messages,
 		languages: [
 			'js/js',

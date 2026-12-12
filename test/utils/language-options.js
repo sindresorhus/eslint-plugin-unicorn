@@ -2,7 +2,7 @@ import * as espree from 'espree';
 import globals from 'globals';
 
 const DEFAULT_LANGUAGE_OPTIONS = {
-	// When `parser` in `undefined`, `languageOptions` seems has no effect
+	// `languageOptions` seems to have no effect when `parser` is `undefined`.
 	parser: espree,
 	globals: {
 		...globals.builtin,
@@ -23,27 +23,22 @@ function cleanLanguageOptions(languageOptions) {
 	return languageOptions;
 }
 
-function normalizeLanguageOptions(languageOptions) {
-	languageOptions ??= {};
-
+function normalizeLanguageOptions(languageOptions = {}) {
 	const {parser, parserOptions} = languageOptions;
 
 	const {
-		implementation: parserImplementation,
+		implementation: parserImplementation = parser,
 		mergeParserOptions,
 	} = parser ?? {};
 
 	return cleanLanguageOptions({
 		...languageOptions,
-		parser: parserImplementation ?? parser,
+		parser: parserImplementation,
 		parserOptions: mergeParserOptions?.(parserOptions) ?? parserOptions,
 	});
 }
 
-function mergeLanguageOptions(languageOptionsA, languageOptionsB) {
-	languageOptionsA ??= {};
-	languageOptionsB ??= {};
-
+function mergeLanguageOptions(languageOptionsA = {}, languageOptionsB = {}) {
 	return normalizeLanguageOptions({
 		...languageOptionsA,
 		...languageOptionsB,

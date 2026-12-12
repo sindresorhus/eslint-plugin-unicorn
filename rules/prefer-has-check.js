@@ -15,6 +15,7 @@ import {
 	isDefaultLibrarySymbol,
 	isGlobalIdentifier,
 	isNullishType,
+	isUndefinedSentinel,
 	isUnknownType,
 	getMemberExpressionObjectText,
 	getStaticValueIfNoSideEffects,
@@ -117,18 +118,6 @@ const getNonGenericTypeAliasAnnotation = definition => {
 		return definition.node.typeAnnotation;
 	}
 };
-
-const isGlobalUndefined = (node, context) =>
-	isUndefined(node) && isGlobalIdentifier(node, context);
-
-const isVoidZero = node =>
-	node.type === 'UnaryExpression'
-	&& node.operator === 'void'
-	&& node.argument.type === 'Literal'
-	&& node.argument.value === 0;
-
-const isUndefinedSentinel = (node, context) =>
-	isGlobalUndefined(node, context) || isVoidZero(node);
 
 const getKnownTypeReferenceDefinitionTypeAnnotation = (typeReferenceName, scope, visitedTypeDefinitions) => {
 	const definition = getTypeReferenceDefinition(typeReferenceName, scope)?.definition;

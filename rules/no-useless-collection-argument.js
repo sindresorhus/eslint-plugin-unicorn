@@ -1,12 +1,6 @@
-import {getParenthesizedRange, hasCommentInRange, isParenthesized} from './utils/index.js';
-import {getArgumentRemovalRange, removeParentheses, removeArgument} from './fix/index.js';
-import {
-	isNewExpression,
-	isEmptyArrayExpression,
-	getStaticStringValue,
-	isNullLiteral,
-	isUndefined,
-} from './ast/index.js';
+import {hasCommentInRange} from './utils/index.js';
+import {getArgumentRemovalRange, removeArgument} from './fix/index.js';
+import {getUselessCollectionArgument, removeFallback} from './shared/useless-fallback.js';
 
 /**
 @import {TSESTree as ESTree} from '@typescript-eslint/types';
@@ -20,95 +14,32 @@ const messages = {
 	[MESSAGE_ID_SUGGESTION]: 'Remove the {{description}}',
 };
 
-const getDescription = node => {
-	if (isEmptyArrayExpression(node)) {
-		return 'empty array';
-	}
-
-	if (getStaticStringValue(node) === '') {
-		return 'empty string';
-	}
-
-	if (isNullLiteral(node)) {
-		return '`null`';
-	}
-
-	if (isUndefined(node)) {
-		return '`undefined`';
-	}
-};
-
-const removeFallback = (node, context) =>
-// Same code from rules/no-useless-fallback-in-spread.js
-	/**
-	@param {ESLint.Rule.RuleFixer} fixer
-	*/
-	function * fix(fixer) {
-		const {sourceCode} = context;
-		const logicalExpression = node.parent;
-		const {left} = logicalExpression;
-		const isLeftObjectParenthesized = isParenthesized(left, context);
-		const [, start] = isLeftObjectParenthesized
-			? getParenthesizedRange(left, context)
-			: sourceCode.getRange(left);
-		const [, end] = sourceCode.getRange(logicalExpression);
-
-		yield fixer.removeRange([start, end]);
-
-		if (
-			isLeftObjectParenthesized
-			|| left.type !== 'SequenceExpression'
-		) {
-			yield removeParentheses(logicalExpression, fixer, context);
-		}
-	};
-
 /**
 @param {ESLint.Rule.RuleContext} context
 */
 const create = context => {
 	context.on('NewExpression', (/** @type {ESTree.NewExpression} */ newExpression) => {
-		if (!isNewExpression(newExpression, {
-			names: ['Set', 'Map', 'WeakSet', 'WeakMap'],
-			argumentsLength: 1,
-		})) {
+		const argument = getUselessCollectionArgument(newExpression, context);
+		if (!argument) {
 			return;
 		}
 
-		const [iterable] = newExpression.arguments;
-		const isCheckingFallback = iterable.type === 'LogicalExpression' && iterable.operator === '??';
-		const node = isCheckingFallback ? iterable.right : iterable;
-		const description = getDescription(node);
-
-		if (!description) {
-			return;
-		}
-
-		const fix = isCheckingFallback
-			? removeFallback(node, context)
-			: fixer => removeArgument(fixer, node, context);
-
-		// A fix could drop or move a comment inside the argument, so only suggest it
-		const shouldUseSuggestion = hasCommentInRange(context, getArgumentRemovalRange(iterable, context));
-
+		const {iterable, node, description} = argument;
 		const problem = {
 			node,
 			messageId: MESSAGE_ID_ERROR,
 			data: {description},
 		};
 
-		if (shouldUseSuggestion) {
-			problem.suggest = [
-				{
-					messageId: MESSAGE_ID_SUGGESTION,
-					fix,
-				},
-			];
-		} else {
-			problem.fix = fix;
+		if (iterable !== node) {
+			return {...problem, fix: removeFallback(iterable, context)};
 		}
 
-		return problem;
+		// Removing the whole argument can move comments, so only suggest it in that case.
+		const fix = fixer => removeArgument(fixer, node, context);
+		return hasCommentInRange(context, getArgumentRemovalRange(node, context))
+			? {...problem, suggest: [{messageId: MESSAGE_ID_SUGGESTION, fix}]}
+			: {...problem, fix};
 	});
 };
 
