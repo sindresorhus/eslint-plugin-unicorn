@@ -235,6 +235,10 @@ test({
 			output: 'function fn([, label = "none"]: readonly (string | undefined)[]) { return label; }',
 		},
 		{
+			...typeAware('function fn({0: value}: (number | undefined)[]) { return value ?? 1; }'),
+			output: 'function fn({0: value = 1}: (number | undefined)[]) { return value; }',
+		},
+		{
 			...typeAware('function fn(input: (boolean | undefined)[]) { const [enabled] = input; return enabled || false; }'),
 			output: 'function fn(input: (boolean | undefined)[]) { const [enabled = false] = input; return enabled; }',
 		},
@@ -299,6 +303,10 @@ test({
 		{code: 'const fn = ({"0": value}: [number?]) => value ?? 1;', output: 'const fn = ({"0": value = 1}: [number?]) => value;'},
 		{code: 'const key = 0; const fn = ({[key]: value}: [number?]) => value ?? 1;', output: 'const key = 0; const fn = ({[key]: value = 1}: [number?]) => value;'},
 		{
+			code: 'function fn(key: number, {[key]: value}: (number | undefined)[]) { return value ?? 1; }',
+			output: 'function fn(key: number, {[key]: value = 1}: (number | undefined)[]) { return value; }',
+		},
+		{
 			code: 'declare const key: string; const fn = ({[key]: value}: Record<string, number | undefined>) => value ?? 1;',
 			output: 'declare const key: string; const fn = ({[key]: value = 1}: Record<string, number | undefined>) => value;',
 		},
@@ -355,6 +363,8 @@ test({
 });
 
 const incompatibleResultCases = [
+	'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
+	'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
 	'function read(fallback: {readonly size: number}, options?: {size: number}) { return options ?? fallback; }',
 	'function run(fallback: (value: number, label?: string) => void, callback?: (value: number) => void) { (callback ?? fallback)(1, "label"); }',
 	'type Base = {size: number}; type Detail = {size: number; label: string}; function read(fallback: Base, value?: Base | Detail | string) { return value ?? fallback; }',
@@ -630,6 +640,10 @@ test({
 
 const destructuredParameterAssignments = [
 	{
+		code: 'const key = 1; function fn({[key]: count}: readonly (number | undefined)[]) { count ??= 0; return count; }',
+		output: 'const key = 1; function fn({[key]: count = 0}: readonly (number | undefined)[]) { return count; }',
+	},
+	{
 		code: 'function fn({count}: {count?: number} = {}) { count ??= 1; return count; }',
 		output: 'function fn({count = 1}: {count?: number} = {}) { return count; }',
 	},
@@ -880,8 +894,6 @@ test({
 		'function fn<Value>(name: string, repo?: Value) { return repo ?? name; }',
 		'function fn(name: string | number, repo?: number) { if (typeof name === "number") { return repo ?? name; } return 0; }',
 		'function fn(name?: number, repo?: number) { return repo ?? name; }',
-		'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
-		'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
 		'function fn(name: number | undefined, repo: number | undefined): number { console.log(repo ?? name); if (typeof name === "number") { return repo ?? name; } return 0; }',
 	].map(code => typeAware(code)),
 	invalid: [],
@@ -1109,33 +1121,24 @@ const typeAwareConfig = {
 	rules: {[`unicorn/${ruleId}`]: 'error'},
 };
 
-const getTypeAwareMessages = code => new Linter().verify(code, typeAwareConfig, {filename: 'file.ts'});
+const lintWithTypeInformation = code => new Linter().verifyAndFix(code, typeAwareConfig, {filename: 'file.ts'});
 
 nodeTest('overlapping parameter fixes preserve the signature across ESLint passes', t => {
 	const code = 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }';
-	const {output, messages} = new Linter().verifyAndFix(code, typeAwareConfig, {filename: 'file.ts'});
+	const {output, messages} = lintWithTypeInformation(code);
 	t.assert.deepStrictEqual(messages, []);
 	t.assert.strictEqual(output, 'function fn(count: number = 0, suffix: string = "!") { return [count, suffix]; }');
 	t.assert.strictEqual(getTypeScriptDeclaration(t, output), getTypeScriptDeclaration(t, code));
 });
 
-nodeTest('incompatible transformations are not reported', t => {
-	const codes = [
-		'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
-		'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
-		...incompatibleResultCases,
-		...nullableFallbackCases,
-	];
-	for (const code of codes) {
+// eslint-disable-next-line node-test/require-assertion -- `getTypeScriptDeclaration()` asserts that the original code compiles.
+nodeTest('examples with incompatible defaults compile before linting', t => {
+	for (const code of [...incompatibleResultCases, ...nullableFallbackCases]) {
 		getTypeScriptDeclaration(t, code);
-		t.assert.deepStrictEqual(getTypeAwareMessages(code), []);
 	}
-});
 
-nodeTest('any types cannot change inferred call signatures or return types', t => {
 	for (const code of anyTypeCases) {
 		getTypeScriptDeclaration(t, code, {noImplicitAny: false});
-		t.assert.deepStrictEqual(getTypeAwareMessages(code), []);
 	}
 
 	const code = 'function fn(repo) { return repo ?? 3; } fn("text");';
@@ -1144,9 +1147,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 	});
 });
 
-nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
+nodeTest('autofixes preserve TypeScript declarations and leave no reports', t => {
 	const codes = [
-		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
 		...destructuredParameterAssignments.map(({code}) => code),
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
@@ -1168,36 +1170,47 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(repo?: number) { return repo ?? -1; }',
 		'function fn(repo?: number) { repo ??= 0; return repo; }',
 		'function fn(flag?: boolean) { flag ??= false; return flag; }',
-		'function fn(flag?: boolean | undefined) { flag ??= false; return flag; }',
 		'function fn(value?: boolean, ...items: string[]) { value ||= false; return value ? items : []; }',
 		'function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }',
 		'const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];',
 		'const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";',
 		'const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
-		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
-		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
-		'const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;',
-		'function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }',
-		...['string', 'unknown', 'any'].map(constraint => `function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
-		'function fn<Value>([name, repo]: [Value, Value?]): Value { return repo ?? name; }',
-		'const options: {fallback: string; repo?: string} = {fallback: "name"}; const {fallback, repo} = options; const output: string = repo ?? fallback;',
+		'function fn<Value extends string>(name: Value, repo?: Value) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; class Foo { set value({name, repo}: {name: string; repo?: string}) { consume(repo ?? name); } }',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
+	];
+	for (const code of codes) {
+		const {fixed, output, messages} = lintWithTypeInformation(code);
+		t.assert.ok(fixed, code);
+		t.assert.deepStrictEqual(messages, [], code);
+		t.assert.strictEqual(getTypeScriptDeclaration(t, output), getTypeScriptDeclaration(t, code), code);
+	}
+});
+
+nodeTest('suggestions type-check and require manual application', t => {
+	const codes = [
+		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
+		'function fn(flag?: boolean | undefined) { flag ??= false; return flag; }',
+		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
+		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
+		'const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;',
+		'function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }',
+		...['unknown', 'any'].map(constraint => `function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
+		'function fn<Value>([name, repo]: [Value, Value?]): Value { return repo ?? name; }',
+		'const options: {fallback: string; repo?: string} = {fallback: "name"}; const {fallback, repo} = options; const output: string = repo ?? fallback;',
 		'const fn: (name: boolean, repo?: string | boolean) => string | boolean = (name, repo) => { const result = repo ?? name; return result; }; fn(true, "text");',
 	];
 	for (const code of codes) {
-		const before = getTypeScriptDeclaration(t, code);
-		const messages = getTypeAwareMessages(code);
+		getTypeScriptDeclaration(t, code);
+		const {fixed, messages} = lintWithTypeInformation(code);
+		t.assert.strictEqual(fixed, false, code);
 		t.assert.strictEqual(messages.length, 1, code);
-		const fix = messages[0].fix ?? messages[0].suggestions?.[0]?.fix;
+		const fix = messages[0].suggestions?.[0]?.fix;
 		t.assert.ok(fix, code);
 		const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
-		const after = getTypeScriptDeclaration(t, output);
-		if (messages[0].fix) {
-			t.assert.strictEqual(after, before, code);
-		}
+		getTypeScriptDeclaration(t, output);
 	}
 });
 

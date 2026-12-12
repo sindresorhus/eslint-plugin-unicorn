@@ -54,11 +54,6 @@ const isSameDefaultValue = (left, right) => {
 	return Object.is(getStaticDefaultValue(left), getStaticDefaultValue(right));
 };
 
-const usesLogicalOr = expression => {
-	const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
-	return operator === '||' || operator === '||=';
-};
-
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
 const canChangeFalsyValue = (types, defaultValueType, checker) => {
@@ -120,25 +115,22 @@ const getDestructuringPattern = (binding, context, checker) => {
 	let pattern;
 	let {parent} = binding;
 	while (parent.type === 'Property' || parent.type === 'ArrayPattern') {
-		if (parent.type === 'ArrayPattern') {
-			// Require a uniform array element type. Tuple positions can change after .shift() without the type changing.
-			pattern = parent;
-			if (!checker.isArrayType(sourceCode.parserServices.getTypeAtLocation(pattern))) {
-				return;
-			}
-		} else {
-			// Avoid dynamic keys and tuple indexes.
+		pattern = parent.type === 'Property' ? parent.parent : parent;
+		const type = sourceCode.parserServices.getTypeAtLocation(pattern);
+		// Avoid dynamic keys and tuple indexes. Both [value] and {0: value} need a uniform element type because .shift() can change tuple positions without changing the type.
+		const isArray = checker.isArrayType(type);
+		if (parent.type === 'Property') {
 			const name = getStaticPropertyName(parent, context, sourceCode.getScope(parent));
-			if (name === undefined || /^\d+$/.test(name)) {
+			if (name === undefined || (!isArray && /^\d+$/.test(name))) {
 				return;
 			}
 
 			// A default on a discriminant can prevent TypeScript from narrowing the other properties.
-			pattern = parent.parent;
-			const type = sourceCode.parserServices.getTypeAtLocation(pattern);
 			if ((checker.getBaseConstraintOfType(type) ?? type).isUnion()) {
 				return;
 			}
+		} else if (!isArray) {
+			return;
 		}
 
 		parent = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.parent : pattern.parent;
@@ -271,7 +263,8 @@ const create = context => {
 			const bindingTypes = getUnionMembers(bindingType);
 			const constraint = checker.getBaseConstraintOfType(bindingType);
 			const possibleTypes = constraint ? [...bindingTypes, ...getUnionMembers(constraint)] : bindingTypes;
-			const logicalOr = usesLogicalOr(expression);
+			const {operator} = defaultValue.parent;
+			const logicalOr = operator === '||' || operator === '||=';
 			// Defaults retain falsy values that logical OR can replace with a different value.
 			if (logicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 				return 'skip';
@@ -512,7 +505,7 @@ const create = context => {
 	}
 
 	context.on('AssignmentExpression', node => {
-		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {
+		if (node.parent.type === 'ExpressionStatement') {
 			return getDefaultParameterProblem(node.parent);
 		}
 	});
