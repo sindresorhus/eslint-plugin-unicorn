@@ -387,8 +387,72 @@ test({
 	],
 });
 
+test({
+	valid: [
+		'const fn = value => value == undefined ? 1 : value;',
+		'const fn = value => value !== null ? value : 1;',
+		'const fn = value => value === undefined ? value : 1;',
+		'const fn = (undefined, value) => value === undefined ? 1 : value;',
+		'const fn = value => value === undefined ? getValue() : value;',
+		'const fn = value => [value, value === undefined ? 1 : value];',
+		'const fn = value => delete (value === undefined ? 1 : value);',
+		'const fn = items => () => items === undefined ? [] : items;',
+		{code: 'const fn = value => value === undefined ? 1 : value;', options: [{checkFallbackExpressions: false}]},
+		'function run(callback) { function noop() {} return callback ?? noop; }',
+		{code: 'function noop() {} function run(callback) { return callback ?? noop; }', languageOptions: {sourceType: 'script'}},
+		typeAware('function fallback() { return 1; } function run(callback?: typeof fallback) { Object.assign(globalThis, {fallback: () => 2}); return (callback ?? fallback)(); }'),
+		'function noop() {} function run(callback) { return callback ?? noop; } noop = other;',
+		'function noop() {} function change() { eval("noop = other"); } function run(callback) { return callback ?? noop; }',
+	],
+	invalid: [
+		{
+			code: 'const fn = value => send(value === undefined ? -1 : value);',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'const fn = (value = -1) => send(value);'}],
+			}],
+		},
+		{
+			code: 'const fn = value => ready ? value ?? 1 : value ?? 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (value = 1) => ready ? value : value;'}],
+			}],
+		},
+		{
+			code: 'const {items} = options; use(items !== undefined ? items : []);',
+			errors: [{
+				messageId: 'preferDestructuringDefaultOverFallback',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'const {items = []} = options; use(items);'}],
+			}],
+		},
+		{
+			code: 'const fn = value => value === undefined ? /* keep */ 1 : value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: 0}],
+		},
+		{
+			...typeAware('function fn(options: {size: number}, size?: number | null) { return size === undefined ? options.size : size; }'),
+			output: 'function fn(options: {size: number}, size: number | null = options.size) { return size; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { const result = value !== undefined ? value : 1 as const\n[0]; return result; }'),
+			output: 'function fn(value: number = 1 as const) { const result = value;\n[0]; return result; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			code: 'function run(callback) { return callback || noop; } function noop() {}',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function run(callback = noop) { return callback; } function noop() {}'}],
+			}],
+		},
+	],
+});
+
 const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	'function fn(value?: string) { return value === undefined ? 1 : value; }',
 	'function read<T extends string | undefined>(fallback: T, {value}: {value?: T}): T { if (value === undefined) { value = fallback; } return value; }',
 	'function read<T extends string | undefined>(fallback: NonNullable<T>, [value]: [T?]): T { if (value === undefined) { value = fallback; } return value; }',
 	'function read<T extends string | undefined>(fallback: T, input: {value?: T}): T { const {value} = input; return value ?? fallback; }',
@@ -1087,6 +1151,9 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'export function run(callback?: typeof noop) { callback ??= noop; callback(); } function noop() {}',
+		'function fn(options: {size: number}, size?: number | null) { return size === undefined ? options.size : size; }',
+		'function fn({items}: {items?: string[]}) { return items !== undefined ? items : []; }',
 		'function read<T extends string | undefined>(fallback: T, value?: T): T { if (value === undefined) { value = fallback; } return value; }',
 		'function read<T extends string>(fallback: T, {value}: {value?: T}): T { if (value === undefined) { value = fallback; } return value; }',
 		'function fn(value?: number) { if (value === undefined) { value = 1; } return value; }',

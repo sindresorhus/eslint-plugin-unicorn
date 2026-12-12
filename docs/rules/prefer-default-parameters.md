@@ -38,7 +38,7 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks can be literals (including nested arrays and objects), earlier parameters, earlier bindings in the same destructuring pattern, or earlier `const` bindings. Names must resolve to the same binding at the declaration and the read.
+Fallbacks can be literals (including nested arrays and objects), module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
 
 For fallback reads, every use must have the same operator and fallback, and neither binding may be reassigned. To avoid sharing an instance, the rule only moves array, object, and regular expression literals if the fallback runs at most once per binding.
 
@@ -57,7 +57,7 @@ Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest
 Type: `boolean`\
 Default: `true`
 
-Whether to check `||` and `??` fallback reads of parameters and destructured variables. Parameter reassignments are always checked.
+Whether to check fallback reads using `||`, `??`, or a ternary like `value === undefined ? 1 : value`. Parameter reassignments are always checked.
 
 The following examples pass with `checkFallbackExpressions: false`.
 

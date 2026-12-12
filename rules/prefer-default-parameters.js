@@ -117,6 +117,8 @@ const isReadAtMostOnce = (expression, variable) => {
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
+const isGlobalUndefined = (node, context) => isUndefined(node) && isGlobalIdentifier(node, context);
+
 const isSameFallback = (left, right) => {
 	if (left.type === 'Identifier') {
 		return isSameIdentifier(left, right);
@@ -124,6 +126,52 @@ const isSameFallback = (left, right) => {
 
 	const value = getPrimitiveLiteralValue(left);
 	return value !== undefined && Object.is(value, getPrimitiveLiteralValue(right));
+};
+
+const getFallbackReads = (references, context) => {
+	const [{identifier: first}, second] = references;
+	const firstExpression = first.parent;
+
+	// A single conditional reads the binding twice, once in the test and once in the non-default branch.
+	if (firstExpression.type === 'BinaryExpression') {
+		const {parent: expression, left, right, operator} = firstExpression;
+		if (
+			references.length !== 2
+			|| expression.type !== 'ConditionalExpression'
+			|| expression.test !== firstExpression
+			|| left !== first
+			|| !isGlobalUndefined(right, context)
+		) {
+			return;
+		}
+
+		if (operator === '===' && expression.alternate === second.identifier) {
+			return [{identifier: first, expression, defaultValue: expression.consequent}];
+		}
+
+		if (operator === '!==' && expression.consequent === second.identifier) {
+			return [{identifier: first, expression, defaultValue: expression.alternate}];
+		}
+
+		return;
+	}
+
+	const reads = [];
+	for (const {identifier} of references) {
+		const expression = identifier.parent;
+		if (
+			!isFallbackExpression(expression)
+			|| expression.left !== identifier
+			|| expression.operator !== firstExpression.operator
+			|| (expression !== firstExpression && !isSameFallback(expression.right, firstExpression.right))
+		) {
+			return;
+		}
+
+		reads.push({identifier, expression, defaultValue: expression.right});
+	}
+
+	return reads;
 };
 
 const getDefaultValue = ({left, right, operator}) => {
@@ -251,6 +299,9 @@ const create = context => {
 	const {sourceCode} = context;
 	const isTypeScriptParser = Boolean(sourceCode.parserServices?.esTreeNodeToTSNodeMap);
 
+	// ESLint can parse a file as a module even when TypeScript treats its declarations as globals.
+	const isTypeScriptGlobalScript = () => Boolean(sourceCode.parserServices?.program) && !sourceCode.parserServices.getSymbolAtLocation?.(sourceCode.ast);
+
 	function * fixDefaultBinding(fixer, binding, defaultValue) {
 		// The opening parenthesis in `rows.map(items => …)` belongs to the call.
 		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
@@ -332,10 +383,10 @@ const create = context => {
 		}
 
 		// Other files can read a script's global binding without applying the fallback.
-		return type === 'Parameter' || node.parent.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(node.parent.parent));
+		return type === 'Parameter' || node.parent.parent.type !== 'Program' || !isTypeScriptGlobalScript();
 	};
 
-	const getEarlierBinding = (fallback, variable) => {
+	const getFallbackBinding = (fallback, variable) => {
 		if (fallback.type !== 'Identifier') {
 			return;
 		}
@@ -356,6 +407,17 @@ const create = context => {
 			const earlier = sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
 				&& !hasDirectEval(fallbackVariable.scope.block, context);
 			return earlier ? definition.name : undefined;
+		}
+
+		// Module functions are hoisted. Parameter defaults cannot see functions declared in the body.
+		if (
+			definition.node.type === 'FunctionDeclaration'
+			&& fallbackVariable.scope.type === 'module'
+			&& definition.node !== target.node
+			&& !isTypeScriptGlobalScript()
+			&& !hasDirectEval(fallbackVariable.scope.block, context)
+		) {
+			return definition.name;
 		}
 
 		// Parameter defaults cannot see declarations in the function body. Only accept constants initialized before the target.
@@ -391,7 +453,7 @@ const create = context => {
 			return false;
 		}
 
-		if (member.type !== 'ThisExpression' && !getEarlierBinding(member, variable)) {
+		if (member.type !== 'ThisExpression' && !getFallbackBinding(member, variable)) {
 			return false;
 		}
 
@@ -405,7 +467,7 @@ const create = context => {
 
 	const getDefaultValueDeclaration = (fallback, expression, variable) => {
 		if (fallback.type === 'Identifier') {
-			return getEarlierBinding(fallback, variable);
+			return getFallbackBinding(fallback, variable);
 		}
 
 		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.
@@ -446,14 +508,13 @@ const create = context => {
 				}
 
 				// A nullable fallback can keep null in the result type even though it replaces the binding's null.
-				const isGuard = expression.type === 'IfStatement';
-				const preservesNull = isGuard || defaultValueType.intrinsicName === 'null';
+				const preservesNull = ['IfStatement', 'ConditionalExpression'].includes(expression.type) || defaultValueType.intrinsicName === 'null';
 				if (!preservesNull && possibleTypes.some(member => member.intrinsicName === 'null')) {
 					return 'skip';
 				}
 
 				// A strict undefined check already has the semantics of a default. The assignment alone only describes the missing-value branch.
-				const expressionType = isGuard ? bindingType : sourceCode.parserServices.getTypeAtLocation(expression);
+				const expressionType = expression.type === 'IfStatement' ? bindingType : sourceCode.parserServices.getTypeAtLocation(expression);
 				if (!isFunction(binding.parent) && canWidenDestructuredType(bindingTypes, expressionType, checker)) {
 					return 'skip';
 				}
@@ -517,44 +578,38 @@ const create = context => {
 
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
-		const expressions = references.map(reference => reference.identifier.parent);
-		const [firstExpression] = expressions;
-		if (expressions.some((expression, index) =>
-			!isFallbackExpression(expression)
-			|| expression.left !== references[index].identifier
-			|| expression.operator !== firstExpression.operator
-			// Deleting a bare identifier is a syntax error in strict mode.
-			|| getOutermostTypeScriptExpression(expression).parent.operator === 'delete'
-			|| (index > 0 && !isSameFallback(expression.right, firstExpression.right)),
-		)) {
+		const reads = getFallbackReads(references, context);
+		// Deleting a bare identifier is a syntax error in strict mode.
+		if (!reads || reads.some(({expression}) => getOutermostTypeScriptExpression(expression).parent.operator === 'delete')) {
 			return;
 		}
 
-		const actions = expressions.map(expression => getDefaultValueAction(variable, expression.right, expression));
+		const actions = reads.map(({expression, defaultValue}) => getDefaultValueAction(variable, defaultValue, expression));
 		if (actions.includes('skip')) {
 			return;
 		}
 
 		// Replacing multiple reads can introduce new control-flow narrowing.
 		const canAutofix = actions.length === 1 && actions[0] === 'fix';
+		const suggestion = reads[0].expression.type === 'ConditionalExpression' ? MESSAGE_ID_SUGGEST_GUARD : MESSAGE_ID_SUGGEST_DECLARATION;
 		return {
 			node: binding,
 			messageId: binding.parent === node ? MESSAGE_ID_PARAMETER_FALLBACK : MESSAGE_ID_DESTRUCTURING_FALLBACK,
-			...getEdit(canAutofix, MESSAGE_ID_SUGGEST_DECLARATION, function * (fixer, {abort}) {
-				if (expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)) {
+			...getEdit(canAutofix, suggestion, function * (fixer, {abort}) {
+				if (reads.some(({expression}) => sourceCode.getCommentsInside(expression).length > 0)) {
 					return abort();
 				}
 
-				yield fixDefaultBinding(fixer, binding, firstExpression.right);
-				for (const expression of expressions) {
+				yield fixDefaultBinding(fixer, binding, reads[0].defaultValue);
+				for (const {identifier, expression} of reads) {
 					if (!isParenthesized(expression, context)) {
 						yield fixSpaceAroundKeyword(fixer, expression, context);
 					}
 
 					// Removing `as const` can turn the next statement or class member into a call, property access, or tagged template.
-					const needsSeparator = expression.right.type === 'TSAsExpression'
+					const needsSeparator = (expression.alternate ?? expression.right).type === 'TSAsExpression'
 						&& ['(', '[', '`'].includes(sourceCode.getTokenAfter(expression)?.value[0]);
-					yield fixer.replaceText(expression, sourceCode.getText(expression.left) + (needsSeparator ? ';' : ''));
+					yield fixer.replaceText(expression, sourceCode.getText(identifier) + (needsSeparator ? ';' : ''));
 				}
 			}),
 		};
@@ -634,7 +689,7 @@ const create = context => {
 	context.on('IfStatement', node => {
 		const {test, consequent, alternate} = node;
 		// Only a strict check against the global `undefined` preserves null and every other falsy value.
-		if (alternate || test.operator !== '===' || !isUndefined(test.right) || !isGlobalIdentifier(test.right, context)) {
+		if (alternate || test.operator !== '===' || !isGlobalUndefined(test.right, context)) {
 			return;
 		}
 
