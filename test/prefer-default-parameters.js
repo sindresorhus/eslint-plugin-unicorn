@@ -193,7 +193,10 @@ test({
 });
 
 test({
-	valid: [],
+	valid: [
+		typeAware('function fn(input: {count?: number}) { let {count} = input; count = undefined; return count ?? 0; }'),
+		typeAware('function fn(input: {name: string; label?: string}) { let {name, label} = input; name = "changed"; return label ?? name; }'),
+	],
 	invalid: [
 		{
 			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
@@ -218,6 +221,26 @@ test({
 		{
 			...typeAware('function fn(options: {count?: number}) { const {count} = options; return count ?? 0; }'),
 			output: 'function fn(options: {count?: number}) { const {count = 0} = options; return count; }',
+		},
+		{
+			...typeAware('export {}; let {count}: {count?: number} = {}; use(count ?? 0);'),
+			output: 'export {}; let {count = 0}: {count?: number} = {}; use(count);',
+		},
+		{
+			...typeAware('function fn(input: {count?: number; index: number}) { let {count, index} = input; index++; return [count ?? 0, index]; }'),
+			output: 'function fn(input: {count?: number; index: number}) { let {count = 0, index} = input; index++; return [count, index]; }',
+		},
+		{
+			...typeAware('function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }'),
+			output: 'function fn([, label = "none"]: readonly (string | undefined)[]) { return label; }',
+		},
+		{
+			...typeAware('function fn(input: (boolean | undefined)[]) { const [enabled] = input; return enabled || false; }'),
+			output: 'function fn(input: (boolean | undefined)[]) { const [enabled = false] = input; return enabled; }',
+		},
+		{
+			...typeAware('function fn({counts: [count] = []}: {counts?: (number | undefined)[]}) { return count ?? 0; }'),
+			output: 'function fn({counts: [count = 0] = []}: {counts?: (number | undefined)[]}) { return count; }',
 		},
 		{
 			...typeAware('const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";'),
@@ -285,7 +308,9 @@ test({
 			output: 'export {}; declare const pair: [number | undefined, number | null]; pair.shift(); const [count = 0] = pair; use(count);',
 		},
 		{code: 'const {count}: {count?: number} = {}; use(count ?? 0);', output: 'const {count = 0}: {count?: number} = {}; use(count);'},
-		{code: 'export {}; let {count}: {count?: number} = {}; use(count ?? 0);', output: 'export {}; let {count = 0}: {count?: number} = {}; use(count);'},
+		{code: 'let {count}: {count?: number} = {}; use(count ?? 0);', output: 'let {count = 0}: {count?: number} = {}; use(count);'},
+		{code: 'function fn([count]: Iterable<number | undefined>) { return count ?? 0; }', output: 'function fn([count = 0]: Iterable<number | undefined>) { return count; }'},
+		{code: 'function fn([{count}]: [{count?: number}]) { return count ?? 0; }', output: 'function fn([{count = 0}]: [{count?: number}]) { return count; }'},
 		{code: 'const fn = <T>({fallback, value}: {fallback: T; value?: T}) => value ?? fallback;', output: 'const fn = <T>({fallback, value = fallback}: {fallback: T; value?: T}) => value;'},
 		{code: 'const fn = ({count}: {count?: number}) => count ?? /* keep */ 0;'},
 	].map(({code, output}) => ({
@@ -494,6 +519,10 @@ test({
 		{
 			...typeAware('const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];'),
 			output: 'const fn = (count: number = 0, suffix?: string) => [count, suffix];',
+		},
+		{
+			...typeAware('function fn(value?: number, ...items: [label?: string, ...string[]]) { return value ?? 1; }'),
+			output: 'function fn(value: number = 1, ...items: [label?: string, ...string[]]) { return value; }',
 		},
 		{
 			...typeAware('class Example { constructor(value?: number, public suffix = "!") { use(value ?? 1); } }'),
@@ -1053,6 +1082,10 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
+		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
+		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
+		'function fn([, label]: readonly (string | undefined)[]) { return label ?? "none"; }',
+		'function fn({counts: [count] = []}: {counts?: (number | undefined)[]}) { return count ?? 0; }',
 		'function fn(value?: string) { const result = value ?? "none" as const\n[0]; return result; }',
 		'const fn = (value?: "on" | "off") => value ?? "on" as const;',
 		'const fn = ({count}: {count?: number}) => count ?? <const>+1;',

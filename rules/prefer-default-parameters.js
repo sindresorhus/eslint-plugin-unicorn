@@ -114,29 +114,36 @@ const canAutofixType = (type, logicalOr, checker) => {
 	);
 };
 
-const getObjectPattern = (binding, context, checker) => {
-	let pattern = binding;
-	let property = binding.parent;
-	while (property.type === 'Property') {
-		// Avoid dynamic keys and tuple indexes. Tuple positions can change after .shift() without the type changing.
-		const name = getStaticPropertyName(property, context, context.sourceCode.getScope(property));
-		if (name === undefined || /^\d+$/.test(name)) {
-			return;
+const getDestructuringPattern = (binding, context, checker) => {
+	const {sourceCode} = context;
+	let pattern;
+	let {parent} = binding;
+	while (parent.type === 'Property' || parent.type === 'ArrayPattern') {
+		if (parent.type === 'ArrayPattern') {
+			// Require a uniform array element type. Tuple positions can change after .shift() without the type changing.
+			pattern = parent;
+			if (!checker.isArrayType(sourceCode.parserServices.getTypeAtLocation(pattern))) {
+				return;
+			}
+		} else {
+			// Avoid dynamic keys and tuple indexes.
+			const name = getStaticPropertyName(parent, context, sourceCode.getScope(parent));
+			if (name === undefined || /^\d+$/.test(name)) {
+				return;
+			}
+
+			// A default on a discriminant can prevent TypeScript from narrowing the other properties.
+			pattern = parent.parent;
+			const type = sourceCode.parserServices.getTypeAtLocation(pattern);
+			if ((checker.getBaseConstraintOfType(type) ?? type).isUnion()) {
+				return;
+			}
 		}
 
-		// A default on a discriminant can prevent TypeScript from narrowing the other properties.
-		pattern = property.parent;
-		const type = context.sourceCode.parserServices.getTypeAtLocation(pattern);
-		if ((checker.getBaseConstraintOfType(type) ?? type).isUnion()) {
-			return;
-		}
-
-		property = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.parent : pattern.parent;
+		parent = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.parent : pattern.parent;
 	}
 
-	if (pattern.type === 'ObjectPattern') {
-		return pattern;
-	}
+	return pattern;
 };
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
@@ -314,8 +321,11 @@ const create = context => {
 
 			// A rest tuple can have required elements. TypeScript then emits a required parameter in place of the optional one.
 			const lastParameter = parent.params.at(-1);
-			if (lastParameter.type === 'RestElement' && checker.isTupleType(sourceCode.parserServices.getTypeAtLocation(lastParameter))) {
-				return false;
+			if (lastParameter.type === 'RestElement') {
+				const restType = sourceCode.parserServices.getTypeAtLocation(lastParameter);
+				if (checker.isTupleType(restType) && restType.target.minLength > 0) {
+					return false;
+				}
 			}
 
 			// Returning the defaulted parameter or a comparison can introduce an inferred type predicate. TypeScript excludes parameters declared as boolean, but not boolean | undefined.
@@ -328,7 +338,7 @@ const create = context => {
 			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
 		}
 
-		const pattern = getObjectPattern(binding, context, checker);
+		const pattern = getDestructuringPattern(binding, context, checker);
 		if (!pattern) {
 			return false;
 		}
@@ -336,8 +346,7 @@ const create = context => {
 		if (pattern.parent.type === 'VariableDeclarator') {
 			const declaration = pattern.parent.parent;
 			// Other files can read a script's global bindings without applying the fallback.
-			return declaration.kind === 'const'
-				&& (declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent)));
+			return declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent));
 		}
 
 		// Adding a default can make an inferred parameter property optional.
