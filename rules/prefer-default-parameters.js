@@ -1,11 +1,13 @@
-import {findVariable} from '@eslint-community/eslint-utils';
+import {findVariable, isArrowToken} from '@eslint-community/eslint-utils';
 import {functionTypes, getStaticStringValue, isFunction} from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import {
-	getVisitorChildNodes,
+	containsNode,
+	getStaticPropertyName,
 	hasWriteAfterInitialization,
 	isParenthesized,
 	isTypeScriptSource,
+	isUnknownType,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -39,6 +41,25 @@ const usesLogicalOr = expression => {
 	return operator === '||' || operator === '||=';
 };
 
+const canChangeFalsyValue = (types, defaultValueType, checker) => {
+	const falsyTypes = [
+		checker.getFalseType(),
+		checker.getNumberLiteralType(0),
+		checker.getStringLiteralType(''),
+		checker.getBigIntLiteralType({negative: false, base10Value: '0'}),
+	];
+
+	return types.some(member =>
+		// NaN has no literal type, so check any type that admits arbitrary numbers.
+		checker.isTypeAssignableTo(checker.getNumberType(), member)
+		|| falsyTypes.some(falsyType =>
+			// A string enum member can be assignable to '' even though '' is not assignable to the enum.
+			(checker.isTypeAssignableTo(falsyType, member) || checker.isTypeAssignableTo(member, falsyType))
+			&& !checker.isTypeAssignableTo(defaultValueType, falsyType),
+		),
+	);
+};
+
 const hasSingleReadAfterAssignment = (variable, assignment) => {
 	// Skip both occurrences in `value = value ?? fallback`. The parameter must still be used after removing the assignment.
 	const remainingReferences = variable.references.slice(assignment.operator === '=' ? 2 : 1);
@@ -64,19 +85,24 @@ const canAutofixType = (type, expression, checker) => {
 	return type.types.every(member => member.intrinsicName === 'undefined' || canKeepValue(member));
 };
 
-const getObjectPattern = binding => {
+const getObjectPattern = (binding, context, checker) => {
 	let pattern = binding;
-	while (pattern.parent.type === 'Property') {
-		const {key, computed} = pattern.parent;
+	let property = binding.parent;
+	while (property.type === 'Property') {
 		// Avoid dynamic keys and tuple indexes. Tuple positions can change after .shift() without the type changing.
-		if (computed || key.type !== 'Identifier') {
-			const name = getStaticStringValue(key);
-			if (name === undefined || /^\d+$/.test(name)) {
-				return;
-			}
+		const name = getStaticPropertyName(property, context);
+		if (name === undefined || /^\d+$/.test(name)) {
+			return;
 		}
 
-		pattern = pattern.parent.parent;
+		// A default on a discriminant can prevent TypeScript from narrowing the other properties.
+		pattern = property.parent;
+		const type = context.sourceCode.parserServices.getTypeAtLocation(pattern);
+		if ((checker.getBaseConstraintOfType(type) ?? type).isUnion()) {
+			return;
+		}
+
+		property = pattern.parent.type === 'AssignmentPattern' ? pattern.parent.parent : pattern.parent;
 	}
 
 	if (pattern.type === 'ObjectPattern') {
@@ -116,39 +142,7 @@ const callLikeExpressionTypes = new Set([
 	'TaggedTemplateExpression',
 ]);
 
-const containsCallExpression = (sourceCode, node) => {
-	if (callLikeExpressionTypes.has(node.type)) {
-		return true;
-	}
-
-	return getVisitorChildNodes(node, sourceCode.visitorKeys).some(child => containsCallExpression(sourceCode, child));
-};
-
-const hasSideEffects = (sourceCode, function_, node) => {
-	for (const element of function_.body.body) {
-		if (element === node) {
-			break;
-		}
-
-		// A call before the assignment can have side effects.
-		if (containsCallExpression(sourceCode, element)) {
-			return true;
-		}
-	}
-
-	return false;
-};
-
-const needsParentheses = (sourceCode, function_) => {
-	if (function_.type !== 'ArrowFunctionExpression' || function_.params.length > 1) {
-		return false;
-	}
-
-	const [parameter] = function_.params;
-	const before = sourceCode.getTokenBefore(parameter);
-
-	return !before || before.value !== '(';
-};
+const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
 
 /**
 @param {import('eslint').Rule.RuleFixer} fixer
@@ -181,61 +175,42 @@ const create = context => {
 		const name = sourceCode.getText(sourceCode.getFirstToken(binding));
 		const annotation = binding.typeAnnotation ? sourceCode.getText(binding.typeAnnotation) : '';
 		const replacement = `${name}${annotation} = ${sourceCode.getText(defaultValue)}`;
-		return isFunction(binding.parent) && needsParentheses(sourceCode, binding.parent) ? `(${replacement})` : replacement;
+		// The opening parenthesis before a bare arrow parameter can belong to the enclosing call.
+		return isArrowToken(sourceCode.getTokenAfter(binding)) ? `(${replacement})` : replacement;
 	};
 
 	const getDefaultAction = (binding, defaultValue, expression) => withTypeInformation(
 		binding.typeAnnotation?.typeAnnotation ?? binding,
 		context,
-		({type, checker}) => {
+		({type: declaredType, checker}) => {
 			const defaultValueDeclaration = defaultValue.type === 'Identifier'
 				? findVariable(sourceCode.getScope(defaultValue), defaultValue).defs[0].name
 				: defaultValue;
 			const defaultValueType = sourceCode.parserServices.getTypeAtLocation(defaultValueDeclaration);
 			const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
-			// Defaults can narrow inferred signatures when a binding or fallback has type any.
-			if (bindingType.intrinsicName === 'any' || defaultValueType.intrinsicName === 'any') {
+			// Defaults can narrow inferred signatures when a binding or fallback has type any or unknown.
+			if (isUnknownType(bindingType) || isUnknownType(defaultValueType)) {
 				return 'skip';
 			}
 
 			const bindingTypes = bindingType.isUnion() ? bindingType.types : [bindingType];
 			const bindingConstraint = checker.getBaseConstraintOfType(bindingType) ?? bindingType;
 			const bindingConstraintTypes = bindingConstraint.isUnion() ? bindingConstraint.types : [bindingConstraint];
+			const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
 			// Defaults retain falsy values that logical OR can replace with a different value.
-			if (
-				usesLogicalOr(expression)
-				&& [...bindingTypes, ...bindingConstraintTypes].some(member =>
-					// NaN has no literal type, so check any type that admits arbitrary numbers.
-					checker.isTypeAssignableTo(checker.getNumberType(), member)
-					|| [
-						checker.getFalseType(),
-						checker.getNumberLiteralType(0),
-						checker.getStringLiteralType(''),
-						checker.getBigIntLiteralType({negative: false, base10Value: '0'}),
-					].some(falsyType =>
-						checker.isTypeAssignableTo(falsyType, member)
-						&& !checker.isTypeAssignableTo(defaultValueType, falsyType),
-					),
-				)
-			) {
+			if (usesLogicalOr(expression) && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 				return 'skip';
 			}
 
 			// A nullable fallback can keep null in the result type even though it replaces the binding's null.
-			if (
-				defaultValueType.intrinsicName !== 'null'
-				&& (
-					bindingTypes.some(member => member.intrinsicName === 'null' || member.intrinsicName === 'unknown')
-					|| bindingConstraintTypes.some(member => member.intrinsicName === 'null')
-				)
-			) {
+			if (defaultValueType.intrinsicName !== 'null' && possibleTypes.some(member => member.intrinsicName === 'null')) {
 				return 'skip';
 			}
 
 			const expressionType = sourceCode.parserServices.getTypeAtLocation(expression);
 			// A declaration default cannot rely on type narrowing at a fallback read.
 			if (
-				!checker.isTypeAssignableTo(defaultValueType, type)
+				!checker.isTypeAssignableTo(defaultValueType, declaredType)
 				|| !checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
 				|| !checker.isTypeAssignableTo(defaultValueType, expressionType)
 				// Defaults replace undefined, but retain other values narrowed away by the fallback.
@@ -248,7 +223,7 @@ const create = context => {
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
 				|| !canAutofixType(bindingType, expression, checker)
-				|| !canAutofixBinding(binding, type, checker)
+				|| !canAutofixBinding(binding, declaredType, checker)
 			) {
 				return 'suggest';
 			}
@@ -289,7 +264,7 @@ const create = context => {
 			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
 		}
 
-		const pattern = getObjectPattern(binding);
+		const pattern = getObjectPattern(binding, context, checker);
 		if (!pattern) {
 			return false;
 		}
@@ -429,9 +404,10 @@ const create = context => {
 		}
 
 		// Skip assignments that follow a parameter reference or a call with possible side effects.
+		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
 		if (
-			hasSideEffects(sourceCode, currentFunction, node)
-			|| references[0].identifier !== left
+			references[0].identifier !== left
+			|| precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression))
 		) {
 			return;
 		}

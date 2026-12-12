@@ -9,6 +9,26 @@ const {test, rule, ruleId} = getTester(import.meta);
 
 test({
 	valid: [],
+	invalid: [
+		{
+			code: 'items.map(value => value ?? 0);',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'items.map((value = 0) => value);'}],
+			}],
+		},
+		{
+			code: 'const fn = (value => { value ??= 1; return value; });',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'const fn = ((value = 1) => { return value; });'}],
+			}],
+		},
+	],
+});
+
+test({
+	valid: [],
 	invalid: ['', ' // keep'].map(comment => ({
 		code: `function foo(value) { object${comment}\nvalue ||= 1;\n[1].forEach(use); }`,
 		errors: [{
@@ -58,10 +78,44 @@ test({
 			output: 'const fn = ({settings: {"custom-key": name = "none"}}: {settings: {"custom-key"?: string}}) => name;',
 		},
 		{
+			...typeAware('const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";'),
+			output: 'const fn = ({settings: {label = "none"} = {}}: {settings?: {label?: string}}) => label;',
+		},
+		{
+			...typeAware('function fn(options: Record<string, number | undefined>) { const {["retry" + "Count"]: count} = options; return count ?? 3; }'),
+			output: 'function fn(options: Record<string, number | undefined>) { const {["retry" + "Count"]: count = 3} = options; return count; }',
+		},
+		{
 			...typeAware('export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count}} = options; use(count ?? 1);'),
 			output: 'export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count = 1}} = options; use(count);',
 		},
 	].map(testCase => ({...testCase, errors: [{messageId: 'preferDestructuringDefaultOverFallback'}]})),
+});
+
+const discriminatedInput = 'type Input = {enabled: true; payload: string} | {enabled?: false; payload: number};';
+
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'function fn({enabled, payload}: Input) { if (enabled ?? false) { return 0; } return payload.toFixed(); }',
+			output: 'function fn({enabled = false, payload}: Input) { if (enabled) { return 0; } return payload.toFixed(); }',
+		},
+		{
+			code: 'function fn(input: Input) { const {enabled} = input; if (enabled || false) { return 0; } return input.payload; }',
+			output: 'function fn(input: Input) { const {enabled = false} = input; if (enabled) { return 0; } return input.payload; }',
+		},
+		{
+			code: 'function fn<T extends Input>({enabled, payload}: T) { if (enabled ?? false) { return 0; } return payload; }',
+			output: 'function fn<T extends Input>({enabled = false, payload}: T) { if (enabled) { return 0; } return payload; }',
+		},
+	].map(({code, output}) => ({
+		...typeAware(`${discriminatedInput} ${code}`),
+		errors: [{
+			messageId: 'preferDestructuringDefaultOverFallback',
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: `${discriminatedInput} ${output}`}],
+		}],
+	})),
 });
 
 test({
@@ -232,6 +286,8 @@ test({
 		typeAware('const fn = ({value}: {value?: Number}) => value || 0;'),
 		typeAware('const fn: (value?: Number) => Number = value => value || 0;'),
 		typeAware('enum Value { One = 1, Two = 2 } function fn(fallback: Value, value?: Value) { return value || fallback; }'),
+		typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { return value || fallback; }'),
+		typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { value ||= fallback; return value; }'),
 		typeAware('function fn<Value extends {}>(fallback: Value, value?: Value) { return value || fallback; }'),
 		typeAware('function fn(fallback: {toString(): string}, value?: {toString(): string}) { return value || fallback; }'),
 		typeAware('/** @param {{}} name\n * @param {{}} [value] */\nfunction fn(name, value) { return value || name; }', 'file.js'),
@@ -285,6 +341,14 @@ test({
 		{
 			...typeAware('const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];'),
 			output: 'const fn = (count: number = 0, suffix?: string) => [count, suffix];',
+		},
+		{
+			...typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { return value ?? fallback; }'),
+			output: 'enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value: Mode = fallback) { return value; }',
+		},
+		{
+			...typeAware('enum Mode { Off = "off", On = "on" } function fn(fallback: Mode, value?: Mode) { return value || fallback; }'),
+			output: 'enum Mode { Off = "off", On = "on" } function fn(fallback: Mode, value: Mode = fallback) { return value; }',
 		},
 		{
 			...typeAware(String.raw`const fn = (\u0061?: string) => a ?? "default";`),
@@ -359,6 +423,10 @@ test({
 			...typeAware('function fn(value?: number) { value ??= 1; "use strict"; return value; }'),
 			output: 'function fn(value: number = 1) { ; "use strict"; return value; }',
 			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { value ??= /* keep */ 1; return value; }'),
+			errors: [{messageId: 'preferDefaultParameters', suggestions: []}],
 		},
 		{
 			...typeAware('function fn(value?: number) { "first"\nvalue ??= 1; "use strict"; return value; }'),
@@ -764,6 +832,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }',
 		'const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];',
 		'const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";',
+		'const fn = ({settings: {label} = {}}: {settings?: {label?: string}}) => label ?? "none";',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
 		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',

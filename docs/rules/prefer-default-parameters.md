@@ -14,7 +14,9 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 > [!IMPORTANT]
 > Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-In TypeScript with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters and named properties in local `const` declarations or explicitly typed destructuring parameters, including nested properties.
+In TypeScript with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters and statically named properties in local `const` declarations or explicitly typed destructuring parameters, including nested properties.
+
+When destructuring a union, the rule only offers suggestions. Adding a default to a discriminant can prevent TypeScript from narrowing the other properties.
 
 The fix assumes the declared types are accurate. For `??` and `??=`, the type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. For example, `enabled || false` can be autofixed for an optional boolean, but `count || 0` can turn `-0` into `0`.
 
@@ -60,7 +62,7 @@ Fallbacks may be literals, negative number or BigInt literals, untagged template
 
 Plain parameters must be last or marked optional in TypeScript. Local destructuring declarations must use `const` or `let` and must not be exported. Suggestions preserve binding order, names, and local declarations.
 
-TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, narrowing-dependent defaults, `any` or `unknown` bindings, and `any` fallbacks. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
+TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible fallback types, defaults that depend on narrowing, and bindings or fallbacks typed as `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
 
 Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type.
 
