@@ -230,6 +230,18 @@ const destructuringDefaults = [
 		output: 'function fn(response: {status: number}) { const {status = 0} = response; return status; }',
 	},
 	{
+		code: 'type Format = "" | "json" | "text"; function fn(response: {responseType: Format}) { const {responseType} = response; return responseType ?? ""; }',
+		output: 'type Format = "" | "json" | "text"; function fn(response: {responseType: Format}) { const {responseType = ""} = response; return responseType; }',
+	},
+	{
+		code: 'function fn(modes: Record<string, "light" | "dark">) { const {theme} = modes; return theme || "light"; }',
+		output: 'function fn(modes: Record<string, "light" | "dark">) { const {theme = "light"} = modes; return theme; }',
+	},
+	{
+		code: 'function fn([bit]: (0 | 1)[]) { return bit ?? 0; }',
+		output: 'function fn([bit = 0]: (0 | 1)[]) { return bit; }',
+	},
+	{
 		code: 'function fn(input: {options: {label: string}}) { const {label} = input.options; return label || ""; }',
 		output: 'function fn(input: {options: {label: string}}) { const {label = ""} = input.options; return label; }',
 	},
@@ -246,6 +258,8 @@ const destructuringDefaults = [
 test({
 	valid: [
 		typeAware('function fn(names: (string | null)[]) { const [first] = names; return first ?? "none"; }'),
+		typeAware('function fn([mode]: ("light" | "dark" | null)[]) { return mode ?? "light"; }'),
+		typeAware('function fn([mode]: ("" | "light")[]) { return mode || "light"; }'),
 		typeAware('function fn({total}: Record<string, number | null>) { return total ?? 0; }'),
 		typeAware('function fn([count]: number[]) { return count || 0; }'),
 		typeAware('function fn(input: {count?: number}) { let {count} = input; count = undefined; return count ?? 0; }'),
@@ -377,6 +391,8 @@ test({
 			output: 'const fn = ({settings: {label = "b"} = {label: "a" as string | undefined}}) => label;',
 		},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
+		{code: 'function fn([bit]: (0 | 1)[]) { return bit || 0; }', output: 'function fn([bit = 0]: (0 | 1)[]) { return bit; }'},
+		{code: 'enum Mode { Off, On } function fn([mode]: Mode[]) { return mode ?? 0; }', output: 'enum Mode { Off, On } function fn([mode = 0]: Mode[]) { return mode; }'},
 		{code: 'const fn = ({"0": value}: [number?]) => value ?? 1;', output: 'const fn = ({"0": value = 1}: [number?]) => value;'},
 		{code: 'const key = 0; const fn = ({[key]: value}: [number?]) => value ?? 1;', output: 'const key = 0; const fn = ({[key]: value = 1}: [number?]) => value;'},
 		{
@@ -730,6 +746,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn({enabled}: {enabled: boolean | "auto"}) { enabled ??= "auto"; return enabled; }',
+		output: 'function fn({enabled = "auto"}: {enabled: boolean | "auto"}) { return enabled; }',
+	},
 	{
 		code: 'function fn({enabled}: {enabled: boolean}) { enabled ||= false; return enabled; }',
 		output: 'function fn({enabled = false}: {enabled: boolean}) { return enabled; }',

@@ -26,7 +26,7 @@ Destructuring fixes support statically named object properties and ordinary arra
 
 For local destructuring with an initializer, the rule can autofix references like `options` or `input.options` and non-generic calls like `text.split(",")`. Other initializers require a type annotation on the pattern because adding a default can narrow the inferred type.
 
-The fix assumes the declared types are accurate. The binding's type must exclude `null` and normally include `undefined`. The rule also autofixes literal defaults for destructured properties and array elements typed as `string`, `number`, `boolean`, or `bigint`. This includes missing dictionary entries and array elements with `noUncheckedIndexedAccess` off.
+The fix assumes the declared types are accurate. The binding's type must exclude `null` and normally include `undefined`. The rule also autofixes literal defaults for destructured properties and array elements typed as `string`, `number`, `boolean`, `bigint`, or unions of these types and their literals, such as `"light" | "dark"`. This includes missing dictionary entries and array elements with `noUncheckedIndexedAccess` off.
 
 For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 

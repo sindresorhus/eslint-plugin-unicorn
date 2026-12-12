@@ -90,22 +90,28 @@ const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 };
 
 const canAutofixType = (type, defaultValue, logicalOr, checker) => {
-	if (!type.isUnion() || type.types.every(member => member.intrinsicName !== 'undefined')) {
-		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Stick to primitive types and literal defaults because a default can reduce a union and another indexed binding can also be missing.
+	const members = getUnionMembers(type);
+	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
+		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Another indexed binding can also be missing, so require a literal default.
+		// A default can reduce a union of object types or widen an enum. Enum literals have a symbol.
+		const isPrimitive = members.every(member =>
+			['string', 'number', 'bigint', 'true', 'false'].includes(member.intrinsicName)
+			|| (member.isLiteral() && !member.getSymbol()),
+		);
 		// Without strict null checks, null is assignable to each of these types.
-		return defaultValue.type !== 'Identifier'
-			&& [checker.getStringType(), checker.getNumberType(), checker.getBooleanType(), checker.getBigIntType()].includes(type)
-			&& !checker.isTypeAssignableTo(checker.getNullType(), type);
+		if (!isPrimitive || defaultValue.type === 'Identifier' || checker.isTypeAssignableTo(checker.getNullType(), type)) {
+			return false;
+		}
 	}
 
 	if (!logicalOr) {
 		// NonNullable<unknown> excludes null and undefined, even for generic constraints.
 		const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
-		return type.types.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, nonNullishType));
+		return members.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, nonNullishType));
 	}
 
 	// The compatibility check already requires the same fallback for false, '' and 0n. Numeric zero can be -0, and branded primitives can hide falsy values.
-	return type.types.every(member =>
+	return members.every(member =>
 		['undefined', 'string', 'bigint', 'true', 'false', 'symbol'].includes(member.intrinsicName)
 		|| (member.isLiteral() && member.value !== 0)
 		// Fixed text guarantees a nonempty string without having to reason about the interpolated types.
