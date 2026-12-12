@@ -201,7 +201,7 @@ export {default as isShorthandImportLocal} from './is-shorthand-import-local.js'
 export {default as isStrongPrecedenceNode} from './is-strong-precedence-node.js';
 export {default as isStringLiteralRequired} from './is-string-literal-required.js';
 export {default as isShorthandPropertyValue} from './is-shorthand-property-value.js';
-export {default as isValueNotUsable} from './is-value-not-usable.js';
+export {default as isValueNotUsable, isExpressionValueDiscarded} from './is-value-not-usable.js';
 export {default as isReferenceContext} from './is-reference-context.js';
 export {default as needsSemicolon} from './needs-semicolon.js';
 export {default as normalizeComment} from './normalize-comment.js';

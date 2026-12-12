@@ -28,6 +28,7 @@ import {
 	hasPossibleSideEffect,
 	hasWriteAfterInitialization,
 	isBooleanContext,
+	isExpressionValueDiscarded,
 	isFirstTokenOfExpressionStatement,
 	isGlobalIdentifier,
 	isLiteralPropertyKey,
@@ -43,7 +44,6 @@ import {
 	isUniqueSymbolType,
 	isUnknownType,
 	isUsingDeclaration,
-	isValueNotUsable,
 	needsSemicolon,
 	unwrapChainAndTypeScriptExpression,
 	unwrapTypeScriptExpression,
@@ -209,12 +209,8 @@ const canReplaceFallbackRead = (expression, context) => {
 		return false;
 	}
 
-	const value = getOutermostTypeScriptExpression(expression);
-	const {parent} = value;
 	// Don't leave a standalone identifier. Deleting a bare identifier is a syntax error in strict mode.
-	return !isValueNotUsable(value)
-		&& !['delete', 'void'].includes(parent.operator)
-		&& (parent.type !== 'ForStatement' || parent.test === value);
+	return getOutermostTypeScriptExpression(expression).parent.operator !== 'delete' && !isExpressionValueDiscarded(expression);
 };
 
 const getConditionalFallback = (expression, context) => {
@@ -230,7 +226,15 @@ const getConditionalFallback = (expression, context) => {
 	}
 };
 
-const getFallbackReads = (references, context) => {
+// A default on the whole parameter, as in `({items} = {})`, also creates initialization references for the destructured bindings.
+const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
+
+const getFallbackReads = (variable, context) => {
+	const references = getReferencesAfterInitialization(variable);
+	if (references.length === 0 || references.some(reference => !reference.isReadOnly())) {
+		return;
+	}
+
 	const [{identifier: first}, second] = references;
 
 	// A single conditional reads the binding twice, once in the test and once in the non-default branch.
@@ -289,9 +293,6 @@ const getAssignmentDefaultValue = ({left, right, operator}, context) => {
 const isCallLikeExpression = node => isCallOrNewExpression(node)
 	|| node.type === 'ImportExpression'
 	|| node.type === 'TaggedTemplateExpression';
-
-// A default on the whole parameter, as in `({items} = {})`, also creates initialization references for the destructured bindings.
-const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
 
 // Match ESLint's `default-param-last`. Only required parameters must come before a default.
 const canFollowDefaultParameter = node => {
@@ -404,8 +405,8 @@ const getNextImmediateExpression = (node, sourceCode) => {
 
 	if (isCallOrNewExpression(node) || node.type === 'TaggedTemplateExpression') {
 		// A direct call always evaluates its arguments.
-		const callee = unwrapTypeScriptExpression(node.callee ?? node.tag);
-		if (!isSimpleReference(callee, sourceCode)) {
+		const callee = node.callee ?? node.tag;
+		if (!isSimpleValue(callee, sourceCode)) {
 			return callee;
 		}
 
@@ -779,14 +780,9 @@ const create = context => {
 			return;
 		}
 
-		const references = getReferencesAfterInitialization(variable);
-		if (references.length === 0 || references.some(reference => !reference.isReadOnly())) {
-			return;
-		}
-
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
-		const reads = getFallbackReads(references, context);
+		const reads = getFallbackReads(variable, context);
 		if (!reads?.every(({expression}) => canReplaceFallbackRead(expression, context))) {
 			return;
 		}
