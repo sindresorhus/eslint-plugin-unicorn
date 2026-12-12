@@ -594,6 +594,7 @@ test({
 	})),
 });
 
+// Use a project so the parser reads the edited source when RuleTester checks suggestion syntax.
 const withoutStrictNullChecks = {
 	filename: 'test/fixtures/prefer-path2d/dummy.ts',
 	languageOptions: {parser: parsers.typescript, parserOptions: {project: 'test/fixtures/prefer-path2d/tsconfig.json'}},
@@ -614,9 +615,18 @@ test({
 	})),
 });
 
+const nullableEnd = 'function fn({start, end}: {start?: number; end?: number | null}) { end ??= start; return end; } fn({start: 10, end: null});';
+
 test({
-	valid: [],
+	valid: [typeAware(nullableEnd)],
 	invalid: [{
+		...withoutStrictNullChecks,
+		code: nullableEnd,
+		errors: [{
+			messageId: 'preferDestructuringDefaultOverReassignment',
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn({start, end = start}: {start?: number; end?: number | null}) { return end; } fn({start: 10, end: null});'}],
+		}],
+	}, {
 		...withoutStrictNullChecks,
 		code: 'function fn([first]: string[]) { return first ?? "none"; } fn([null]);',
 		errors: [{

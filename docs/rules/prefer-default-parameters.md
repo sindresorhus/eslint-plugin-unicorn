@@ -56,7 +56,7 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 ## What the rule checks
 
-Fallbacks can be literals, untagged templates without substitutions, or earlier bindings in the same parameter list or destructuring pattern. Regular expressions are only allowed in reassignments.
+Fallbacks can be literals (including signed numbers and negative BigInts), untagged templates without substitutions, or earlier bindings in the same parameter list or destructuring pattern. Regular expressions are only allowed in reassignments.
 
 - Every fallback read must use the same operator and value. Neither binding may be reassigned.
 - A fallback assignment must be the parameter’s first use. In TypeScript, the rule skips parameters with later writes.
