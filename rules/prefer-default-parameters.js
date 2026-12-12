@@ -477,7 +477,8 @@ const isSimpleValue = (node, sourceCode) => getFirstNonTrivialOperand([node], so
 // Later initializers and destructuring can mutate an object before the original property read.
 const isSimpleBinding = (binding, sourceCode) => binding.type === 'Identifier'
 	|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
-	|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isSimpleValue(binding.right, sourceCode));
+	|| (binding.type === 'ObjectPattern' && hasOnlySimpleBindings(binding.properties, sourceCode))
+	|| (binding.type === 'AssignmentPattern' && isSimpleValue(binding.right, sourceCode) && isSimpleBinding(binding.left, sourceCode));
 
 const hasOnlySimpleBindings = (properties, sourceCode) => properties.every(property =>
 	isPropertyWithStaticKey(property) && isSimpleBinding(property.value, sourceCode));
@@ -494,8 +495,7 @@ const getFirstNonTrivialStatementOrInitializer = (statements, sourceCode) => {
 
 		// Array destructuring and resource registration can run code after the initializer.
 		for (const {id, init} of statement.declarations) {
-			const simpleBinding = id.type === 'Identifier' || (id.type === 'ObjectPattern' && hasOnlySimpleBindings(id.properties, sourceCode));
-			if (!simpleBinding || isUsingDeclaration(statement) || (init && !isSimpleValue(init, sourceCode))) {
+			if (!isSimpleBinding(id, sourceCode) || isUsingDeclaration(statement) || (init && !isSimpleValue(init, sourceCode))) {
 				return init;
 			}
 		}

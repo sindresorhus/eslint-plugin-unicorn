@@ -60,7 +60,7 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 Fallback reads must use the same operator and fallback, with no reassignment of either binding. The rule skips conditions like `if (isAdmin || isOwner)` and scopes with direct `eval()`.
 
-Only optional, defaulted, or rest parameters may follow a default parameter. Local destructuring requires an unexported `const` or `let`. [Non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
+The rule skips plain parameters before required parameters. Local destructuring requires an unexported `const` or `let`. [Non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
 
 A fallback assignment must be the parameter’s first use. With the TypeScript parser, the rule skips plain setter parameters and parameters reassigned later. It only moves `this` when a class or an explicit `this` parameter supplies its type.
 
