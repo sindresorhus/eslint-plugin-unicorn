@@ -6,16 +6,19 @@ import {
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
+	isUndefined,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getEvaluatedChildNodes,
+	getOnlyExpression,
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
 	hasWriteAfterInitialization,
 	isFirstTokenOfExpressionStatement,
+	isGlobalIdentifier,
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
@@ -35,10 +38,24 @@ const MESSAGE_ID_SUGGEST = 'preferDefaultParametersSuggest';
 const MESSAGE_ID_PARAMETER_FALLBACK = 'preferDefaultParameterOverFallback';
 const MESSAGE_ID_DESTRUCTURING_FALLBACK = 'preferDestructuringDefaultOverFallback';
 const MESSAGE_ID_SUGGEST_DECLARATION = 'moveDefaultToDeclaration';
+const MESSAGE_ID_SUGGEST_GUARD = 'moveGuardedDefault';
 
 const getEdit = (canAutofix, messageId, fix) => canAutofix ? {fix} : {suggest: [{messageId, fix}]};
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
+
+const canWidenDestructuredType = (bindingTypes, expressionType, checker) => {
+	// TypeScript widens a unique symbol to symbol in a destructuring default, even with an explicit property type.
+	if (isUniqueSymbolType(checker.getNonNullableType(expressionType))) {
+		return true;
+	}
+
+	// If a generic constraint includes undefined, TypeScript can infer the constraint instead of the type parameter.
+	return bindingTypes.some(member => {
+		const constraint = checker.getBaseConstraintOfType(member);
+		return constraint && getUnionMembers(constraint).includes(checker.getUndefinedType());
+	});
+};
 
 // Defaults retain falsy values that logical OR can replace with a different value.
 const canChangeFalsyValue = (types, defaultValueType, checker) => {
@@ -71,10 +88,10 @@ const canAutofixLogicalOr = (member, checker) =>
 
 // `{} | undefined` excludes null only with strict null checks. Ask the checker so this also works when strict mode is implicit.
 // An unconstrained type parameter can still include null even if no union member explicitly mentions it.
-const canAutofixNullishValues = (bindingType, defaultValueType, checker) => {
+const canAutofixNullishValues = (bindingType, preservesNull, checker) => {
 	const nonNullType = checker.getUnionType([checker.getNonNullableType(checker.getUnknownType()), checker.getUndefinedType()]);
 	return !checker.isTypeAssignableTo(checker.getNullType(), nonNullType)
-		&& (defaultValueType.intrinsicName === 'null' || checker.isTypeAssignableTo(bindingType, nonNullType));
+		&& (preservesNull || checker.isTypeAssignableTo(bindingType, nonNullType));
 };
 
 const isInstanceFieldWithInitializer = element => !element.static
@@ -138,7 +155,7 @@ const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
 const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
 
 const hasSingleReadAfterAssignment = (references, assignment, scope) => {
-	// Removing the only use can leave an unused parameter. `x = x ?? value` consumes two references.
+	// Removing the only use can leave an unused parameter. Both `x = x ?? value` and an explicit undefined check consume two references.
 	const remaining = references.slice(assignment.operator === '=' ? 2 : 1);
 	// A default can change narrowing across multiple reads or inside a closure, and invalidate later writes.
 	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === scope;
@@ -416,7 +433,7 @@ const create = context => {
 				const defaultValueType = sourceCode.parserServices.getTypeAtLocation(defaultValueDeclaration);
 				const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
 				// Defaults can narrow inferred signatures when a binding or fallback has type any or unknown.
-				if (isUnknownType(bindingType) || isUnknownType(defaultValueType)) {
+				if ([bindingType, defaultValueType].some(type => isUnknownType(type))) {
 					return 'skip';
 				}
 
@@ -429,13 +446,15 @@ const create = context => {
 				}
 
 				// A nullable fallback can keep null in the result type even though it replaces the binding's null.
-				if (defaultValueType.intrinsicName !== 'null' && possibleTypes.some(member => member.intrinsicName === 'null')) {
+				const isGuard = expression.type === 'IfStatement';
+				const preservesNull = isGuard || defaultValueType.intrinsicName === 'null';
+				if (!preservesNull && possibleTypes.some(member => member.intrinsicName === 'null')) {
 					return 'skip';
 				}
 
-				const expressionType = sourceCode.parserServices.getTypeAtLocation(expression);
-				// TypeScript widens a unique symbol to symbol in a destructuring default, even with an explicit property type.
-				if (!isFunction(binding.parent) && isUniqueSymbolType(expressionType)) {
+				// A strict undefined check already has the semantics of a default. The assignment alone only describes the missing-value branch.
+				const expressionType = isGuard ? bindingType : sourceCode.parserServices.getTypeAtLocation(expression);
+				if (!isFunction(binding.parent) && canWidenDestructuredType(bindingTypes, expressionType, checker)) {
 					return 'skip';
 				}
 
@@ -454,7 +473,7 @@ const create = context => {
 					// A fallback can add a distinct type, such as a readonly object from `as const`.
 					expressionTypes.some(member => !bindingTypes.includes(member))
 					|| !canAutofixBinding(variable, declaredType, checker)
-					|| !canAutofixNullishValues(bindingType, defaultValueType, checker)
+					|| !canAutofixNullishValues(bindingType, preservesNull, checker)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {
 					return 'suggest';
@@ -541,10 +560,11 @@ const create = context => {
 		};
 	};
 
-	const getDefaultParameterProblem = node => {
+	const getDefaultParameterProblem = (node, assignment) => {
 		const {parent: block} = node;
 		const currentFunction = block.parent;
-		const defaultValue = getDefaultValue(node.expression);
+		const isGuard = node.type === 'IfStatement';
+		const defaultValue = isGuard ? assignment.right : getDefaultValue(assignment);
 
 		if (
 			!defaultValue
@@ -554,8 +574,8 @@ const create = context => {
 			return;
 		}
 
-		const {left} = node.expression;
-		const variable = findVariable(sourceCode.getScope(node), left);
+		const reference = isGuard ? node.test.left : assignment.left;
+		const variable = findVariable(sourceCode.getScope(node), reference);
 
 		// Skip unresolved variables. See https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1122
 		/* node:coverage ignore next 3 */
@@ -571,21 +591,22 @@ const create = context => {
 		// Don't move the assignment past an earlier reference or a call that could have side effects.
 		const references = getReferencesAfterInitialization(variable);
 		const precedingStatements = block.body.slice(0, block.body.indexOf(node));
-		if (references[0].identifier !== left || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
+		if (references[0].identifier !== reference || precedingStatements.some(statement => containsNode(statement, context, isCallLikeExpression, isFunction))) {
 			return;
 		}
 
-		const action = getDefaultValueAction(variable, defaultValue, node.expression);
+		const action = getDefaultValueAction(variable, defaultValue, isGuard ? node : assignment);
 		if (action === 'skip') {
 			return;
 		}
 
-		const canAutofix = action === 'fix' && hasSingleReadAfterAssignment(references, node.expression, variable.scope);
+		const canAutofix = action === 'fix' && hasSingleReadAfterAssignment(references, assignment, variable.scope);
 		const isDestructuring = binding.parent !== currentFunction;
+		const suggestion = isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST;
 		return {
 			node,
 			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_ASSIGNMENT : MESSAGE_ID,
-			...getEdit(canAutofix, isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST, function * (fixer, {abort}) {
+			...getEdit(canAutofix, isGuard ? MESSAGE_ID_SUGGEST_GUARD : suggestion, function * (fixer, {abort}) {
 				if (sourceCode.getCommentsInside(node).length > 0) {
 					return abort();
 				}
@@ -606,7 +627,20 @@ const create = context => {
 
 	context.on('AssignmentExpression', node => {
 		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {
-			return getDefaultParameterProblem(node.parent);
+			return getDefaultParameterProblem(node.parent, node);
+		}
+	});
+
+	context.on('IfStatement', node => {
+		const {test, consequent, alternate} = node;
+		// Only a strict check against the global `undefined` preserves null and every other falsy value.
+		if (alternate || test.operator !== '===' || !isUndefined(test.right) || !isGlobalIdentifier(test.right, context)) {
+			return;
+		}
+
+		const assignment = getOnlyExpression(consequent);
+		if (assignment?.operator === '=' && isSameIdentifier(test.left, assignment.left)) {
+			return getDefaultParameterProblem(node, assignment);
 		}
 	});
 };
@@ -642,6 +676,7 @@ const config = {
 			[MESSAGE_ID_PARAMETER_FALLBACK]: 'Prefer a default parameter over fallback expressions.',
 			[MESSAGE_ID_DESTRUCTURING_FALLBACK]: 'Prefer a destructuring default over fallback expressions.',
 			[MESSAGE_ID_SUGGEST_DECLARATION]: 'Move the default value to the declaration. This changes fallback behavior to apply only to undefined.',
+			[MESSAGE_ID_SUGGEST_GUARD]: 'Move the default value to the declaration.',
 		},
 		languages: [
 			'js/js',

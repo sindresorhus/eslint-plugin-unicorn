@@ -339,8 +339,60 @@ test({
 	],
 });
 
+test({
+	valid: [
+		'function fn(value) { if (value == undefined) { value = 1; } return value; }',
+		'function fn(value) { if (value === null) { value = 1; } return value; }',
+		'function fn(value) { if (value !== undefined) { value = 1; } return value; }',
+		'function fn(undefined, value) { if (value === undefined) { value = 1; } return value; }',
+		'function fn(value) { if (value === undefined) { other = 1; } return value; }',
+		'function fn(value) { if (value === undefined) { value += 1; } return value; }',
+		'function fn(value) { if (value === undefined) { value = getValue(); } return value; }',
+		'function fn(value) { if (value === undefined) { value = 1; log(value); } return value; }',
+		'function fn(value) { if (value === undefined) { value = 1; } else { log(value); } return value; }',
+		'function fn(value) { const before = value; if (value === undefined) { value = 1; } return before; }',
+		'function fn(value) { if (ready) { if (value === undefined) { value = 1; } } return value; }',
+		'function fn(value) { "use strict"; if (value === undefined) { value = 1; } return value; }',
+		'function fn(value) { const fallback = 1; if (value === undefined) { value = fallback; } return value; }',
+		'function fn(value) { this.limit++; if (value === undefined) { value = this.limit; } return value; }',
+	],
+	invalid: [
+		{
+			code: 'function fn(value) { if (value === undefined) { value = 1; } return value; }',
+			options: [{checkFallbackExpressions: false}],
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'function fn(value = 1) { return value; }'}],
+			}],
+		},
+		{
+			code: 'function fn(value) { if (value === undefined) { /* keep */ value = 1; } return value; }',
+			errors: [{messageId: 'preferDefaultParameters', suggestions: 0}],
+		},
+		{
+			...typeAware('function fn(fallback: string, value?: string | null) { if (value === undefined) value = fallback; return value; }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'function fn(fallback: string, value: string | null = fallback) { return value; }',
+		},
+		{
+			...typeAware('function fn({items}: {items?: string[]}) { if (items === undefined) { items = []; } return items; }'),
+			errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}],
+			output: 'function fn({items = []}: {items?: string[]}) { return items; }',
+		},
+		{
+			...typeAware('function fn(value?: number) { if (value === undefined) { value = 1; } "use strict"; return value; }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'function fn(value: number = 1) { ; "use strict"; return value; }',
+		},
+	],
+});
+
 const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	'function read<T extends string | undefined>(fallback: T, {value}: {value?: T}): T { if (value === undefined) { value = fallback; } return value; }',
+	'function read<T extends string | undefined>(fallback: NonNullable<T>, [value]: [T?]): T { if (value === undefined) { value = fallback; } return value; }',
+	'function read<T extends string | undefined>(fallback: T, input: {value?: T}): T { const {value} = input; return value ?? fallback; }',
+	'declare const key: unique symbol; function read({value}: {value?: typeof key}): typeof key { if (value === undefined) { value = key; } return value; }',
 	`${receiverTypes} function run(fallback: General, receiver?: General | Special) { (receiver ?? fallback).handle("cat"); }`,
 	`${receiverTypes} function run(fallback: General, {receiver}: {receiver?: General | Special}) { (receiver || fallback).handle("cat"); }`,
 	`${receiverTypes} function run(fallback: General, receiver?: General | Special) { receiver = receiver ?? fallback; receiver.handle("cat"); }`,
@@ -1035,6 +1087,12 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function read<T extends string | undefined>(fallback: T, value?: T): T { if (value === undefined) { value = fallback; } return value; }',
+		'function read<T extends string>(fallback: T, {value}: {value?: T}): T { if (value === undefined) { value = fallback; } return value; }',
+		'function fn(value?: number) { if (value === undefined) { value = 1; } return value; }',
+		'function fn(fallback: string, value?: string | null) { if (value === undefined) value = fallback; return value; }',
+		'function fn({items}: {items?: string[]}) { if (items === undefined) { items = []; } return items; }',
+		'class View { limit = 5; read(value?: number) { if (value === undefined) { value = this.limit; } return value; } }',
 		/* eslint-disable no-template-curly-in-string */
 		'type Key = `key:${string}`; function fn(fallback: Key, value?: Key) { return value || fallback; }',
 		'function fn<Key extends `${string}.js`>(fallback: Key, value?: Key) { value ||= fallback; return value; }',
@@ -1090,6 +1148,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 	];
 	const suggestions = [
+		'function fn(value: number | undefined) { if (value === undefined) { value = 1; } return value; }',
 		'function fn({items}: {items?: string[]}) { items ??= []; items.push("text"); return items; }',
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',
 		'function fn(value?: number, ...[label]: [string]) { return value ?? 1; }',
