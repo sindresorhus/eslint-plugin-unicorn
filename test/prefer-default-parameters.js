@@ -31,6 +31,75 @@ const typeAware = (code, filename = 'file.ts') => ({
 	},
 });
 
+test({
+	valid: [
+		typeAware('function fn(value?: number) { type Size = number; "use strict"; return value ?? 1; }'),
+		typeAware('function fn(value?: number) { const enum Size { Small } "use strict"; return value ?? 1; }'),
+		typeAware('function fn(value?: number) { "first"; "use strict" as const; value ??= 1; return value; }'),
+		typeAware(String.raw`function fn(value?: number) { "use\x20strict"; return value ?? 1; }`),
+		typeAware('function fn(value?: number) { return [eval("value"), value ?? 1]; }'),
+		typeAware('function fn(value?: number, copy = eval("value")) { value ??= 1; return [copy, value]; }'),
+		typeAware('function fn(options: {value?: number}) { const {value} = options; return [() => eval("value"), value ?? 1]; }'),
+		typeAware('function configure(fallback: number) { const change = () => eval("fallback = 2"); return (value?: number) => { change(); return value ?? fallback; }; }'),
+	],
+	invalid: [
+		{
+			...typeAware('function fn(value?: number) { return [eval?.("typeof value"), value ?? 1]; }'),
+			output: 'function fn(value: number = 1) { return [eval?.("typeof value"), value]; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = (value /* count */?: number) => value ?? 1;'),
+			output: 'const fn = (value /* count */: number = 1) => value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('function fn(value?: /* count */ number) { value ??= 1; return value; }'),
+			output: 'function fn(value: /* count */ number = 1) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+	],
+});
+
+test({
+	valid: [
+		'const create = (options, size) => new Image(update(options), size ?? options.size);',
+		'const create = (options, size) => new (getImage(options))(size ?? options.size);',
+		'const resize = async (options, size) => (await update(options), size ?? options.size);',
+		'const resize = async (options, size) => await render?.(size ?? options.size);',
+		'const resize = (options, size, {scale} = {}) => render(size ?? options.size, scale);',
+		'function configure(fallback) { return size => { fallback++; return size ?? fallback; }; }',
+		'function configure(fallback) { return size => { const fallback = 2; return size ?? fallback; }; }',
+		'function configure(render = size => size ?? fallback, fallback = 1) { return render; }',
+	],
+	invalid: [
+		{
+			...typeAware('function configure(fallback: number) { return (size?: number) => size ?? fallback; }'),
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+			output: 'function configure(fallback: number) { return (size: number = fallback) => size; }',
+		},
+		{
+			...typeAware('function render(options: {size?: number}, fallback: number) { const {size} = options; return size ?? fallback; }'),
+			errors: [{messageId: 'preferDestructuringDefaultOverFallback'}],
+			output: 'function render(options: {size?: number}, fallback: number) { const {size = fallback} = options; return size; }',
+		},
+		{
+			...typeAware('function configure(defaults: {size: number}) { return (size?: number) => { size ??= defaults.size; return size; }; }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'function configure(defaults: {size: number}) { return (size: number = defaults.size) => { return size; }; }',
+		},
+		...[
+			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
+			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
+			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
+			['const resize = (options, size, scale = 1) => render(size ?? options.size, scale);', 'const resize = (options, size = options.size, scale = 1) => render(size, scale);'],
+		].map(([code, output]) => ({
+			code,
+			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: [{messageId: 'moveDefaultToDeclaration', output}]}],
+		})),
+	],
+});
+
 const discriminatedInput = 'type Input = {enabled: true; payload: string} | {enabled?: false; payload: number};';
 
 test({
@@ -155,15 +224,9 @@ const anyTypeCases = [
 
 test({
 	valid: [
-		...anyTypeCases.map(code => typeAware(code)),
 		typeAware('function fn(repo) { return repo ?? 3; } fn("text");', 'file.js'),
 		typeAware('/** @param {*} [repo] */\nfunction fn(repo) { return repo ?? 3; }', 'file.js'),
 	],
-	invalid: [],
-});
-
-test({
-	valid: incompatibleResultCases.map(code => typeAware(code)),
 	invalid: [],
 });
 
@@ -290,7 +353,6 @@ test({
 
 test({
 	valid: [
-		...nullableFallbackCases.map(code => typeAware(code)),
 		typeAware('/** @param {unknown} name\n * @param {unknown} repo */\nfunction fn(name, repo) { return repo ?? name; }', 'file.js'),
 	],
 	invalid: [
@@ -563,6 +625,11 @@ test({
 			output: 'function fn(value: number = 1) { ; "use strict"; return value; }',
 		},
 		{
+			...typeAware('function fn(value?: number) { value ??= 1; const enum Size { Small } "use strict"; return value; }'),
+			output: 'function fn(value: number = 1) { ; const enum Size { Small } "use strict"; return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
 			...typeAware('function fn(items?: string[]) { return items ?? [/* Keep comment. */]; }'),
 			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: 0}],
 		},
@@ -714,26 +781,22 @@ const getTypeScriptDeclaration = (t, code, options) => {
 	return declaration;
 };
 
-const getTypeAwareMessages = code => {
-	const {languageOptions, filename} = typeAware(code);
-	return new Linter().verify(code, {
-		files: ['**/*.ts'],
-		languageOptions,
-		plugins: {unicorn: {rules: {[ruleId]: rule}}},
-		rules: {[`unicorn/${ruleId}`]: 'error'},
-	}, {filename});
-};
+const getTypeAwareMessages = ({code, languageOptions, filename}) => new Linter().verify(code, {
+	files: ['**/*.{js,ts}'],
+	languageOptions,
+	plugins: {unicorn: {rules: {[ruleId]: rule}}},
+	rules: {[`unicorn/${ruleId}`]: 'error'},
+}, {filename});
 
 nodeTest('without strict null checks a nullable parameter stays a suggestion', t => {
 	const code = 'const fn = (value?: number | null) => value ?? 1;';
 	const filename = path.resolve('file.ts');
 	const program = createTypeScriptProgram(code, {filename, strictNullChecks: false});
-	const messages = new Linter().verify(code, {
-		files: ['**/*.ts'],
+	const messages = getTypeAwareMessages({
+		code,
+		filename,
 		languageOptions: {parser: typescriptEslintParser, parserOptions: {programs: [program]}},
-		plugins: {unicorn: {rules: {[ruleId]: rule}}},
-		rules: {[`unicorn/${ruleId}`]: 'error'},
-	}, {filename});
+	});
 	t.assert.strictEqual(messages.length, 1);
 	t.assert.strictEqual(messages[0].fix, undefined);
 	t.assert.strictEqual(messages[0].suggestions?.length, 1);
@@ -748,14 +811,14 @@ nodeTest('incompatible transformations are not reported', t => {
 	];
 	for (const code of codes) {
 		getTypeScriptDeclaration(t, code);
-		t.assert.deepStrictEqual(getTypeAwareMessages(code), [], code);
+		t.assert.deepStrictEqual(getTypeAwareMessages(typeAware(code)), [], code);
 	}
 });
 
 nodeTest('any types cannot change inferred call signatures or return types', t => {
 	for (const code of anyTypeCases) {
 		getTypeScriptDeclaration(t, code, {noImplicitAny: false});
-		t.assert.deepStrictEqual(getTypeAwareMessages(code), [], code);
+		t.assert.deepStrictEqual(getTypeAwareMessages(typeAware(code)), [], code);
 	}
 
 	const code = 'function fn(repo) { return repo ?? 3; } fn("text");';
@@ -766,6 +829,10 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
+		'function configure(fallback: number) { return (size?: number) => size ?? fallback; }',
+		'function fn(input: Array<{size?: number}>) { return input.map(({size}) => size ?? 1); }',
+		'declare function render(size: number): Promise<number>; async function resize(options: {size: number}, size?: number) { return await render(size ?? options.size); }',
+		'declare class Image { constructor(size: number); } function create(options: {size: number}, size?: number) { return new Image(size ?? options.size); }',
 		'function fn(label?: string, count?: number) { return [label || "", count]; }',
 		'function fn(count?: bigint, ...items: string[]) { count ||= 0n; return [count, items]; }',
 		'function fn(items?: string[], size = 1) { return (items ?? []).slice(size); }',
@@ -797,14 +864,20 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 		'const fn: (name: boolean, repo?: string | boolean) => string | boolean = (name, repo) => { const result = repo ?? name; return result; }; fn(true, "text");',
 	];
-	for (const code of codes) {
-		const declaration = getTypeScriptDeclaration(t, code);
-		const messages = getTypeAwareMessages(code);
-		t.assert.strictEqual(messages.length, 1);
+	const cases = [
+		...codes.map(code => typeAware(code)),
+		typeAware('/** @param {number} [size] */\nexport function resize(size) { return size ?? 1; }', 'file.js'),
+	];
+	for (const testCase of cases) {
+		const {code, filename} = testCase;
+		const options = {filename: path.resolve(filename), allowJs: true, checkJs: true};
+		const declaration = getTypeScriptDeclaration(t, code, options);
+		const messages = getTypeAwareMessages(testCase);
+		t.assert.strictEqual(messages.length, 1, code);
 		const fix = messages[0].fix ?? messages[0].suggestions?.[0].fix;
 		t.assert.ok(fix, code);
 		const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
-		const outputDeclaration = getTypeScriptDeclaration(t, output);
+		const outputDeclaration = getTypeScriptDeclaration(t, output, options);
 		if (messages[0].fix) {
 			t.assert.strictEqual(outputDeclaration, declaration, code);
 		}
@@ -2027,7 +2100,13 @@ test({
 			languageOptions: {parser: parsers.typescript},
 			errors: [{
 				messageId: 'preferDefaultParameters',
-				suggestions: [],
+				suggestions: [{
+					messageId: 'preferDefaultParametersSuggest',
+					output: outdent`
+						function abc(foo /* Keep comment. */: string = 'bar') {
+						}
+					`,
+				}],
 			}],
 		},
 		{

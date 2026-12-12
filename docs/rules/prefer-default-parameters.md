@@ -40,21 +40,21 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks can be literals, including signed numbers, negative BigInts, template literals without expressions, and nested arrays and objects of literals. TypeScript `as const` assertions are supported. Fallbacks can also refer to earlier bindings in the same parameter list or destructuring pattern, or to an earlier `const` visible at both the declaration and the read.
+Fallbacks can be literals, including signed numbers, negative BigInts, template literals without expressions, and nested arrays and objects of literals. TypeScript `as const` assertions are supported. Fallbacks can also refer to an earlier binding in the same destructuring pattern, a parameter of the current or an enclosing function, or an earlier `const`. The same binding must be visible at the declaration and the read.
 
 Every fallback read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
 Array, object, and regular expression literals require a single fallback read that runs at most once per initialization. Otherwise, a default could share one instance across multiple reads. Parameters initialized by reassignment can still be read multiple times.
 
-For plain parameters, the rule also accepts property paths like `options.size`, `options?.theme.size`, and `formats["none"]` on an earlier parameter or constant. The read must happen immediately, for example in the first assignment, variable initializer, return, or first argument of a call like `resize(size ?? options.size)`. The rule skips dynamic keys, guards, preceding statements, and later parameter initializers because they can affect the property read.
+For plain parameters, the rule also accepts property paths like `options.size`, `options?.theme.size`, and `formats["none"]` on an earlier parameter or constant. The read must happen immediately, for example in the first assignment, variable initializer, return, or first argument of a call like `await resize(size ?? options.size)` or `new Image(size ?? options.size)`. The rule skips dynamic keys, guards, preceding statements, and later parameters with destructuring or nonliteral defaults because they can affect the property read.
 
-Plain parameters can precede optional, defaulted, or rest parameters. Local destructuring declarations must use `const` or `let` and must not be exported. Edits preserve binding order, names, and local declarations.
+Plain parameters can precede optional, defaulted, or rest parameters. Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()` calls because they can access a binding by name.
 
 TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, defaults that depend on narrowing, and bindings or fallbacks of type `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declared type is exactly `null`.
 
-Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type. For example, `text || ''` preserves an empty string, while `text || 'default'` replaces it.
+Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declared type is exactly the same falsy type. For example, `text || ''` preserves an empty string, while `text || 'default'` replaces it.
 
-Nullability checks require TypeScript's `strictNullChecks` option. Unconstrained generics are checked on a best-effort basis. Without type information, review types before applying suggestions. TypeScript setter parameters are skipped, except destructured bindings.
+The rule skips plain TypeScript setter parameters. It still checks destructured bindings in setters.
 
 Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported. Parameter defaults break that connection.
 
@@ -134,6 +134,14 @@ const fn = (options, size) => resize(size ?? options.size);
 
 // ✅
 const fn = (options, size = options.size) => resize(size);
+```
+
+```js
+// ❌
+const configure = fallback => size => size ?? fallback;
+
+// ✅
+const configure = fallback => (size = fallback) => size;
 ```
 
 ```js

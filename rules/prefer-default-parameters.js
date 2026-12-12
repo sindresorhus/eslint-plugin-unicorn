@@ -1,12 +1,14 @@
 import {findVariable, isArrowToken} from '@eslint-community/eslint-utils';
 import {
 	functionTypes,
-	isCallExpression,
+	hasUseStrictDirective,
+	isCallOrNewExpression,
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
+import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getOutermostTypeScriptExpression,
@@ -16,6 +18,7 @@ import {
 	isLiteralValue,
 	isParenthesized,
 	isUnknownType,
+	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -83,27 +86,20 @@ const isReadAtMostOnce = (expression, variable) => {
 	return false;
 };
 
+const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
+
 const getDefaultValue = ({left, right, operator}) => {
 	if (left.type !== 'Identifier') {
 		return;
 	}
 
-	if (
-		operator === '='
-		&& right.type === 'LogicalExpression'
-		&& (right.operator === '||' || right.operator === '??')
-		&& right.left.type === 'Identifier'
-	) {
-		// Parameter is reassigned to a different identifier
-		if (left.name !== right.left.name) {
-			return;
-		}
-
-		return right.right;
-	}
-
 	if (operator === '||=' || operator === '??=') {
 		return right;
+	}
+
+	// Skip assignments that read a different identifier.
+	if (operator === '=' && isFallbackExpression(right) && right.left.type === 'Identifier' && right.left.name === left.name) {
+		return right.right;
 	}
 };
 
@@ -123,6 +119,11 @@ const hasSingleReadAfterAssignment = (variable, assignment) => {
 	// A default can change narrowing across multiple reads or inside a closure, and invalidate later writes.
 	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === variable.scope;
 };
+
+// Later initializers and destructuring can mutate an object before the original property read.
+const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
+	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
+	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
 const getFirstExpression = ({body}) => {
@@ -165,20 +166,27 @@ const create = context => {
 	const {sourceCode} = context;
 	const isTypeScriptParser = Boolean(sourceCode.parserServices?.esTreeNodeToTSNodeMap);
 
-	const getDefaultBindingText = (binding, defaultValue) => {
-		const name = sourceCode.getText(sourceCode.getFirstToken(binding));
-		const annotation = binding.typeAnnotation ? sourceCode.getText(binding.typeAnnotation) : '';
-		const replacement = `${name}${annotation} = ${sourceCode.getText(defaultValue)}`;
+	function * fixDefaultBinding(fixer, binding, defaultValue) {
 		// The opening parenthesis in `rows.map(items => …)` belongs to the call.
-		return isArrowToken(sourceCode.getTokenAfter(binding)) ? `(${replacement})` : replacement;
-	};
+		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
+		if (needsParentheses) {
+			yield fixer.insertTextBefore(binding, '(');
+		}
+
+		// Remove only the optional marker so comments and the type annotation stay in place.
+		if (binding.optional) {
+			yield fixer.remove(sourceCode.getTokenAfter(sourceCode.getFirstToken(binding)));
+		}
+
+		yield fixer.insertTextAfter(binding, ` = ${sourceCode.getText(defaultValue)}${needsParentheses ? ')' : ''}`);
+	}
 
 	// Match ESLint's `default-param-last`. Only required parameters must come before a default.
 	const canDefaultParameter = (node, binding) => {
 		const index = node.params.indexOf(binding);
 		return index !== -1
 			&& node.params.slice(index + 1).every(parameter => parameter.optional || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement')
-			&& !(node.body.type === 'BlockStatement' && node.body.body.some(statement => statement.directive === 'use strict'))
+			&& !(node.body.type === 'BlockStatement' && hasUseStrictDirective(node.body.body, context))
 			&& !(isTypeScriptParser && node.parent.kind === 'set');
 	};
 
@@ -220,6 +228,11 @@ const create = context => {
 	};
 
 	const getDefaultValueAction = (variable, defaultValue, expression) => {
+		// Direct eval can read the original value without a visible reference.
+		if (hasDirectEval(variable.scope.block, context)) {
+			return 'skip';
+		}
+
 		const [{name: binding}] = variable.defs;
 		return withTypeInformation(
 			binding.typeAnnotation?.typeAnnotation ?? binding,
@@ -280,31 +293,33 @@ const create = context => {
 		}
 
 		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
-		if (fallbackVariable?.defs.length !== 1 || hasWriteAfterInitialization(fallbackVariable)) {
+		if (
+			fallbackVariable?.defs.length !== 1
+			|| hasWriteAfterInitialization(fallbackVariable)
+			|| findVariable(variable.scope, fallback.name) !== fallbackVariable
+		) {
 			return false;
 		}
 
 		const [definition] = fallbackVariable.defs;
 		const [target] = variable.defs;
-		if (definition.node === target.node) {
-			return definition.type === target.type && sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0];
+		if (definition.type === 'Parameter' || (definition.type === 'Variable' && definition.node === target.node)) {
+			// Direct eval in an enclosing function can also reassign its parameter.
+			return sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
+				&& !hasDirectEval(fallbackVariable.scope.block, context);
 		}
 
-		// Parameter defaults cannot see declarations in the function body. Only accept earlier constants with the same binding at both sites.
+		// Parameter defaults cannot see declarations in the function body. Only accept constants initialized before the target.
 		return definition.parent?.kind === 'const'
-			&& sourceCode.getRange(definition.node)[1] <= sourceCode.getRange(target.node)[0]
-			&& findVariable(variable.scope, fallback.name) === fallbackVariable;
+			&& sourceCode.getRange(definition.node)[1] <= sourceCode.getRange(target.node)[0];
 	};
 
 	const isImmediateMemberFallback = (fallback, expression, variable) => {
 		const [{type, node, name}] = variable.defs;
 		if (
 			type !== 'Parameter'
-			// A later parameter initializer could mutate the object before the original read.
 			|| name.parent !== node
-			|| node.params.slice(node.params.indexOf(name) + 1).some(parameter =>
-				parameter.type !== 'Identifier' && !(parameter.type === 'RestElement' && parameter.argument.type === 'Identifier'),
-			)
+			|| node.params.slice(node.params.indexOf(name) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
 			// A generator reads its parameters when called, but its body can run much later.
 			|| node.generator
 		) {
@@ -329,12 +344,13 @@ const create = context => {
 			return false;
 		}
 
-		const result = getFirstExpression(node);
-		const outerExpression = getOutermostTypeScriptExpression(expression);
-		return result === outerExpression || (
-			isCallExpression(result, {optional: false})
+		// An await evaluates its operand before suspending.
+		const first = unwrapTypeScriptExpression(getFirstExpression(node));
+		const result = first?.type === 'AwaitExpression' ? unwrapTypeScriptExpression(first.argument) : first;
+		return result === expression || (
+			isCallOrNewExpression(result, {optional: false})
 			&& result.callee.type === 'Identifier'
-			&& result.arguments[0] === outerExpression
+			&& unwrapTypeScriptExpression(result.arguments[0]) === expression
 		);
 	};
 
@@ -386,8 +402,7 @@ const create = context => {
 		const expressions = references.map(reference => reference.identifier.parent);
 		const [firstExpression] = expressions;
 		if (expressions.some((expression, index) =>
-			expression.type !== 'LogicalExpression'
-			|| (expression.operator !== '??' && expression.operator !== '||')
+			!isFallbackExpression(expression)
 			|| expression.left !== references[index].identifier
 			|| expression.operator !== firstExpression.operator
 			// Deleting a bare identifier is a syntax error in strict mode.
@@ -408,14 +423,11 @@ const create = context => {
 			node: binding,
 			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_FALLBACK : MESSAGE_ID_PARAMETER_FALLBACK,
 			...getEdit(canAutofix, MESSAGE_ID_SUGGEST_DECLARATION, function * (fixer, {abort}) {
-				if (
-					sourceCode.getCommentsInside(binding).length > 0
-					|| expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)
-				) {
+				if (expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)) {
 					return abort();
 				}
 
-				yield fixer.replaceText(binding, getDefaultBindingText(binding, firstExpression.right));
+				yield fixDefaultBinding(fixer, binding, firstExpression.right);
 				for (const expression of expressions) {
 					if (!isParenthesized(expression, context)) {
 						yield fixSpaceAroundKeyword(fixer, expression, context);
@@ -426,16 +438,6 @@ const create = context => {
 			}),
 		};
 	};
-
-	function * getDefaultReadProblems(node) {
-		if (!context.options[0].checkFallbackExpressions) {
-			return;
-		}
-
-		for (const variable of sourceCode.getDeclaredVariables(node)) {
-			yield getDefaultReadProblem(variable, node);
-		}
-	}
 
 	const getDefaultParameterProblem = node => {
 		const {parent: block} = node;
@@ -490,20 +492,23 @@ const create = context => {
 			node,
 			messageId: MESSAGE_ID,
 			...getEdit(canAutofix, MESSAGE_ID_SUGGEST, function * (fixer, {abort}) {
-				if (
-					sourceCode.getCommentsInside(node).length > 0
-					|| sourceCode.getCommentsInside(parameter).length > 0
-				) {
+				if (sourceCode.getCommentsInside(node).length > 0) {
 					return abort();
 				}
 
-				yield fixer.replaceText(parameter, getDefaultBindingText(parameter, defaultValue));
+				yield fixDefaultBinding(fixer, parameter, defaultValue);
 				yield fixDefaultExpression(fixer, context, node);
 			}),
 		};
 	};
 
-	context.onExit([...functionTypes, 'VariableDeclarator'], getDefaultReadProblems);
+	if (context.options[0].checkFallbackExpressions) {
+		context.onExit([...functionTypes, 'VariableDeclarator'], function * (node) {
+			for (const variable of sourceCode.getDeclaredVariables(node)) {
+				yield getDefaultReadProblem(variable, node);
+			}
+		});
+	}
 
 	context.on('AssignmentExpression', node => {
 		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {
