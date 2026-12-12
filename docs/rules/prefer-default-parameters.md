@@ -9,18 +9,16 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-This rule prefers default parameters and destructuring defaults over fallback expressions and parameter reassignments, including `||=` and `??=`.
+The rule checks `??` and `||` fallbacks, including `??=` and `||=`.
 
 > [!IMPORTANT]
-> Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
+> Suggestions can change behavior. Defaults only handle `undefined`, while `??` also handles `null` and `||` handles all falsy values. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
 ## Autofix
 
-In TypeScript files with type information and `strictNullChecks`, the rule can autofix explicitly typed optional parameters, destructured parameters, and local destructuring declarations.
+In TypeScript files with type information and `strictNullChecks`, the rule can autofix explicitly typed optional parameters and destructured bindings. It requires one fallback read or an initial assignment followed by one read in the same function.
 
-Autofixes require a single fallback read or an initial parameter assignment followed by one read in the same function. If a default could change a function signature or type inference, the rule may offer a suggestion instead.
-
-For `||` and `||=`, the fallback must preserve other falsy values. The rule can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because `||` replaces `-0` with `0`.
+Autofixes must preserve falsy values. For optional booleans, `enabled || false` preserves `false`. For numbers, `count || 0` turns `-0` into `0`.
 
 ```ts
 // ❌
@@ -32,7 +30,7 @@ const format = (name: string, label: string = name) => label;
 
 ## Suggestions
 
-For an empty `versionRange`, applying the `||` suggestion changes the output.
+The suggestion changes the result when `versionRange` is empty.
 
 ```js
 // Before.
@@ -56,17 +54,17 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 ## What the rule checks
 
-Fallbacks can be literals (including signed numbers and negative BigInts), untagged templates without substitutions, or earlier bindings in the same parameter list or destructuring pattern. Regular expressions are only allowed in reassignments.
+Fallbacks can be literals (including signed numbers and negative BigInts), untagged templates without substitutions, or earlier bindings in the same parameter list or pattern. Only reassignments allow regular expressions.
 
-- Every fallback read must use the same operator and value. Neither binding may be reassigned.
-- A fallback assignment must be the parameter’s first use. In TypeScript, the rule skips parameters with later writes.
-- The rule skips plain parameters in TypeScript setters or before a required parameter.
-- Local destructuring declarations must use `const` or `let` and must not be exported.
-- The rule skips scopes with direct `eval()` calls.
+- All fallback reads must use the same operator and value. Neither binding may be reassigned.
+- A fallback assignment must be the parameter’s first use and, in TypeScript, its only write.
+- The rule skips plain parameters in TypeScript setters or before required parameters.
+- Local destructuring requires an unexported `const` or `let`.
+- Scopes with direct `eval()` calls are skipped.
 
-With type information, including JavaScript with JSDoc, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips types that include `null` unless the fallback has type `null`.
+With type information (including JSDoc), the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, types that include `null` require a fallback of type `null`.
 
-Parameter defaults can change `function.length` and break [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign). The rule assumes your code does not rely on either behavior.
+Parameter defaults can change `function.length` and break [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign).
 
 ## Options
 
@@ -75,7 +73,7 @@ Parameter defaults can change `function.length` and break [non-strict `arguments
 Type: `boolean`\
 Default: `true`
 
-Whether to check `||` and `??` fallback reads of parameters and destructured variables. The rule always checks parameter reassignments.
+Whether to check `||` and `??` fallback reads. The rule always checks parameter reassignments.
 
 With `checkFallbackExpressions: false`:
 
