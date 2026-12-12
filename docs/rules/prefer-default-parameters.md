@@ -42,7 +42,7 @@ Fallbacks can be literals (including nested arrays and objects), built-in numeri
 
 All reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
 
-Plain parameters and the last property of a destructured object parameter also support immediate reads of `this` and properties like `options?.size`. Only optional, defaulted, or rest parameters may follow a default parameter.
+Plain parameters and the last property of a destructured object parameter also support immediate reads of imports, `this`, and properties like `options?.size`. Only optional, defaulted, or rest parameters may follow a default parameter.
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()` and plain TypeScript setter parameters.
 

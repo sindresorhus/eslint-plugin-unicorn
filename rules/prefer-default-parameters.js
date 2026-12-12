@@ -13,6 +13,7 @@ import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getEvaluatedChildNodes,
+	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
@@ -23,6 +24,7 @@ import {
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
+	isRuntimeImportSpecifier,
 	isSafeStaticGlobalMember,
 	isSameIdentifier,
 	isTemplateLiteralType,
@@ -120,6 +122,12 @@ const isReadAtMostOnce = (expression, variable) => {
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
 const isGlobalUndefined = (node, context) => isUndefined(node) && isGlobalIdentifier(node, context);
+
+// Accessing a deferred namespace can run the imported module.
+const isEagerImport = definition => definition.type === 'ImportBinding'
+	&& definition.parent.type === 'ImportDeclaration'
+	&& getModuleRequestPhase(definition.parent) === 'evaluation'
+	&& isRuntimeImportSpecifier(definition.node);
 
 const isGlobalNumericConstant = (node, context) => {
 	const value = node.type === 'UnaryExpression' && node.operator === '-' ? node.argument : node;
@@ -236,9 +244,18 @@ const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
 // Assume ordinary property access. Stop at calls, computed keys, and optional chains.
-const isSimpleReference = node => node.type === 'Identifier'
-	|| node.type === 'ThisExpression'
-	|| (isMemberExpression(node, {computed: false, optional: false}) && isSimpleReference(node.object));
+const isSimpleReference = (node, sourceCode) => {
+	while (isMemberExpression(node, {computed: false, optional: false})) {
+		node = node.object;
+	}
+
+	if (node.type !== 'Identifier') {
+		return node.type === 'ThisExpression';
+	}
+
+	const definition = findVariable(sourceCode.getScope(node), node)?.defs[0];
+	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
+};
 
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
@@ -269,12 +286,12 @@ const getFirstOperand = (node, sourceCode) => {
 
 	if (isCallOrNewExpression(node)) {
 		// A direct call always evaluates its arguments. An optional call may skip them.
-		if (node.optional || !isSimpleReference(node.callee)) {
+		if (node.optional || !isSimpleReference(node.callee, sourceCode)) {
 			return node.callee;
 		}
 
 		// Earlier arguments can mutate the fallback or suspend execution. Only skip references and literal values.
-		return node.arguments.find(argument => !isSimpleReference(argument) && !isLiteralValue(argument));
+		return node.arguments.find(argument => !isSimpleReference(argument, sourceCode) && !isLiteralValue(argument));
 	}
 
 	if (node.type === 'TemplateLiteral') {
@@ -411,7 +428,7 @@ const create = context => {
 		return type === 'Parameter' || node.parent.parent.type !== 'Program' || !isTypeScriptGlobalScript();
 	};
 
-	const getFallbackBinding = (fallback, variable) => {
+	const getFallbackDefinition = (fallback, variable) => {
 		if (fallback.type !== 'Identifier') {
 			return;
 		}
@@ -426,12 +443,16 @@ const create = context => {
 		}
 
 		const [definition] = fallbackVariable.defs;
+		if (isEagerImport(definition)) {
+			return definition;
+		}
+
 		const [target] = variable.defs;
 		if (definition.type === 'Parameter' || (definition.type === 'Variable' && definition.node === target.node)) {
 			// Direct eval in an enclosing function can also reassign its parameter.
 			const earlier = sourceCode.getRange(definition.name)[0] < sourceCode.getRange(target.name)[0]
 				&& !hasDirectEval(fallbackVariable.scope.block, context);
-			return earlier ? definition.name : undefined;
+			return earlier ? definition : undefined;
 		}
 
 		// Module functions are hoisted. Parameter defaults cannot see functions declared in the body.
@@ -442,16 +463,16 @@ const create = context => {
 			&& !isTypeScriptGlobalScript()
 			&& !hasDirectEval(fallbackVariable.scope.block, context)
 		) {
-			return definition.name;
+			return definition;
 		}
 
 		// Parameter defaults cannot see declarations in the function body. Only accept constants initialized before the target.
 		if (definition.parent?.kind === 'const' && sourceCode.getRange(definition.node)[1] <= sourceCode.getRange(target.node)[0]) {
-			return definition.name;
+			return definition;
 		}
 	};
 
-	const isImmediateFallback = (fallback, expression, variable) => {
+	const isImmediateRead = (root, expression, variable) => {
 		const [{type, node, name}] = variable.defs;
 		// Later properties can run initializers, and even the last array element can be followed by iterator cleanup.
 		let parameter = name;
@@ -474,22 +495,8 @@ const create = context => {
 			return false;
 		}
 
-		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
-		let member = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
-		while (isMemberExpression(member)) {
-			if (member.computed && !isLiteralPropertyKey(member.property)) {
-				return false;
-			}
-
-			member = member.object;
-		}
-
 		// TypeScript can emit field initializers between parameter defaults and the first constructor statement. We don't analyze initializers added by decorators.
-		if (node.parent.kind === 'constructor' && (member.type === 'ThisExpression' || node.parent.parent.body.some(element => isInstanceFieldWithInitializer(element)))) {
-			return false;
-		}
-
-		if (member.type !== 'ThisExpression' && !getFallbackBinding(member, variable)) {
+		if (node.parent.kind === 'constructor' && (root.type === 'ThisExpression' || node.parent.parent.body.some(element => isInstanceFieldWithInitializer(element)))) {
 			return false;
 		}
 
@@ -506,18 +513,35 @@ const create = context => {
 			return fallback;
 		}
 
-		if (fallback.type === 'Identifier') {
-			return getFallbackBinding(fallback, variable);
-		}
-
 		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.
-		if (!isLiteralValue(fallback)) {
-			return isImmediateFallback(fallback, expression, variable) ? fallback : undefined;
+		if (isLiteralValue(fallback)) {
+			const canMove = expression.type === 'AssignmentExpression' || getPrimitiveLiteralValue(fallback) !== undefined || isReadAtMostOnce(expression, variable);
+			return canMove ? fallback : undefined;
 		}
 
-		if (expression.type === 'AssignmentExpression' || getPrimitiveLiteralValue(fallback) !== undefined || isReadAtMostOnce(expression, variable)) {
-			return fallback;
+		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
+		let root = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
+		while (isMemberExpression(root)) {
+			if (root.computed && !isLiteralPropertyKey(root.property)) {
+				return;
+			}
+
+			root = root.object;
 		}
+
+		if (root.type !== 'ThisExpression') {
+			const definition = getFallbackDefinition(root, variable);
+			if (!definition) {
+				return;
+			}
+
+			// Imports are live bindings. The exporting module can change the value before a later read.
+			if (root === fallback && definition.type !== 'ImportBinding') {
+				return definition.name;
+			}
+		}
+
+		return isImmediateRead(root, expression, variable) ? fallback : undefined;
 	};
 
 	const getDefaultValueAction = (variable, defaultValue, expression) => {

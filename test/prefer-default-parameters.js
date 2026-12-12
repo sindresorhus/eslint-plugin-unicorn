@@ -130,6 +130,13 @@ test({
 		'function fn(isOwner, isAdmin) { if (isAdmin || isOwner) { allow(); } }',
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner) && allow(); }',
 		'const fn = (options, debug) => Boolean(debug || options.verbose);',
+		'import {limit, update} from "./config.js"; function fn(value) { update(); return value ?? limit; }',
+		'import defaults from "./config.js"; const fn = value => () => value ?? defaults.size;',
+		'import {limit} from "./config.js"; function * fn(value) { return value ?? limit; }',
+		'import {limit} from "./config.js"; const fn = (value, other = update()) => value ?? limit;',
+		'import {limit} from "./config.js"; const fn = async value => send(await prepare(), value ?? limit);',
+		'import {limit} from "./config.js"; function fn(value) { const limit = 1; return value ?? limit; }',
+		'import {limit} from "./config.js"; const {value} = options; use(value ?? limit);',
 		'const fn = ({size}) => size ?? Number.custom;',
 		'function fn(size) { const Number = limits; return size ?? Number.MAX_VALUE; }',
 		'function fn(size) { const Infinity = 100; return size ?? Infinity; }',
@@ -223,6 +230,9 @@ test({
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
 			['const create = (options, size) => new Image("icon", size ?? options.size);', 'const create = (options, size = options.size) => new Image("icon", size);'],
 			['const fn = (options, size) => resize(options, size ?? options.size);', 'const fn = (options, size = options.size) => resize(options, size);'],
+			['import {size as limit} from "./config.js"; const fn = value => value ?? limit;', 'import {size as limit} from "./config.js"; const fn = (value = limit) => value;'],
+			['import config from "config"; ({size}) => size ?? config.size;', 'import config from "config"; ({size = config.size}) => size;', 'preferDestructuringDefaultOverFallback'],
+			['import * as config from "./config.js"; const fn = size => resize(size ?? config.size);', 'import * as config from "./config.js"; const fn = (size = config.size) => resize(size);'],
 			['const fn = (options, {size}) => size ?? options.size;', 'const fn = (options, {size = options.size}) => size;', 'preferDestructuringDefaultOverFallback'],
 			['const fn = ({options, size: width}) => width ?? options.size;', 'const fn = ({options, size: width = options.size}) => width;', 'preferDestructuringDefaultOverFallback'],
 			['const fn = size => size ?? Infinity;', 'const fn = (size = Infinity) => size;'],
@@ -1024,6 +1034,11 @@ test({
 
 test.typescript({
 	valid: [
+		'import type {limit} from "./config.js"; const fn = value => value ?? limit;',
+		'import {type defaults} from "./config.js"; const fn = value => value ?? defaults.size;',
+		'import defer * as config from "./config.js"; const fn = value => value ?? config.size;',
+		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
+		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
 		'class Foo { set value(repo: number) { repo ||= 3; } }',
 		'class Foo { set value(repo: number | undefined) { console.log(repo ?? 3); } }',
 	],
@@ -1186,6 +1201,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'import {version} from "typescript"; export function fn(value?: string) { return value ?? version; }',
+		'import * as compiler from "typescript"; export function fn(value?: string) { value ??= compiler.version; return value; }',
 		'function fn({options, size}: {options: {size: number}; size?: number}) { return size ?? options.size; }',
 		'class Cache { ttl = 1; set({ttl}: {ttl?: number} = {}) { ttl ??= this.ttl; return ttl; } }',
 		'function fn(limit?: number) { return limit ?? Infinity; }',
