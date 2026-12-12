@@ -83,11 +83,16 @@ const canWidenDestructuredType = (bindingTypes, expressionType, checker) => {
 	});
 };
 
-// Indexed reads and destructured bindings can be missing even when TypeScript gives them a literal type.
-const canFallbackBeMissing = ({type, parent}) => type === 'MemberExpression'
-	|| type === 'ChainExpression'
-	|| (type === 'Identifier' && !isFunction(parent)
-		&& !(parent.type === 'AssignmentPattern' && getPrimitiveLiteralValue(parent.right) !== undefined));
+// Indexed reads and destructured bindings can be missing even with a literal type or a non-null assertion.
+const canFallbackBeMissing = node => {
+	if (node.type !== 'Identifier') {
+		return !isLiteralValue(node);
+	}
+
+	const {parent} = node;
+	const initializer = parent.type === 'AssignmentPattern' ? parent.right : parent.init;
+	return !isFunction(parent) && (!initializer || !isLiteralValue(initializer));
+};
 
 // The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
 const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);

@@ -1351,6 +1351,10 @@ test({
 		typeAware('function fn({fallback}: Record<string, "">, label?: string) { label ||= fallback; return label; }'),
 		typeAware('function fn(flags: Record<string, false>, enabled?: boolean) { return enabled || flags.default; }'),
 		typeAware('function fn(values: false[], enabled?: boolean) { return enabled || values[0]; }'),
+		typeAware('function fn(values: false[], enabled?: boolean) { return enabled || values[0]!; }'),
+		typeAware('function fn({fallback}: Record<string, "">, label?: string) { label ||= fallback!; return label; }'),
+		typeAware('const values: false[] = []; const fallback = values[0]; function fn(enabled?: boolean) { return enabled || fallback; }'),
+		typeAware('const fallback = null!; function fn(label?: string) { return label || fallback; }'),
 		typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { return value || fallback; }'),
 		typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { value ||= fallback; return value; }'),
 		typeAware('function fn<Value extends readonly string[] | null>(fallback: Value, value?: Value) { return value || fallback; }'),
@@ -1414,6 +1418,10 @@ test({
 		{
 			...typeAware('function fn(fallback: false, flag?: boolean) { return flag || fallback; }'),
 			output: 'function fn(fallback: false, flag: boolean = fallback) { return flag; }',
+		},
+		{
+			...typeAware('const fallback = false; function fn(flag?: boolean) { return flag || fallback; }'),
+			output: 'const fallback = false; function fn(flag: boolean = fallback) { return flag; }',
 		},
 		{
 			...typeAware('function fn(value?: number, ...items: [label?: string, ...string[]]) { return value ?? 1; }'),
@@ -2087,6 +2095,7 @@ test({
 	valid: [],
 	invalid: [
 		'function fn(value?: 0 | 1) { return 1 / (value || 0); }',
+		'const fallback = 0; function fn(value?: 0 | 1) { return value || fallback; }',
 		'type Key = `${number}`; function fn(fallback: Key, value?: Key) { return value || fallback; }', // eslint-disable-line no-template-curly-in-string
 		'type Args = [string]; function fn(value?: number, ...items: Args) { return value ?? 1; }',
 		'const defaults = {size: 1} as const; function fn(options?: {size: number}) { return options ?? defaults; }',
@@ -2490,6 +2499,9 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(repo?: number) { return repo ?? -1; }',
 		'function fn(value?: number) { value = value ?? 1; return value; }',
 		'function fn(value?: boolean) { value ||= false; return value; }',
+		'const fallback = "" as const; function fn(label?: string) { label ||= fallback; return label; }',
+		'const fallback = 0n; function fn(value?: bigint) { return value || fallback; }',
+		'const fallback = null; function fn(value?: string | null) { return value ?? fallback; }',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
 		'function fn<Value extends string>(name: Value, repo?: Value) { return repo ?? name; }',
