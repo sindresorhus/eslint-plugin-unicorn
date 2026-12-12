@@ -3,6 +3,7 @@ import {
 	functionTypes,
 	getStaticStringValue,
 	hasUseStrictDirective,
+	isClassMethodFunction,
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
 	isFunction,
@@ -21,6 +22,7 @@ import {
 	isTemplateLiteralType,
 	isTypeScriptConstAssertion,
 	isTypeScriptSource,
+	isTypeScriptTypeAssertion,
 	isUniqueSymbolType,
 	isUnknownType,
 	needsSemicolon,
@@ -125,6 +127,11 @@ const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.
 
 // A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
 const hasIndependentInitializerType = (node, sourceCode) => {
+	// An explicit type assertion fixes the source type. `as const` and `satisfies` still use the inferred type.
+	if (isTypeScriptTypeAssertion(node) && !isTypeScriptConstAssertion(node)) {
+		return true;
+	}
+
 	const initializer = unwrapChainAndTypeScriptExpression(node);
 	if (initializer.type === 'AwaitExpression') {
 		return hasIndependentInitializerType(initializer.argument, sourceCode);
@@ -355,7 +362,7 @@ const create = context => {
 
 	const isContextuallyTypedCallback = (function_, checker) => {
 		const {parent} = function_;
-		if (function_.type === 'FunctionDeclaration' || parent.type === 'MethodDefinition') {
+		if (function_.type === 'FunctionDeclaration' || isClassMethodFunction(function_)) {
 			return false;
 		}
 
@@ -412,8 +419,8 @@ const create = context => {
 			return declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent));
 		}
 
-		// A callback can get its parameter type from context. If an enclosing initializer supplies the type instead, adding a default can make a required property optional.
-		return Boolean(pattern.typeAnnotation) || variable.references.every(reference => !reference.init);
+		// A callback can get its parameter type from context. Check each enclosing default because adding a default to an inferred pattern can make a required property optional.
+		return Boolean(pattern.typeAnnotation) || variable.references.every(reference => !reference.init || hasIndependentInitializerType(reference.writeExpr, sourceCode));
 	};
 
 	const getDefaultCandidate = (variable, node) => {
