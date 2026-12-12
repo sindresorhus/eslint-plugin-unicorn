@@ -887,6 +887,7 @@ test({
 	valid: [
 		typeAware('function fn(value?: number, copy = value) { value ??= 0; return [copy, value]; }'),
 		'function fn(value) { (() => prepare())(); value ??= 1; return value; }',
+		'function fn(run, args, value) { run?.(read, ...args); value ??= 1; return value; function read() { return value; } }',
 		'function fn(value) { const read = () => value; value ??= 1; return read; }',
 	],
 	invalid: ['value ??= 1', 'value = value ?? 1'].map(assignment => ({

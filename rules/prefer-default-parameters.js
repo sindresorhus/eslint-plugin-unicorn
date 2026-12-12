@@ -221,14 +221,9 @@ const getDefaultValue = ({left, right, operator}) => {
 };
 
 // Call-like expressions that may have side effects before the assignment.
-const callLikeExpressionTypes = new Set([
-	'CallExpression',
-	'NewExpression',
-	'ImportExpression',
-	'TaggedTemplateExpression',
-]);
-
-const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
+const isCallLikeExpression = node => isCallOrNewExpression(node)
+	|| node.type === 'ImportExpression'
+	|| node.type === 'TaggedTemplateExpression';
 
 /**
 @param {import('eslint').Rule.RuleFixer} fixer
