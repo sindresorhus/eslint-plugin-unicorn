@@ -289,7 +289,7 @@ const isSimpleReference = (node, sourceCode) => {
 	}
 
 	if (node.type !== 'Identifier') {
-		return node.type === 'ThisExpression';
+		return node.type === 'ThisExpression' || node.type === 'Super';
 	}
 
 	const definition = getReferencedVariable(node, sourceCode)?.defs[0];
@@ -315,8 +315,8 @@ const firstChildEvaluatedImmediately = new Set([
 	'ConditionalExpression',
 	'ExpressionStatement',
 	'IfStatement',
+	'ImportExpression',
 	'LogicalExpression',
-	'MemberExpression',
 	'Property',
 	'ReturnStatement',
 	'SpreadElement',
@@ -326,18 +326,19 @@ const firstChildEvaluatedImmediately = new Set([
 ]);
 
 const getNextImmediateExpression = (node, sourceCode) => {
-	if (firstChildEvaluatedImmediately.has(node.type)) {
+	// Optional calls and member accesses can skip their arguments or computed key.
+	if (node.optional || firstChildEvaluatedImmediately.has(node.type)) {
 		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
 	}
 
-	if (['ArrayExpression', 'BinaryExpression', 'ObjectExpression', 'SequenceExpression'].includes(node.type)) {
+	if (['ArrayExpression', 'BinaryExpression', 'MemberExpression', 'ObjectExpression', 'SequenceExpression'].includes(node.type)) {
 		return getFirstNonTrivialOperand(getEvaluatedChildNodes(node, sourceCode.visitorKeys), sourceCode);
 	}
 
 	if (isCallOrNewExpression(node) || node.type === 'TaggedTemplateExpression') {
-		// A direct call always evaluates its arguments. An optional call may skip them.
-		const callee = node.callee ?? node.tag;
-		if (node.optional || !isSimpleReference(callee, sourceCode)) {
+		// A direct call always evaluates its arguments.
+		const callee = unwrapTypeScriptExpression(node.callee ?? node.tag);
+		if (!isSimpleReference(callee, sourceCode)) {
 			return callee;
 		}
 
@@ -349,8 +350,12 @@ const getNextImmediateExpression = (node, sourceCode) => {
 	}
 
 	// Skip conditional assignments and targets that can run code before the right side.
-	if (node.type === 'AssignmentExpression' && node.operator === '=' && isSimpleReference(node.left, sourceCode)) {
-		return node.right;
+	if (node.type === 'AssignmentExpression' && node.operator === '=') {
+		// Destructuring evaluates the right side before any part of the pattern.
+		const {left, right} = node;
+		if (left.type === 'ObjectPattern' || left.type === 'ArrayPattern' || isSimpleReference(left, sourceCode)) {
+			return right;
+		}
 	}
 
 	if (node.type === 'VariableDeclaration') {
