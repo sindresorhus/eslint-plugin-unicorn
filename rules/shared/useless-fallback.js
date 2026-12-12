@@ -7,7 +7,13 @@ import {
 	isUndefined,
 } from '../ast/index.js';
 import {removeParentheses} from '../fix/index.js';
-import {getParenthesizedRange, hasCommentInRange} from '../utils/index.js';
+import {
+	getParenthesizedRange,
+	hasCommentInRange,
+	hasJavaScriptTypeChecking,
+	isArray,
+	isTypeScriptSource,
+} from '../utils/index.js';
 
 export const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
@@ -35,7 +41,7 @@ const getDescription = node => {
 	}
 };
 
-export function getUselessCollectionArgument(node) {
+export function getUselessCollectionArgument(node, context) {
 	if (!isNewExpression(node, {
 		names: ['Set', 'Map', 'WeakSet', 'WeakMap'],
 		argumentsLength: 1,
@@ -45,6 +51,16 @@ export function getUselessCollectionArgument(node) {
 
 	const [iterable] = node.arguments;
 	const value = iterable.type === 'LogicalExpression' && iterable.operator === '??' ? iterable.right : iterable;
+	// Only the array overload of TypeScript's `WeakSet` constructor accepts nullish values.
+	if (
+		value !== iterable
+		&& node.callee.name === 'WeakSet'
+		&& (isTypeScriptSource(node, context) || hasJavaScriptTypeChecking(context))
+		&& !isArray(iterable.left, context, {allowNullishInMixedUnion: true})
+	) {
+		return;
+	}
+
 	const description = getDescription(value);
 	if (description) {
 		return {iterable, node: value, description};

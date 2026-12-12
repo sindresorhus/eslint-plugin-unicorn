@@ -11,7 +11,7 @@
 
 It's unnecessary to pass an empty array or string when constructing a `Set`, `Map`, `WeakSet`, or `WeakMap`, since they accept nullish values.
 
-It's also unnecessary to provide a fallback for possible nullish values.
+It's also unnecessary to provide a fallback for nullish values. In TypeScript and type-checked JavaScript, the rule only checks `WeakSet` fallbacks for known arrays because the iterable overload requires a non-nullish value.
 
 ## Examples
 

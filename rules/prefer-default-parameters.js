@@ -32,7 +32,6 @@ import {
 	isGlobalIdentifier,
 	isLiteralPropertyKey,
 	isLiteralValue,
-	isLogicalExpression,
 	isParenthesized,
 	isPropertyWithStaticKey,
 	isRuntimeImportSpecifier,
@@ -169,7 +168,7 @@ const isLogicalOrCondition = (expression, context) => {
 	}
 
 	let root = getOutermostTypeScriptExpression(expression);
-	while (isLogicalExpression(root.parent)) {
+	while (root.parent.type === 'LogicalExpression') {
 		// In `ready && (isAdmin || isOwner) && allow()` and `isAdmin || isOwner || deny()`, the flags control the last call.
 		const {left, operator, right} = root.parent;
 		if (left === root && (operator === '&&' || hasPossibleSideEffect(right, context))) {
@@ -204,9 +203,9 @@ const getUndefinedComparison = ({left, right, operator}, context) => {
 
 const isUndefinedGuard = node => node.type === 'IfStatement' || node.type === 'ConditionalExpression';
 
-const canReplaceFallbackRead = expression => {
+const canReplaceFallbackRead = (expression, context) => {
 	// Let `no-useless-fallback-in-spread` and `no-useless-collection-argument` remove redundant fallbacks instead of moving them.
-	if (isUselessFallbackInSpread(expression) || getUselessCollectionArgument(expression.parent)?.iterable === expression) {
+	if (isUselessFallbackInSpread(expression) || getUselessCollectionArgument(expression.parent, context)?.iterable === expression) {
 		return false;
 	}
 
@@ -340,6 +339,14 @@ const getFirstNonTrivialOperand = (operands, sourceCode) => operands
 	.map(operand => isPropertyWithStaticKey(operand) ? operand.value : operand)
 	.find(operand => !isSimpleValue(operand, sourceCode));
 
+// Later initializers and destructuring can mutate an object before the original property read.
+const isSimpleBinding = (binding, sourceCode) => binding.type === 'Identifier'
+	|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
+	|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isSimpleValue(binding.right, sourceCode));
+
+const hasOnlySimpleBindings = (properties, sourceCode) => properties.every(property =>
+	isPropertyWithStaticKey(property) && isSimpleBinding(property.value, sourceCode));
+
 const getFirstNonTrivialStatementOrInitializer = (statements, sourceCode) => {
 	for (const statement of statements) {
 		if (isDirective(statement) || statement.type === 'FunctionDeclaration' || isErasedTypeScriptStatement(statement)) {
@@ -350,9 +357,10 @@ const getFirstNonTrivialStatementOrInitializer = (statements, sourceCode) => {
 			return statement;
 		}
 
-		// Destructuring and resource registration can run code after the initializer.
+		// Array destructuring and resource registration can run code after the initializer.
 		for (const {id, init} of statement.declarations) {
-			if (id.type !== 'Identifier' || isUsingDeclaration(statement) || (init && !isSimpleValue(init, sourceCode))) {
+			const simpleBinding = id.type === 'Identifier' || (id.type === 'ObjectPattern' && hasOnlySimpleBindings(id.properties, sourceCode));
+			if (!simpleBinding || isUsingDeclaration(statement) || (init && !isSimpleValue(init, sourceCode))) {
 				return init;
 			}
 		}
@@ -587,11 +595,6 @@ const create = context => {
 		}
 	};
 
-	// Later initializers and destructuring can mutate an object before the original property read.
-	const canMovePropertyReadBefore = binding => binding.type === 'Identifier'
-		|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
-		|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isSimpleValue(binding.right, sourceCode));
-
 	const isImmediateRead = (root, expression, variable) => {
 		const [{type, node, name}] = variable.defs;
 		// Later properties can run initializers, and even the last array element can be followed by iterator cleanup.
@@ -599,7 +602,7 @@ const create = context => {
 		if (name.parent.type === 'Property') {
 			const pattern = name.parent.parent;
 			const laterProperties = pattern.properties.slice(pattern.properties.indexOf(name.parent) + 1);
-			if (laterProperties.some(property => !isPropertyWithStaticKey(property) || !canMovePropertyReadBefore(property.value))) {
+			if (!hasOnlySimpleBindings(laterProperties, sourceCode)) {
 				return false;
 			}
 
@@ -609,7 +612,7 @@ const create = context => {
 		if (
 			type !== 'Parameter'
 			|| parameter.parent !== node
-			|| node.params.slice(node.params.indexOf(parameter) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
+			|| node.params.slice(node.params.indexOf(parameter) + 1).some(parameter => !isSimpleBinding(parameter, sourceCode))
 			// A generator reads its parameters when called, but its body can run much later.
 			|| node.generator
 		) {
@@ -784,7 +787,7 @@ const create = context => {
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
 		const reads = getFallbackReads(references, context);
-		if (!reads?.every(({expression}) => canReplaceFallbackRead(expression))) {
+		if (!reads?.every(({expression}) => canReplaceFallbackRead(expression, context))) {
 			return;
 		}
 

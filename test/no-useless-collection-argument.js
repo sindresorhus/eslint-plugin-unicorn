@@ -1,6 +1,29 @@
-import {getTester} from './utils/test.js';
+import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
+
+test({
+	valid: [
+		{
+			code: 'function collect(values?: Iterable<object>) { return new WeakSet((/* keep */ values) ?? []); }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'declare const values: Set<object> | object[] | null; new WeakSet(values ?? []);',
+			filename: 'file.ts',
+			languageOptions: {parser: parsers.typescript, parserOptions: {projectService: {allowDefaultProject: ['file.ts']}}},
+		},
+		'/** @param {Iterable<object>} [values] */\nexport function collect(values) { return new WeakSet(values ?? []); }',
+	],
+	invalid: [
+		{
+			code: 'function collect(values?: readonly object[]) { return new WeakSet(values ?? []); }',
+			output: 'function collect(values?: readonly object[]) { return new WeakSet(values); }',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+	],
+});
 
 test({
 	valid: [

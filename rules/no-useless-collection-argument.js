@@ -19,7 +19,7 @@ const messages = {
 */
 const create = context => {
 	context.on('NewExpression', (/** @type {ESTree.NewExpression} */ newExpression) => {
-		const argument = getUselessCollectionArgument(newExpression);
+		const argument = getUselessCollectionArgument(newExpression, context);
 		if (!argument) {
 			return;
 		}
