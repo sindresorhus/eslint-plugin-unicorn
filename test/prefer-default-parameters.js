@@ -230,6 +230,10 @@ const destructuringDefaults = [
 		output: 'function fn(items: {label?: string}[]) { return items.map(({label = "none"}) => label); }',
 	},
 	{
+		code: 'function fn(items: {label?: string}[]) { for (const {label} of items) { return label ?? "none"; } }',
+		output: 'function fn(items: {label?: string}[]) { for (const {label = "none"} of items) { return label; } }',
+	},
+	{
 		code: 'function fn(items: {options: {enabled?: boolean}}[]) { return items.filter(({options: {enabled}}) => enabled ?? true); }',
 		output: 'function fn(items: {options: {enabled?: boolean}}[]) { return items.filter(({options: {enabled = true}}) => enabled); }',
 	},
@@ -324,6 +328,18 @@ const destructuringDefaults = [
 	{
 		code: 'function fn(read: <T>() => T) { const {label} = read() as {label?: string}; return label ?? "none"; }',
 		output: 'function fn(read: <T>() => T) { const {label = "none"} = read() as {label?: string}; return label; }',
+	},
+	{
+		code: 'function fn(read: <T>() => T) { const {label} = (read() as {label?: string} | undefined)!; return label ?? "none"; }',
+		output: 'function fn(read: <T>() => T) { const {label = "none"} = (read() as {label?: string} | undefined)!; return label; }',
+	},
+	{
+		code: 'function fn(read?: () => {label?: string}) { const {label} = read!(); return label ?? "none"; }',
+		output: 'function fn(read?: () => {label?: string}) { const {label = "none"} = read!(); return label; }',
+	},
+	{
+		code: 'function fn(read: <T>() => T) { const {label} = (read as () => {label?: string})(); return label ?? "none"; }',
+		output: 'function fn(read: <T>() => T) { const {label = "none"} = (read as () => {label?: string})(); return label; }',
 	},
 	{
 		code: 'function fn(flag: boolean) { const {count} = <{count: number | undefined}>{count: flag ? 1 : undefined}; return count ?? 0; }',
@@ -467,6 +483,14 @@ test({
 		{
 			code: 'function fn(flag: boolean) { const [count] = Array.of(flag ? 1 : undefined); return count ?? 0; }',
 			output: 'function fn(flag: boolean) { const [count = 0] = Array.of(flag ? 1 : undefined); return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean, list: (item: unknown) => unknown[]) { const [count] = (list as typeof Array.of)(flag ? 1 : undefined); return count ?? 0; }',
+			output: 'function fn(flag: boolean, list: (item: unknown) => unknown[]) { const [count = 0] = (list as typeof Array.of)(flag ? 1 : undefined); return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean) { const {count} = (() => ({count: flag ? 1 : undefined}))(); return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const {count = 0} = (() => ({count: flag ? 1 : undefined}))(); return count; }',
 		},
 		{
 			code: 'async function fn(flag: boolean) { const {count} = await Promise.resolve({count: flag ? 1 : undefined}); return count ?? 0; }',

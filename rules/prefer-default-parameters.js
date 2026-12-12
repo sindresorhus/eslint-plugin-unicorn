@@ -14,6 +14,7 @@ import {
 	containsNode,
 	getOutermostTypeScriptExpression,
 	getStaticPropertyName,
+	getTypeScriptTypeAssertion,
 	isFirstTokenOfExpressionStatement,
 	isLeftHandSide,
 	isParenthesized,
@@ -22,7 +23,6 @@ import {
 	isTemplateLiteralType,
 	isTypeScriptConstAssertion,
 	isTypeScriptSource,
-	isTypeScriptTypeAssertion,
 	isUniqueSymbolType,
 	isUnknownType,
 	needsSemicolon,
@@ -128,7 +128,8 @@ const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.
 // A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
 const hasIndependentInitializerType = (node, sourceCode) => {
 	// An explicit type assertion fixes the source type. `as const` and `satisfies` still use the inferred type.
-	if (isTypeScriptTypeAssertion(node) && !isTypeScriptConstAssertion(node)) {
+	const assertion = getTypeScriptTypeAssertion(node);
+	if (assertion && !isTypeScriptConstAssertion(assertion)) {
 		return true;
 	}
 
@@ -150,7 +151,8 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 		return true;
 	}
 
-	const reference = initializer.type === 'CallExpression' ? initializer.callee : initializer;
+	// An immediately invoked function can infer its return type from the pattern.
+	const reference = initializer.type === 'CallExpression' ? unwrapChainAndTypeScriptExpression(initializer.callee) : initializer;
 	if (!['Identifier', 'MemberExpression', 'ThisExpression'].includes(reference.type)) {
 		return false;
 	}
@@ -159,8 +161,8 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 		return true;
 	}
 
-	// An optional call can hide a generic signature until we exclude undefined from the callee's type.
-	const signatures = sourceCode.parserServices.getTypeAtLocation(reference).getNonNullableType().getCallSignatures();
+	// Use the callee's asserted signature. An optional call can hide a generic signature until we exclude undefined.
+	const signatures = sourceCode.parserServices.getTypeAtLocation(initializer.callee).getNonNullableType().getCallSignatures();
 	// Explicit type arguments prevent the pattern from influencing generic inference.
 	const typeArgumentCount = initializer.typeArguments?.params.length ?? 0;
 	return signatures.length > 0 && signatures.every(signature => (signature.typeParameters?.length ?? 0) === typeArgumentCount);
