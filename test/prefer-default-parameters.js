@@ -93,7 +93,10 @@ const typeAwareLanguageOptions = {
 const typeAware = (code, filename = 'file.ts') => ({code, filename, languageOptions: typeAwareLanguageOptions});
 
 test({
-	valid: [],
+	valid: [
+		typeAware('function fn(value?: number) { delete ((value ?? 1) as any); }'),
+		{code: 'const fn = value => delete (value ?? 1)!;', languageOptions: {parser: parsers.typescript}},
+	],
 	invalid: [
 		...['[0];', '(() => {})();', '`text`;'].map(statement => ({
 			...typeAware(`function fn(value?: string) { const result = value ?? "none" as const // keep\n${statement} return result; }`),
@@ -515,7 +518,7 @@ test({
 			...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value ?? fallback; }`),
 			output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`,
 		})),
-		...['string[]', 'readonly [number, number]', 'symbol', 'readonly number[] | symbol'].map(type => ({
+		...['string[]', 'readonly [number, number]', 'symbol', 'readonly number[] | symbol', '() => void', 'new () => Date'].map(type => ({
 			...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value || fallback; }`),
 			output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`,
 		})),
@@ -533,6 +536,7 @@ test({
 		{type: 'object'},
 		{type: '{name: string}'},
 		{type: 'number & {brand: true}'},
+		{type: '(() => void) | (number & {brand: true})'},
 	].map(({type, fallback = 'fallback'}) => ({
 		...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value || ${fallback}; }`),
 		errors: [{
@@ -1022,6 +1026,8 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'const fn = ({count}: {count?: number}) => count ?? <const>+1;',
 		'function fn(value?: bigint) { value ??= -1n as const; return value; }',
 		'function fn(fallback: readonly number[] | symbol, value?: readonly number[] | symbol) { return value || fallback; }',
+		'function fn(fallback: (input: string) => string, format?: (input: string) => string) { format ||= fallback; return format("text"); }',
+		'function fn(fallback: new () => Date, Factory?: new () => Date) { return new (Factory || fallback)(); }',
 		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token ?? fallback; }',
 		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token || fallback; }',
 		'const key = "count"; const fn = ({[key]: count}: {count?: number}) => count ?? 3;',

@@ -9,6 +9,7 @@ import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
+	getOutermostTypeScriptExpression,
 	getStaticPropertyName,
 	hasWriteAfterInitialization,
 	isFirstTokenOfExpressionStatement,
@@ -104,7 +105,9 @@ const canAutofixType = (type, logicalOr, checker) => {
 		|| (member.isLiteral() && member.value !== 0)
 		|| isUniqueSymbolType(member)
 		|| checker.isArrayType(member)
-		|| checker.isTupleType(member),
+		|| checker.isTupleType(member)
+		|| member.getCallSignatures().length > 0
+		|| member.getConstructSignatures().length > 0,
 	);
 };
 
@@ -369,8 +372,8 @@ const create = context => {
 		if (expressions.some((expression, index) =>
 			!isFallbackExpression(expression)
 			|| expression.left !== references[index].identifier
-			// Deleting a bare identifier is a syntax error in strict mode.
-			|| (expression.parent.type === 'UnaryExpression' && expression.parent.operator === 'delete')
+			// Deleting a bare identifier is a syntax error in strict mode, even if TypeScript wrappers hide it.
+			|| getOutermostTypeScriptExpression(expression).parent.operator === 'delete'
 			|| expression.operator !== firstExpression.operator
 			|| !isSameDefaultValue(expression.right, firstExpression.right),
 		)) {
@@ -412,16 +415,6 @@ const create = context => {
 
 		return {...problem, suggest: [{messageId: MESSAGE_ID_SUGGEST_DECLARATION, fix}]};
 	};
-
-	function * getDefaultReadProblems(node) {
-		if (!context.options[0].checkFallbackExpressions) {
-			return;
-		}
-
-		for (const variable of sourceCode.getDeclaredVariables(node)) {
-			yield getDefaultReadProblem(variable, node);
-		}
-	}
 
 	const getDefaultParameterProblem = node => {
 		const {parent: block} = node;
@@ -488,7 +481,13 @@ const create = context => {
 		return {...problem, suggest: [{messageId: MESSAGE_ID_SUGGEST, fix}]};
 	};
 
-	context.onExit([...functionTypes, 'VariableDeclarator'], getDefaultReadProblems);
+	if (context.options[0].checkFallbackExpressions) {
+		context.onExit([...functionTypes, 'VariableDeclarator'], function * (node) {
+			for (const variable of sourceCode.getDeclaredVariables(node)) {
+				yield getDefaultReadProblem(variable, node);
+			}
+		});
+	}
 
 	context.on('AssignmentExpression', node => {
 		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {

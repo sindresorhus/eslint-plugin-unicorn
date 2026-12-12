@@ -14,11 +14,13 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 > [!IMPORTANT]
 > Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-In TypeScript with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters and statically named properties in local `const` declarations or explicitly typed destructuring parameters, including nested properties.
+## Autofix
+
+In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters and statically named properties in local `const` declarations or explicitly typed destructuring parameters, including nested properties.
 
 When destructuring a union, the rule only offers suggestions. Adding a default to a discriminant can prevent TypeScript from narrowing the other properties.
 
-The fix assumes the declared types are accurate. For `??` and `??=`, the type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. Arrays, tuples, and symbols are always truthy. For example, `enabled || false` can be autofixed for an optional boolean, but `count || 0` can turn `-0` into `0`.
+The fix assumes the declared types are accurate. The binding's type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. Arrays, tuples, symbols, functions, and constructors are truthy. The rule can also autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 
 ```ts
 // ❌
@@ -36,7 +38,9 @@ const format = ({label}: {label?: string}) => label ?? 'none';
 const format = ({label = 'none'}: {label?: string}) => label;
 ```
 
-For an empty `versionRange`, the `||` suggestion changes the output:
+## Suggestions
+
+For an empty `versionRange`, applying the `||` suggestion changes the output.
 
 ```js
 // Before.
@@ -58,9 +62,11 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
+## What the rule checks
+
 Fallbacks may be literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. The rule recognizes signed numbers, negative BigInts, and literal values with TypeScript `as const` assertions.
 
-For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
+Every fallback read must use the same operator (`??` or `||`) and fallback value. Neither binding may be reassigned. The rule compares quoted and template strings by decoded value. It only accepts regular expression literals in parameter reassignments.
 
 The rule skips plain parameters followed by a required parameter. It only offers suggestions for required TypeScript parameters and parameters before a rest tuple because a default can change the function signature.
 
