@@ -283,6 +283,7 @@ test({
 			['function fn(options, values) { for (const key in values ?? options.values) { use(key); } }', 'function fn(options, values = options.values) { for (const key in values) { use(key); } }'],
 			['function fn(options, enabled) { if (!(enabled ?? options.enabled)) { return; } }', 'function fn(options, enabled = options.enabled) { if (!(enabled)) { return; } }'],
 			['function fn(options, mode) { switch (mode ?? options.mode) { case 1: return true; } }', 'function fn(options, mode = options.mode) { switch (mode) { case 1: return true; } }'],
+			['(options, size) => { switch (size ?? options.size) { case 1: const options = {}; } };', '(options, size = options.size) => { switch (size) { case 1: const options = {}; } };'],
 			['const fn = (options, items) => ((items ?? options.items).push(1), done());', 'const fn = (options, items = options.items) => ((items).push(1), done());'],
 			['const build = items => class { static list = items ?? []; };', 'const build = (items = []) => class { static list = items; };'],
 			['const resize = (options, size, scale = 1) => render(size ?? options.size, scale);', 'const resize = (options, size = options.size, scale = 1) => render(size, scale);'],
@@ -576,6 +577,9 @@ test({
 
 const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	'const view = {size: 1, read(size?: number) { return size ?? this.size; }};',
+	'const view = {size: 1, read({size}: {size?: number}) { size ??= this.size; return size; }};',
+	'const view = {size: 1, make() { return (size?: number) => size ?? this.size; }};',
 	'function fn(reset: boolean, value?: number) { value ??= 1; if (reset) { value = undefined; } return value; }',
 	'function fn({value}: {value?: number}) { if (value === undefined) { value = 1; } value = undefined; return value; }',
 	'function fn(value?: string) { return value === undefined ? 1 : value; }',
@@ -654,11 +658,13 @@ test({
 	invalid: [],
 });
 
-const falsyPrimitiveCases = [
-	{type: 'number', fallback: '1'},
-	{type: 'string', fallback: '"fallback"'},
-	{type: 'bigint', fallback: '1n'},
-].flatMap(({type, fallback}) => [
+const primitiveFallbacks = [
+	{type: 'number', fallback: '1', literalType: '1 | 2'},
+	{type: 'string', fallback: '"fallback"', literalType: '"fallback" | "other"'},
+	{type: 'bigint', fallback: '1n', literalType: '1n | 2n'},
+];
+
+const falsyPrimitiveCases = primitiveFallbacks.flatMap(({type, fallback}) => [
 	`const fn = (value?: ${type}) => value || ${fallback};`,
 	`const fn = ({value}: {value?: ${type}}) => value || ${fallback};`,
 	`declare const options: [${type}?]; const [value] = options; console.log(value || ${fallback});`,
@@ -723,13 +729,9 @@ test({
 		typeAware('const fn = (value?: "" | "fallback") => value || "fallback";'),
 		typeAware('type Key = "" | `key:${string}`; function fn(fallback: Key, value?: Key) { return value || fallback; }'), // eslint-disable-line no-template-curly-in-string
 		typeAware('const fn = (value?: 0n | 1n) => value || 1n;'),
-		...['number', 'string', 'bigint'].map(type => typeAware(`/** @param {${type}} name\n * @param {${type}} [value] */\nfunction fn(name, value) { return value || name; }`, 'file.js')),
+		...primitiveFallbacks.map(({type}) => typeAware(`/** @param {${type}} name\n * @param {${type}} [value] */\nfunction fn(name, value) { return value || name; }`, 'file.js')),
 	],
-	invalid: [
-		{type: 'number', fallback: '1', literalType: '1 | 2'},
-		{type: 'string', fallback: '"fallback"', literalType: '"fallback" | "other"'},
-		{type: 'bigint', fallback: '1n', literalType: '1n | 2n'},
-	].flatMap(({type, fallback, literalType}) => [
+	invalid: primitiveFallbacks.flatMap(({type, fallback, literalType}) => [
 		{code: `const fn = (value?: ${type}) => value ?? ${fallback};`, output: `const fn = (value: ${type} = ${fallback}) => value;`},
 		{code: `const fn = (value?: ${literalType}) => value || ${fallback};`, output: `const fn = (value: ${literalType} = ${fallback}) => value;`},
 	]).map(({code, output}) => ({
@@ -1120,6 +1122,9 @@ test.typescript({
 		'import {type defaults} from "./config.js"; const fn = value => value ?? defaults.size;',
 		'import defer * as config from "./config.js"; const fn = value => value ?? config.size;',
 		'import defer * as config from "./config.js"; const fn = (options, size, scale = config.scale) => [size ?? options.size, scale];',
+		'import defer * as config from "./config.js"; function read(options, size, scale = config.scale) { const config = size ?? options.size; return [config, scale]; }',
+		'const view = {size: 1, read(size?: number) { return size ?? this.size; }};',
+		'const fn = (options, size) => render(prepare(options)!, size ?? options.size);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => [api["name"], value ?? limit];',
@@ -1127,11 +1132,7 @@ test.typescript({
 		'class Foo { set value(repo: number | undefined) { console.log(repo ?? 3); } }',
 	],
 	invalid: [
-		...[
-			{type: 'number', fallback: '1'},
-			{type: 'string', fallback: '"fallback"'},
-			{type: 'bigint', fallback: '1n'},
-		].map(({type, fallback}) => ({
+		...primitiveFallbacks.map(({type, fallback}) => ({
 			code: `const fn = (value?: ${type}) => value || ${fallback};`,
 			errors: [{
 				messageId: 'preferDefaultParameterOverFallback',
@@ -1286,6 +1287,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'class View { size = 1; read = (size?: number) => size ?? this.size; }',
+		'function fn(options: {id?: number; size: number}, size?: number) { return [options.id!, size ?? options.size]; }',
 		'function fn(options: {size: number; scale: number}, size?: number, scale = options.scale) { return (size ?? options.size) * scale; }',
 		'function fn({options, size, label}: {options: {size: number}; size?: number; label: string}) { return [size ?? options.size, label]; }',
 		'function fn(flag: boolean) { const {mode}: {mode?: string} = {mode: flag ? "view" : undefined}; return (mode ?? "edit") === "print"; }',

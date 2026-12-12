@@ -46,7 +46,9 @@ Fallback reads must use the same operator and fallback, and neither binding may 
 
 Plain parameters and top-level properties of destructured object parameters also support immediate reads of imports, `this`, and properties like `options?.size` when later bindings are simple. Only optional, defaulted, or rest parameters may follow a default parameter.
 
-Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`. With the TypeScript parser, it skips plain setter parameters and parameters reassigned again later.
+Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`.
+
+With the TypeScript parser, the rule skips plain setter parameters and parameters with later writes. It only moves `this` when a class or an explicit `this` parameter supplies its type.
 
 With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips `??` and `||` fallbacks that could replace `null` with another value. For `||`, it avoids autofixes that could change a falsy value, including `NaN` or `-0`. Suggestions can still affect TypeScript narrowing.
 

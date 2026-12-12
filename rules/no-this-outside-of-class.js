@@ -1,42 +1,9 @@
-import {isClassMethodFunction, isInTypeQuery, isNonArrowFunction} from './ast/index.js';
+import {isInTypeQuery} from './ast/index.js';
+import {hasClassOrExplicitThisBinding} from './utils/index.js';
 
 const MESSAGE_ID = 'no-this-outside-of-class';
 const messages = {
 	[MESSAGE_ID]: 'Do not use `this` outside of classes.',
-};
-
-const hasThisParameter = node =>
-	node.params.some(parameter => parameter.type === 'Identifier' && parameter.name === 'this');
-
-const isClassFieldValue = (node, child) =>
-	(
-		node.type === 'AccessorProperty'
-		|| node.type === 'PropertyDefinition'
-	)
-	&& node.value === child;
-
-/**
-@param {import('estree').ThisExpression} node
-*/
-const isAllowedThisBinding = node => {
-	let child = node;
-	let {parent} = node;
-
-	for (; parent; child = parent, parent = parent.parent) {
-		if (parent.type === 'ArrowFunctionExpression') {
-			continue;
-		}
-
-		if (isNonArrowFunction(parent)) {
-			return isClassMethodFunction(parent) || hasThisParameter(parent);
-		}
-
-		if (parent.type === 'StaticBlock' || isClassFieldValue(parent, child)) {
-			return true;
-		}
-	}
-
-	return false;
 };
 
 /**
@@ -46,11 +13,7 @@ const create = context => {
 	context.on('ThisExpression', node => {
 		// A type query has no `this` value at runtime
 		// `typeof this` and `typeof this.foo` are a `TSTypeQuery`, the `ThisExpression` is nested in the queried name, so the whole chain is a type position.
-		if (isInTypeQuery(node)) {
-			return;
-		}
-
-		if (isAllowedThisBinding(node)) {
+		if (isInTypeQuery(node) || hasClassOrExplicitThisBinding(node)) {
 			return;
 		}
 

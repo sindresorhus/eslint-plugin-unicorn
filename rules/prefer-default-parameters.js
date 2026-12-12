@@ -13,10 +13,12 @@ import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getEvaluatedChildNodes,
+	getIdentifierReference,
 	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
+	hasClassOrExplicitThisBinding,
 	hasWriteAfterInitialization,
 	isBooleanContext,
 	isFirstTokenOfExpressionStatement,
@@ -249,6 +251,9 @@ const canFollowDefaultParameter = node => {
 
 const isMemberWithStaticKey = node => isMemberExpression(node) && (!node.computed || isLiteralPropertyKey(node.property));
 
+// Parameter initializers and switch discriminants can see a different binding than a name lookup in the enclosing scope finds.
+const getReferencedVariable = (identifier, sourceCode) => getIdentifierReference(identifier, sourceCode.getScope(identifier))?.resolved;
+
 // Assume ordinary property access. Stop at calls, dynamic keys, and optional chains.
 const isSimpleReference = (node, sourceCode) => {
 	while (isMemberWithStaticKey(node) && !node.optional) {
@@ -259,11 +264,14 @@ const isSimpleReference = (node, sourceCode) => {
 		return node.type === 'ThisExpression';
 	}
 
-	const definition = findVariable(sourceCode.getScope(node), node)?.defs[0];
+	const definition = getReferencedVariable(node, sourceCode)?.defs[0];
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
-const isSimpleValue = (node, sourceCode) => isLiteralValue(node) || isSimpleReference(node, sourceCode);
+const isSimpleValue = (node, sourceCode) => {
+	const value = unwrapTypeScriptExpression(node);
+	return isLiteralValue(value) || isSimpleReference(value, sourceCode);
+};
 
 // Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
 const getFirstNonTrivialOperand = (operands, sourceCode) => operands.find(operand => {
@@ -448,7 +456,7 @@ const create = context => {
 			return;
 		}
 
-		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
+		const fallbackVariable = getReferencedVariable(fallback, sourceCode);
 		if (
 			fallbackVariable?.defs.length !== 1
 			|| hasWriteAfterInitialization(fallbackVariable)
@@ -513,6 +521,11 @@ const create = context => {
 			// A generator reads its parameters when called, but its body can run much later.
 			|| node.generator
 		) {
+			return false;
+		}
+
+		// TypeScript cannot infer an object method's contextual `this` in a parameter initializer.
+		if (root.type === 'ThisExpression' && isTypeScriptParser && !hasClassOrExplicitThisBinding(root)) {
 			return false;
 		}
 
@@ -716,7 +729,7 @@ const create = context => {
 			return;
 		}
 
-		const variable = findVariable(sourceCode.getScope(node), reference);
+		const variable = getReferencedVariable(reference, sourceCode);
 
 		// Skip unresolved variables. See https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1122
 		/* node:coverage ignore next 3 */
