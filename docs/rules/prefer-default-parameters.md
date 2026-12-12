@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-This rule prefers default parameters and destructuring defaults over fallback expressions and reassignments like `value ??= 1`, `value ||= 1`, or `if (value === undefined) { value = 1; }`.
+The rule checks fallback expressions, reassignments like `value ??= 1` and `value ||= 1`, and assignments guarded by a strict comparison with `undefined` or `void 0`.
 
 With type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial reassignment followed by one read. Fixes assume values match their declared types and can change `function.length`.
 
@@ -40,11 +40,11 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 Fallbacks can be literals (including nested arrays and objects), built-in numeric constants, module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
 
-All reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
+Fallback reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
 
 Plain parameters and the last property of a destructured object parameter also support immediate reads of imports, `this`, and properties like `options?.size`. Only optional, defaulted, or rest parameters may follow a default parameter.
 
-Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()` and plain TypeScript setter parameters.
+Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`. With the TypeScript parser, it skips plain setter parameters and parameters reassigned again later.
 
 With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips `??` and `||` fallbacks that could replace `null` with another value. For `||`, it avoids automatic fixes that could change a falsy value, including `NaN` or `-0`.
 

@@ -129,6 +129,7 @@ test({
 		'const fn = (options, {debug}) => (debug || options.verbose) && ready ? log() : skip();',
 		'function fn(isOwner, isAdmin) { if (isAdmin || isOwner) { allow(); } }',
 		'function fn(isOwner, isAdmin) { (isAdmin || isOwner) && allow(); }',
+		'function fn(isOwner, isAdmin) { (isAdmin || isOwner || isEditor) && allow(); }',
 		'const fn = (options, debug) => Boolean(debug || options.verbose);',
 		'import {limit, update} from "./config.js"; function fn(value) { update(); return value ?? limit; }',
 		'import defaults from "./config.js"; const fn = value => () => value ?? defaults.size;',
@@ -388,6 +389,7 @@ test({
 	valid: [
 		'function fn(value) { if (value == undefined) { value = 1; } return value; }',
 		'function fn(value) { if (value === null) { value = 1; } return value; }',
+		'function fn(value) { if (value === void setup()) { value = 1; } return value; }',
 		'function fn(value) { if (value !== undefined) { value = 1; } return value; }',
 		'function fn(undefined, value) { if (value === undefined) { value = 1; } return value; }',
 		'function fn(value) { if (value === undefined) { other = 1; } return value; }',
@@ -402,6 +404,11 @@ test({
 		'function fn(value) { this.limit++; if (value === undefined) { value = this.limit; } return value; }',
 	],
 	invalid: [
+		{
+			...typeAware('function fn(value?: number | null) { if (value === void 0) value = 1; return value; }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'function fn(value: number | null = 1) { return value; }',
+		},
 		{
 			code: 'function fn(value) { if (value === undefined) { value = 1; } return value; }',
 			options: [{checkFallbackExpressions: false}],
@@ -436,6 +443,7 @@ test({
 	valid: [
 		'const fn = value => value == undefined ? 1 : value;',
 		'const fn = value => value !== null ? value : 1;',
+		'const fn = value => value !== void setup() ? value : 1;',
 		'const fn = value => value === undefined ? value : 1;',
 		'const fn = (undefined, value) => value === undefined ? 1 : value;',
 		'const fn = value => value === undefined ? getValue() : value;',
@@ -450,6 +458,13 @@ test({
 		'function noop() {} function change() { eval("noop = other"); } function run(callback) { return callback ?? noop; }',
 	],
 	invalid: [
+		{
+			code: 'const fn = value => value !== void 0 ? value : 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'const fn = (value = 1) => value;'}],
+			}],
+		},
 		{
 			code: 'const fn = value => send(value === undefined ? -1 : value);',
 			errors: [{
@@ -497,6 +512,8 @@ test({
 
 const receiverTypes = 'type General = {handle(value: string): void}; type Special = {tag: string; handle(value: "dog"): void};';
 const incompatibleResultCases = [
+	'function fn(reset: boolean, value?: number) { value ??= 1; if (reset) { value = undefined; } return value; }',
+	'function fn({value}: {value?: number}) { if (value === undefined) { value = 1; } value = undefined; return value; }',
 	'function fn(value?: string) { return value === undefined ? 1 : value; }',
 	'function read<T extends string | undefined>(fallback: T, {value}: {value?: T}): T { if (value === undefined) { value = fallback; } return value; }',
 	'function read<T extends string | undefined>(fallback: NonNullable<T>, [value]: [T?]): T { if (value === undefined) { value = fallback; } return value; }',
@@ -568,7 +585,6 @@ const anyTypeCases = [
 
 test({
 	valid: [
-		typeAware('function fn(repo) { return repo ?? 3; } fn("text");', 'file.js'),
 		typeAware('/** @param {*} [repo] */\nfunction fn(repo) { return repo ?? 3; }', 'file.js'),
 	],
 	invalid: [],
@@ -988,10 +1004,10 @@ test({
 			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: 0}],
 		},
 		{
-			...typeAware('function fn(value?: number) { value ??= 1; value = 2; }'),
+			code: 'function fn(reset, value) { value ??= 1; if (reset) { value = undefined; } return value; }',
 			errors: [{
 				messageId: 'preferDefaultParameters',
-				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number = 1) { value = 2; }'}],
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(reset, value = 1) { if (reset) { value = undefined; } return value; }'}],
 			}],
 		},
 	],
@@ -1034,6 +1050,8 @@ test({
 
 test.typescript({
 	valid: [
+		'function fn(isOwner: boolean, isAdmin: boolean) { if ((isAdmin || isOwner) as boolean) { allow(); } }',
+		'function fn(isOwner: boolean, isAdmin: boolean) { ((isAdmin || isOwner) satisfies boolean) && allow(); }',
 		'import type {limit} from "./config.js"; const fn = value => value ?? limit;',
 		'import {type defaults} from "./config.js"; const fn = value => value ?? defaults.size;',
 		'import defer * as config from "./config.js"; const fn = value => value ?? config.size;',
@@ -1197,6 +1215,7 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 	getTypeScriptDeclaration(t, code, {
 		filename: '/prefer-default-parameters.js', allowJs: true, checkJs: true, noImplicitAny: false,
 	});
+	t.assert.deepStrictEqual(getTypeAwareMessages(typeAware(code, 'file.js')), []);
 });
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {

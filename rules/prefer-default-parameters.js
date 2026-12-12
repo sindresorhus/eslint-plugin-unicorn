@@ -6,13 +6,13 @@ import {
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
-	isUndefined,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getEvaluatedChildNodes,
+	getLogicalExpressionRoot,
 	getModuleRequestPhase,
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
@@ -29,6 +29,7 @@ import {
 	isSameIdentifier,
 	isTemplateLiteralType,
 	isTypeScriptSource,
+	isUndefinedSentinel,
 	isUniqueSymbolType,
 	isUnknownType,
 	needsSemicolon,
@@ -121,8 +122,6 @@ const isReadAtMostOnce = (expression, variable) => {
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
-const isGlobalUndefined = (node, context) => isUndefined(node) && isGlobalIdentifier(node, context);
-
 // Accessing a deferred namespace can run the imported module.
 const isEagerImport = definition => definition.type === 'ImportBinding'
 	&& definition.parent.type === 'ImportDeclaration'
@@ -146,9 +145,14 @@ const isSameFallback = (left, right) => {
 };
 
 // In a condition, `isAdmin || isOwner` tests two independent flags. A default would ignore the second flag when the first is false.
-const isLogicalOrCondition = (expression, context) => expression.operator === '||'
-	&& !isLiteralValue(expression.right)
-	&& (isBooleanContext(expression, context) || (expression.parent.operator === '&&' && expression.parent.left === expression));
+const isLogicalOrCondition = (expression, context) => {
+	if (expression.operator !== '||' || isLiteralValue(expression.right)) {
+		return false;
+	}
+
+	const root = getOutermostTypeScriptExpression(getLogicalExpressionRoot(expression, '||'));
+	return isBooleanContext(root, context) || (root.parent.operator === '&&' && root.parent.left === root);
+};
 
 const getFallbackReads = (references, context) => {
 	const [{identifier: first}, second] = references;
@@ -162,7 +166,7 @@ const getFallbackReads = (references, context) => {
 			|| expression.type !== 'ConditionalExpression'
 			|| expression.test !== firstExpression
 			|| left !== first
-			|| !isGlobalUndefined(right, context)
+			|| !isUndefinedSentinel(right, context)
 		) {
 			return;
 		}
@@ -224,13 +228,6 @@ const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
 
 // A default on the whole parameter, as in `({items} = {})`, also creates initialization references for the destructured bindings.
 const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
-
-const hasSingleReadAfterAssignment = (references, assignment, scope) => {
-	// Removing the only use can leave an unused parameter. Both `x = x ?? value` and an explicit undefined check consume two references.
-	const remaining = references.slice(assignment.operator === '=' ? 2 : 1);
-	// A default can change narrowing across multiple reads or inside a closure, and invalidate later writes.
-	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === scope;
-};
 
 // Match ESLint's `default-param-last`. Only required parameters must come before a default.
 const canFollowDefaultParameter = node => {
@@ -714,12 +711,21 @@ const create = context => {
 			return;
 		}
 
+		// Both `x = x ?? value` and an explicit undefined check consume two references.
+		const remaining = references.slice(assignment.operator === '=' ? 2 : 1);
+		// A default can remove undefined from the binding's type and invalidate later writes.
+		if (isTypeScriptParser && remaining.some(reference => reference.isWrite())) {
+			return;
+		}
+
 		const action = getDefaultValueAction(variable, defaultValue, isGuard ? node : assignment);
 		if (action === 'skip') {
 			return;
 		}
 
-		const canAutofix = action === 'fix' && hasSingleReadAfterAssignment(references, assignment, variable.scope);
+		// Removing the only use can leave an unused parameter. A default can change narrowing across multiple reads or inside a closure.
+		// An earlier return can also expose a hoisted closure before the assignment executes.
+		const canAutofix = action === 'fix' && remaining.length === 1 && remaining[0].from.variableScope === variable.scope;
 		const isDestructuring = binding.parent !== currentFunction;
 		const suggestion = isDestructuring ? MESSAGE_ID_SUGGEST_DECLARATION : MESSAGE_ID_SUGGEST;
 		return {
@@ -752,8 +758,8 @@ const create = context => {
 
 	context.on('IfStatement', node => {
 		const {test, consequent, alternate} = node;
-		// Only a strict check against the global `undefined` preserves null and every other falsy value.
-		if (alternate || test.operator !== '===' || !isGlobalUndefined(test.right, context)) {
+		// Only a strict check against undefined preserves null and every other falsy value.
+		if (alternate || test.operator !== '===' || !isUndefinedSentinel(test.right, context)) {
 			return;
 		}
 

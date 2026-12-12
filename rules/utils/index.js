@@ -181,6 +181,7 @@ export {default as isSameStatement} from './is-same-statement.js';
 export {default as isSameTokens} from './is-same-tokens.js';
 export {default as isFirstTokenOfExpressionStatement} from './is-first-token-of-expression-statement.js';
 export {default as isSameReference} from './is-same-reference.js';
+export {default as isUndefinedSentinel} from './is-undefined-sentinel.js';
 export {default as isUnresolvedVariable} from './is-unresolved-variable.js';
 export {default as isGlobalIdentifier, isGlobalNameAvailable} from './is-global-identifier.js';
 export {

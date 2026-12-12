@@ -7,11 +7,7 @@ export default function isLoop(node) {
 export const isRepeatedLoopPart = (loop, child) => {
 	switch (loop.type) {
 		case 'ForStatement': {
-			return [
-				loop.test,
-				loop.update,
-				loop.body,
-			].includes(child);
+			return child !== loop.init;
 		}
 
 		case 'ForInStatement':
