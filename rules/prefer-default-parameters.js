@@ -18,6 +18,7 @@ import {
 	getOnlyExpression,
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
+	getStaticValueForControlFlow,
 	hasClassOrExplicitThisBinding,
 	hasWriteAfterInitialization,
 	isBooleanContext,
@@ -139,13 +140,18 @@ const isGlobalNumericConstant = (node, context) => {
 		: isSafeStaticGlobalMember(value, context) && (value.object.name === 'Number' || value.object.name === 'Math');
 };
 
-const isSameFallback = (left, right) => {
-	if (left.type === 'Identifier') {
-		return isSameIdentifier(left, right);
+const getConstantFallbackValue = (node, context) => isGlobalNumericConstant(node, context)
+	? getStaticValueForControlFlow(node, context)?.value
+	: getPrimitiveLiteralValue(node);
+
+const isSameFallback = (left, right, context) => {
+	if (isSameIdentifier(left, right)) {
+		return true;
 	}
 
-	const value = getPrimitiveLiteralValue(left);
-	return value !== undefined && Object.is(value, getPrimitiveLiteralValue(right));
+	// Match NaN with itself, but keep 0 and -0 distinct.
+	const value = getConstantFallbackValue(left, context);
+	return value !== undefined && Object.is(value, getConstantFallbackValue(right, context));
 };
 
 // In a condition, `isAdmin || isOwner` tests two independent flags. A default would ignore the second flag when the first is false.
@@ -220,7 +226,7 @@ const getFallbackReads = (references, context) => {
 			|| expression.left !== identifier
 			|| isLogicalOrCondition(expression, context)
 			|| expression.operator !== firstExpression.operator
-			|| (expression !== firstExpression && !isSameFallback(expression.right, firstExpression.right))
+			|| (expression !== firstExpression && !isSameFallback(expression.right, firstExpression.right, context))
 		) {
 			return;
 		}
@@ -812,7 +818,7 @@ const create = context => {
 	}
 
 	context.on('AssignmentExpression', node => {
-		if (node.parent.type === 'ExpressionStatement' && node.parent.expression === node) {
+		if (node.parent.type === 'ExpressionStatement') {
 			return getDefaultParameterProblem(node.parent, node.left, getAssignmentDefaultValue(node, context));
 		}
 	});

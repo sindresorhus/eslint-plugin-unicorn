@@ -371,6 +371,21 @@ test({
 	})),
 });
 
+const destructuringReassignments = [
+	{
+		code: 'function fn({items}: {items?: string[]} = {}) { items ??= []; return items; }',
+		output: 'function fn({items = []}: {items?: string[]} = {}) { return items; }',
+	},
+	{
+		code: 'function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }',
+		output: 'function fn({size: count = 1}: {size?: number}, scale: number) { return count * scale; }',
+	},
+	{
+		code: 'function fn([fallback, items]: [string[], string[]?]) { items ||= fallback; return items; }',
+		output: 'function fn([fallback, items = fallback]: [string[], string[]?]) { return items; }',
+	},
+];
+
 test({
 	valid: [
 		'function fn({items = []}) { items ??= []; return items; }',
@@ -385,20 +400,11 @@ test({
 		'function fn(options) { let {items} = options; items ??= []; return items; }',
 		typeAware('function fn({size}: {size?: number | null}) { size ??= 1; return size; }'),
 	],
-	invalid: [
-		{
-			...typeAware('function fn({items}: {items?: string[]} = {}) { items ??= []; return items; }'),
-			output: 'function fn({items = []}: {items?: string[]} = {}) { return items; }',
-		},
-		{
-			...typeAware('function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }'),
-			output: 'function fn({size: count = 1}: {size?: number}, scale: number) { return count * scale; }',
-		},
-		{
-			...typeAware('function fn([fallback, items]: [string[], string[]?]) { items ||= fallback; return items; }'),
-			output: 'function fn([fallback, items = fallback]: [string[], string[]?]) { return items; }',
-		},
-	].map(testCase => ({...testCase, errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}]})),
+	invalid: destructuringReassignments.map(({code, output}) => ({
+		...typeAware(code),
+		output,
+		errors: [{messageId: 'preferDestructuringDefaultOverReassignment'}],
+	})),
 });
 
 test({
@@ -876,6 +882,11 @@ test({
 		'const fn = (name, repo) => { for (name of []) {} return repo ?? name; };',
 		'const fn = (name, repo) => { function reset() { ({name} = {name: "changed"}); } return repo ?? name; };',
 		'const fn = repo => [repo ?? -0, repo ?? 0];',
+		'const fn = limit => [limit ?? -Infinity, limit ?? Infinity];',
+		'const fn = angle => [angle ?? Math.PI, angle ?? Math.E];',
+		'const fn = limit => [limit ?? Number.MIN_VALUE, limit ?? Number.MAX_VALUE];',
+		'function fn(limit) { const Number = settings; return [limit ?? Number.MAX_VALUE, limit ?? Number.MAX_VALUE]; }',
+		'function fn(angle, start = angle ?? Math.PI) { const Math = {PI: 1}; return angle ?? 1; }',
 		'const fn = repo => [repo ?? -1, repo ?? -2];',
 		'const fn = repo => [repo ?? -1, repo ?? -1n];',
 		'const fn = repo => repo ?? -"1";',
@@ -883,16 +894,20 @@ test({
 		'const fn = repo => repo ?? --other;',
 	],
 	invalid: [
+		{code: 'const fn = limit => [limit ?? -Infinity, limit ?? -Infinity];', output: 'const fn = (limit = -Infinity) => [limit, limit];'},
+		{code: 'const fn = angle => [angle ?? Math.PI, angle ?? Math[`PI`]];', output: 'const fn = (angle = Math.PI) => [angle, angle];'},
+		{code: 'const fn = limit => [limit ?? Infinity, limit ?? Number.POSITIVE_INFINITY];', output: 'const fn = (limit = Infinity) => [limit, limit];'},
+		{code: 'const fn = value => [value ?? Number.NaN, value ?? NaN];', output: 'const fn = (value = Number.NaN) => [value, value];'},
 		{code: 'const fn = repo => [repo ?? -1, repo ?? -0x1];', output: 'const fn = (repo = -1) => [repo, repo];'},
 		{code: 'const fn = repo => [repo || -1n, repo || -0x1n];', output: 'const fn = (repo = -1n) => [repo, repo];'},
 		{code: 'const fn = repo => [repo ?? -0n, repo ?? 0n];', output: 'const fn = (repo = -0n) => [repo, repo];'},
-		{code: 'const {repo} = options; console.log(repo ?? -1);', output: 'const {repo = -1} = options; console.log(repo);'},
+		{code: 'const {repo} = options; console.log(repo ?? -1);', output: 'const {repo = -1} = options; console.log(repo);', messageId: 'preferDestructuringDefaultOverFallback'},
 		{code: 'function fn(repo) { const result = repo ?? -1; return result; }', output: 'function fn(repo = -1) { const result = repo; return result; }'},
 		{code: 'const fn = repo => repo ?? -/* Keep comment. */ 1;', output: undefined},
-	].map(({code, output}) => ({
+	].map(({code, output, messageId = 'preferDefaultParameterOverFallback'}) => ({
 		code,
 		errors: [{
-			messageId: code.startsWith('const {') ? 'preferDestructuringDefaultOverFallback' : 'preferDefaultParameterOverFallback',
+			messageId,
 			suggestions: output ? [{messageId: 'moveDefaultToDeclaration', output}] : [],
 		}],
 	})),
@@ -1325,6 +1340,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function read(value?: number | undefined): number { return value ?? 1; }',
+		'function choose(fallback: number | undefined, value?: number | undefined) { return value === undefined ? fallback : value; }',
 		'function fn(value?: number | null) { value = value === undefined ? 1 : value; return value; }',
 		'function fn(value?: boolean) { return "undefined" === typeof value ? true : value; }',
 		'class View { size = 1; read = (size?: number) => size ?? this.size; }',
@@ -1368,9 +1385,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(options: {items: string[]}, items?: string[]) { return (items ?? options.items).slice(); }',
 		'function fn(options: {size: number}, size?: number) { return {size: size ?? options.size}; }',
 		'function fn(options: {items: string[]}, items?: string[]) { for (const item of items ?? options.items) { return item; } }',
-		'function fn({items}: {items?: string[]} = {}) { items ??= []; return items; }',
-		'function fn({size: count}: {size?: number}, scale: number) { count = count ?? 1; return count * scale; }',
-		'function fn([fallback, items]: [string[], string[]?]) { items ||= fallback; return items; }',
+		...destructuringReassignments.map(({code}) => code),
 		'function fn(value?: number, ...items: [string?]) { return value ?? 1; }',
 		'function fn(fallback: symbol, value?: symbol) { return value || fallback; }',
 		'declare const key: unique symbol; function read(token?: typeof key): typeof key { return token || key; }',
@@ -1410,6 +1425,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 	];
 	const suggestions = [
+		'function fn(limit?: number) { return [limit ?? -Infinity, limit ?? Number.NEGATIVE_INFINITY]; }',
 		'async function fn(flag: boolean) { const {mode} = await Promise.resolve({mode: flag ? "view" : undefined}); return mode ?? "edit"; }',
 		'function fn(value: number | undefined) { if (value === undefined) { value = 1; } return value; }',
 		'function fn({items}: {items?: string[]}) { items ??= []; items.push("text"); return items; }',
