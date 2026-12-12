@@ -220,6 +220,11 @@ const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
+// Assume ordinary property access. Stop at calls, computed keys, and optional chains.
+const isSimpleReference = node => node.type === 'Identifier'
+	|| node.type === 'ThisExpression'
+	|| (isMemberExpression(node, {computed: false, optional: false}) && isSimpleReference(node.object));
+
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
 const firstChildEvaluatedImmediately = new Set([
@@ -248,8 +253,13 @@ const getFirstOperand = (node, sourceCode) => {
 	}
 
 	if (isCallOrNewExpression(node)) {
-		// A direct call always evaluates its first argument. An optional call may skip it.
-		return !node.optional && node.callee.type === 'Identifier' ? node.arguments[0] : node.callee;
+		// A direct call always evaluates its arguments. An optional call may skip them.
+		if (node.optional || !isSimpleReference(node.callee)) {
+			return node.callee;
+		}
+
+		// Earlier arguments can mutate the fallback or suspend execution. Only skip references and literal values.
+		return node.arguments.find(argument => !isSimpleReference(argument) && !isLiteralValue(argument));
 	}
 
 	if (node.type === 'TemplateLiteral') {

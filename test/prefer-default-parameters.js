@@ -109,6 +109,14 @@ test({
 test({
 	valid: [
 		'const create = (options, size) => new Image(update(options), size ?? options.size);',
+		'const resize = (options, size) => render(...args, size ?? options.size);',
+		'const resize = (options, size) => render("width", options.size++, size ?? options.size);',
+		'const resize = (options, size) => render({width: update(options)}, size ?? options.size);',
+		'const resize = (options, size) => render(options[getKey()], size ?? options.size);',
+		'const resize = (options, size) => api.render?.(options, size ?? options.size);',
+		'const resize = (options, size) => api?.image.render(options, size ?? options.size);',
+		'const resize = (options, size) => getApi(options).render(size ?? options.size);',
+		'const resize = (options, size) => api[getMethod(options)](size ?? options.size);',
 		'const create = (options, size) => new (getImage(options))(size ?? options.size);',
 		'const resize = async (options, size) => (await update(options), size ?? options.size);',
 		'const resize = async (options, size) => await render?.(size ?? options.size);',
@@ -199,6 +207,11 @@ test({
 			['class View { select(target) { return target ?? this; } }', 'class View { select(target = this) { return target; } }'],
 			['const view = {render(size) { return size ?? this.options?.size; }};', 'const view = {render(size = this.options?.size) { return size; }};'],
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
+			['const create = (options, size) => new Image("icon", size ?? options.size);', 'const create = (options, size = options.size) => new Image("icon", size);'],
+			['const fn = (options, size) => resize(options, size ?? options.size);', 'const fn = (options, size = options.size) => resize(options, size);'],
+			['const fn = (options, size) => api.resize(size ?? options.size);', 'const fn = (options, size = options.size) => api.resize(size);'],
+			['const fn = (options, size) => api.image.resize(options.url, size ?? options.size);', 'const fn = (options, size = options.size) => api.image.resize(options.url, size);'],
+			['class View { show(item, size) { return this.render(item, size ?? this.size); } }', 'class View { show(item, size = this.size) { return this.render(item, size); } }'],
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
 			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
 			['const load = async (options, result) => render(await (result ?? options.result));', 'const load = async (options, result = options.result) => render(await (result));'],
@@ -1151,6 +1164,7 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'class View { size = 1; render(item: string, size: number) {} show(item: string, size?: number) { this.render(item, size ?? this.size); } }',
 		'export function run(callback?: typeof noop) { callback ??= noop; callback(); } function noop() {}',
 		'function fn(options: {size: number}, size?: number | null) { return size === undefined ? options.size : size; }',
 		'function fn({items}: {items?: string[]}) { return items !== undefined ? items : []; }',
@@ -1556,7 +1570,6 @@ test.snapshot({
 		'function fn(options, size) { options.size = 2; return size ?? options.size; }',
 		'const fn = (options, size) => resize(update(options), size ?? options.size);',
 		'const fn = (options, size) => resize?.(size ?? options.size);',
-		'const fn = (options, size) => api.resize(size ?? options.size);',
 		'const fn = (options, size) => () => size ?? options.size;',
 		'function * fn(options, size) { return size ?? options.size; }',
 		'const fn = (options, size) => size ?? options[key];',
