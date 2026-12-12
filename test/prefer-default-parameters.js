@@ -445,6 +445,7 @@ test({
 		typeAware('/** @param {{}} name\n * @param {{}} [value] */\nfunction fn(name, value) { return value || name; }', 'file.js'),
 		typeAware('function fn<Value extends boolean>(fallback: Value, value?: Value) { return value || fallback; }'),
 		typeAware('function fn<Value extends 0 | 1>(fallback: Value, value?: Value) { return value || fallback; }'),
+		typeAware('function fn<Value extends readonly string[] | null>(fallback: Value, value?: Value) { return value || fallback; }'),
 		typeAware('const fn = ({fallback, value}: {fallback: boolean; value?: boolean}) => value || fallback;'),
 		typeAware('/** @param {boolean} name\n * @param {boolean} [value] */\nfunction fn(name, value) { return value || name; }', 'file.js'),
 		typeAware('const fn = (value?: number | null) => value || null;'),
@@ -526,6 +527,10 @@ test({
 			...typeAware(`function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
 			output: `function fn<Value extends ${constraint}>(name: Value, repo: Value = name) { return repo; }`,
 		})),
+		...['"on" | "off"', 'readonly string[] | symbol'].map(constraint => ({
+			...typeAware(`function fn<Value extends ${constraint}>(fallback: Value, value?: Value) { return value || fallback; }`),
+			output: `function fn<Value extends ${constraint}>(fallback: Value, value: Value = fallback) { return value; }`,
+		})),
 	].map(testCase => ({...testCase, errors: [{messageId: 'preferDefaultParameterOverFallback'}]})),
 });
 
@@ -545,6 +550,33 @@ test({
 		}],
 	})),
 });
+
+/* eslint-disable no-template-curly-in-string */
+test({
+	valid: [
+		typeAware('function fn<Value extends `id-${string}` | "">(fallback: Value, value?: Value) { return value || fallback; }'),
+	],
+	invalid: [
+		{
+			...typeAware('function fn<Value extends `id-${string}`>(fallback: Value, value?: Value) { return value || fallback; }'),
+			output: 'function fn<Value extends `id-${string}`>(fallback: Value, value: Value = fallback) { return value; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('function fn(value?: `${string}px`) { value ||= "1px"; return value; }'),
+			output: 'function fn(value: `${string}px` = "1px") { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('const fn = (value?: `${number}`) => value || "1";'),
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (value: `${number}` = "1") => value;'}],
+			}],
+		},
+	],
+});
+/* eslint-enable no-template-curly-in-string */
 
 test({
 	valid: [
@@ -1028,6 +1060,9 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(fallback: readonly number[] | symbol, value?: readonly number[] | symbol) { return value || fallback; }',
 		'function fn(fallback: (input: string) => string, format?: (input: string) => string) { format ||= fallback; return format("text"); }',
 		'function fn(fallback: new () => Date, Factory?: new () => Date) { return new (Factory || fallback)(); }',
+		'function fn<Value extends "on" | "off">(fallback: Value, value?: Value) { return value || fallback; }',
+		'function fn<Value extends readonly number[]>(fallback: Value, {value}: {value?: Value}) { return value || fallback; }',
+		'function fn({id}: {id?: `user-${string}`}) { return id || "user-default"; }', // eslint-disable-line no-template-curly-in-string
 		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token ?? fallback; }',
 		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token || fallback; }',
 		'const key = "count"; const fn = ({[key]: count}: {count?: number}) => count ?? 3;',

@@ -16,6 +16,7 @@ import {
 	isParenthesized,
 	isSameIdentifier,
 	isSignedNumericLiteral,
+	isTemplateLiteralType,
 	isTypeScriptConstAssertion,
 	isTypeScriptSource,
 	isUniqueSymbolType,
@@ -103,6 +104,8 @@ const canAutofixType = (type, logicalOr, checker) => {
 	return type.types.every(member =>
 		['undefined', 'string', 'bigint', 'true', 'false', 'symbol'].includes(member.intrinsicName)
 		|| (member.isLiteral() && member.value !== 0)
+		// Fixed text guarantees a nonempty string without having to reason about the interpolated types.
+		|| (isTemplateLiteralType(member) && member.texts.some(Boolean))
 		|| isUniqueSymbolType(member)
 		|| checker.isArrayType(member)
 		|| checker.isTupleType(member)
@@ -291,7 +294,7 @@ const create = context => {
 			if (
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
-				|| !canAutofixType(bindingType, logicalOr, checker)
+				|| !canAutofixType(constraint ?? bindingType, logicalOr, checker)
 				|| !canAutofixBinding(binding, declaredType, checker)
 			) {
 				return 'suggest';

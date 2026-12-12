@@ -20,7 +20,9 @@ In TypeScript files with type information and `strictNullChecks`, the rule can a
 
 When destructuring a union, the rule only offers suggestions. Adding a default to a discriminant can prevent TypeScript from narrowing the other properties.
 
-The fix assumes the declared types are accurate. The binding's type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. Arrays, tuples, symbols, functions, and constructors are truthy. The rule can also autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
+The fix assumes the declared types are accurate. The binding's type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
+
+The rule recognizes arrays, tuples, symbols, functions, and constructors as truthy. It also recognizes template literal types with fixed text, such as `` `id-${string}` ``. For generic parameters, every type allowed by the constraint must pass the same checks.
 
 ```ts
 // ❌
