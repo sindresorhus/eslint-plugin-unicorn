@@ -172,6 +172,8 @@ test({
 		'const fn = (options, size) => [options.width, options.size++, size ?? options.size];',
 		'const fn = (options, size) => [options[getKey()], size ?? options.size];',
 		'const fn = (options, items) => ({[prepare()]: items ?? options.items});',
+		'const fn = (options, size) => ({id: update(options), size: size ?? options.size});',
+		'const fn = (options, size) => ({...source, size: size ?? options.size});',
 		'const fn = (options, items) => ({get items() { return items ?? options.items; }});',
 		'function fn(options, items) { for (const item of rows) { render(items ?? options.items); } }',
 		'function fn(options, size) { return update(options) + (size ?? options.size); }',
@@ -186,6 +188,7 @@ test({
 		'function fn(options, size) { this.size ||= size ?? options.size; }',
 		'function fn(options, size) { this[getKey(options)] = size ?? options.size; }',
 		'function fn(options, size) { getTarget(options).size = size ?? options.size; }',
+		'function fn(target, options, size) { target[getKey(options)] = size ?? options.size; }',
 	],
 	invalid: [
 		{
@@ -261,10 +264,12 @@ test({
 			['const fn = (options, size) => "width: " + (size ?? options.size);', 'const fn = (options, size = options.size) => "width: " + (size);'],
 			['const fn = (options, size) => (0, size ?? options.size);', 'const fn = (options, size = options.size) => (0, size);'],
 			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
+			['const fn = (options, size) => ({id: options.id, size: size ?? options.size});', 'const fn = (options, size = options.size) => ({id: options.id, size: size});'],
 			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
 			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'], // eslint-disable-line no-template-curly-in-string
 			['function fn(options, count) { for (let i = count ?? options.count; i > 0; i--) {} }', 'function fn(options, count = options.count) { for (let i = count; i > 0; i--) {} }'],
 			['function fn(options, size) { this.size = size ?? options.size; }', 'function fn(options, size = options.size) { this.size = size; }'],
+			['function fn(target, options, size) { target.size = size ?? options.size; }', 'function fn(target, options, size = options.size) { target.size = size; }'],
 			['function fn(options, size) { this["image-size"] = size ?? options.size; }', 'function fn(options, size = options.size) { this["image-size"] = size; }'],
 			['let last; function fn(options, size) { last = size ?? options.size; }', 'let last; function fn(options, size = options.size) { last = size; }'],
 			['const fn = (options, enabled) => (enabled ?? options.enabled) ? 1 : 0;', 'const fn = (options, enabled = options.enabled) => (enabled) ? 1 : 0;'],
@@ -331,6 +336,17 @@ test({
 		'function fn({nested: {enabled, payload}}: {nested: Input}) { if (enabled ?? false) { return 0; } return payload; }',
 	].map(code => ({
 		...typeAware(`${discriminatedInput} ${code}`),
+		errors: [{messageId: 'preferDestructuringDefaultOverFallback', suggestions: 1}],
+	})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		'function fn(flag: boolean) { const {mode} = {mode: flag ? "view" : undefined}; return (mode ?? "edit") === "print"; }',
+		'function fn(flag: boolean) { let [count] = [flag ? 1 : undefined]; return (count ?? 2 as const) === 3; }',
+	].map(code => ({
+		...typeAware(code),
 		errors: [{messageId: 'preferDestructuringDefaultOverFallback', suggestions: 1}],
 	})),
 });
@@ -1263,6 +1279,10 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function fn(flag: boolean) { const {mode}: {mode?: string} = {mode: flag ? "view" : undefined}; return (mode ?? "edit") === "print"; }',
+		'function fn(input: {options: {mode?: string}}) { const {mode} = input.options; return mode ?? "edit"; }',
+		'function fn(options: {id: number; size: number}, size?: number) { return {id: options.id, size: size ?? options.size}; }',
+		'function fn(target: {size: number}, options: {size: number}, size?: number) { target.size = size ?? options.size; }',
 		'function prepare(options?: {size?: number}) { if (typeof options === "undefined") options = {}; return options; }',
 		'function fn(value?: number | null) { return typeof value !== "undefined" ? value : 1; }',
 		'function fn(options: {width: number; height: number}, height?: number) { return [options.width, height ?? options.height]; }',
@@ -1338,6 +1358,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
 	];
 	const suggestions = [
+		'async function fn(flag: boolean) { const {mode} = await Promise.resolve({mode: flag ? "view" : undefined}); return mode ?? "edit"; }',
 		'function fn(value: number | undefined) { if (value === undefined) { value = 1; } return value; }',
 		'function fn({items}: {items?: string[]}) { items ??= []; items.push("text"); return items; }',
 		'function fn(value?: number, ...items: [string]) { value ??= 1; return value; }',

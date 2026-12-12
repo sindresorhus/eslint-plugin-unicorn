@@ -224,14 +224,9 @@ const getDefaultValue = ({left, right, operator}) => {
 };
 
 // Call-like expressions that may have side effects before the assignment.
-const callLikeExpressionTypes = new Set([
-	'CallExpression',
-	'NewExpression',
-	'ImportExpression',
-	'TaggedTemplateExpression',
-]);
-
-const isCallLikeExpression = node => callLikeExpressionTypes.has(node.type);
+const isCallLikeExpression = node => isCallOrNewExpression(node)
+	|| node.type === 'ImportExpression'
+	|| node.type === 'TaggedTemplateExpression';
 
 // A default on the whole parameter, as in `({items} = {})`, also creates initialization references for the destructured bindings.
 const getReferencesAfterInitialization = variable => variable.references.filter(reference => !reference.init);
@@ -264,8 +259,10 @@ const isSimpleReference = (node, sourceCode) => {
 };
 
 // Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
-const getFirstNonTrivialOperand = (operands, sourceCode) =>
-	operands.find(operand => !isSimpleReference(operand, sourceCode) && !isLiteralValue(operand));
+const getFirstNonTrivialOperand = (operands, sourceCode) => operands.find(operand => {
+	const value = operand.type === 'Property' && !operand.computed ? operand.value : operand;
+	return !isSimpleReference(value, sourceCode) && !isLiteralValue(value);
+});
 
 // Only move property reads that run before other statements, guards, or earlier operands can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
@@ -277,7 +274,6 @@ const firstChildEvaluatedImmediately = new Set([
 	'IfStatement',
 	'LogicalExpression',
 	'MemberExpression',
-	'ObjectExpression',
 	'Property',
 	'ReturnStatement',
 	'SpreadElement',
@@ -291,7 +287,7 @@ const getNextImmediateExpression = (node, sourceCode) => {
 		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
 	}
 
-	if (['ArrayExpression', 'BinaryExpression', 'SequenceExpression'].includes(node.type)) {
+	if (['ArrayExpression', 'BinaryExpression', 'ObjectExpression', 'SequenceExpression'].includes(node.type)) {
 		return getFirstNonTrivialOperand(getEvaluatedChildNodes(node, sourceCode.visitorKeys), sourceCode);
 	}
 
@@ -309,11 +305,8 @@ const getNextImmediateExpression = (node, sourceCode) => {
 	}
 
 	// Skip conditional assignments and targets that can run code before the right side.
-	if (node.type === 'AssignmentExpression' && node.operator === '=') {
-		const {left} = node;
-		if (left.type === 'Identifier' || (isMemberWithStaticKey(left) && left.object.type === 'ThisExpression')) {
-			return node.right;
-		}
+	if (node.type === 'AssignmentExpression' && node.operator === '=' && isSimpleReference(node.left, sourceCode)) {
+		return node.right;
 	}
 
 	if (node.type === 'VariableDeclaration') {
@@ -417,6 +410,11 @@ const create = context => {
 
 		if (type === 'Parameter' && binding.parent === node) {
 			return canAutofixParameter(binding, declaredType, checker);
+		}
+
+		// A destructuring default can contextually type the initializer, narrowing a string or number to a literal union.
+		if (type === 'Variable' && node.init && !node.id.typeAnnotation && !isSimpleReference(node.init, sourceCode)) {
+			return false;
 		}
 
 		// A default on a discriminant can prevent TypeScript from narrowing the other properties, including in nested patterns.
