@@ -302,20 +302,20 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
-exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? {size: 1}; 1`] = `
+exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? [{size: 1}]; 1`] = `
 
-  1 | const fn = options => options ?? {size: 1};
+  1 | const fn = options => options ?? [{size: 1}];
 
 `;
 
-exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? {size: 1}; 2`] = `
+exports[`prefer-default-parameters > invalid(14): const fn = options => options ?? [{size: 1}]; 2`] = `
 
 Message:
-> 1 | const fn = options => options ?? {size: 1};
+> 1 | const fn = options => options ?? [{size: 1}];
     |            ^^^^^^^ Prefer a default parameter over fallback expressions.
 
 Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
-  1 | const fn = (options = {size: 1}) => options;
+  1 | const fn = (options = [{size: 1}]) => options;
 
 `;
 
@@ -714,20 +714,20 @@ Suggestion 1/1: Move the default value to the declaration. This changes fallback
 
 `;
 
-exports[`prefer-default-parameters > invalid(21): function fn(options) { options ||= {size: 1}; return options; } 1`] = `
+exports[`prefer-default-parameters > invalid(21): function fn({options}) { options ||= {size: 1}; return options; } 1`] = `
 
-  1 | function fn(options) { options ||= {size: 1}; return options; }
+  1 | function fn({options}) { options ||= {size: 1}; return options; }
 
 `;
 
-exports[`prefer-default-parameters > invalid(21): function fn(options) { options ||= {size: 1}; return options; } 2`] = `
+exports[`prefer-default-parameters > invalid(21): function fn({options}) { options ||= {size: 1}; return options; } 2`] = `
 
 Message:
-> 1 | function fn(options) { options ||= {size: 1}; return options; }
-    |                        ^^^^^^^^^^^^^^^^^^^^^^ Prefer default parameters over reassignment.
+> 1 | function fn({options}) { options ||= {size: 1}; return options; }
+    |                          ^^^^^^^^^^^^^^^^^^^^^^ Prefer a destructuring default over reassignment.
 
-Suggestion 1/1: Replace reassignment with a default parameter. This changes fallback behavior to apply only to undefined.:
-  1 | function fn(options = {size: 1}) { return options; }
+Suggestion 1/1: Move the default value to the declaration. This changes fallback behavior to apply only to undefined.:
+  1 | function fn({options = {size: 1}}) { return options; }
 
 `;
 

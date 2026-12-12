@@ -38,11 +38,13 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks can be literals (including nested arrays and objects), built-in numeric constants, module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
+Fallbacks can be literals, built-in numeric constants, module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
+
+The rule skips non-empty object literals on plain parameters to avoid conflicts with [`no-object-as-default-parameter`](no-object-as-default-parameter.md).
 
 Fallback reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
 
-Plain parameters and the last property of a destructured object parameter also support immediate reads of imports, `this`, and properties like `options?.size`. Only optional, defaulted, or rest parameters may follow a default parameter.
+Plain parameters and top-level properties of destructured object parameters also support immediate reads of imports, `this`, and properties like `options?.size` when later bindings are simple. Only optional, defaulted, or rest parameters may follow a default parameter.
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`. With the TypeScript parser, it skips plain setter parameters and parameters reassigned again later.
 

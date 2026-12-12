@@ -35,6 +35,7 @@ import {
 	isUnknownType,
 	needsSemicolon,
 	unwrapChainAndTypeScriptExpression,
+	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -238,9 +239,9 @@ const canFollowDefaultParameter = node => {
 };
 
 // Later initializers and destructuring can mutate an object before the original property read.
-const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
-	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
-	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
+const canMovePropertyReadBefore = binding => binding.type === 'Identifier'
+	|| (binding.type === 'RestElement' && binding.argument.type === 'Identifier')
+	|| (binding.type === 'AssignmentPattern' && binding.left.type === 'Identifier' && isLiteralValue(binding.right));
 
 const isMemberWithStaticKey = node => isMemberExpression(node) && (!node.computed || isLiteralPropertyKey(node.property));
 
@@ -486,7 +487,8 @@ const create = context => {
 		let parameter = name;
 		if (name.parent.type === 'Property') {
 			const pattern = name.parent.parent;
-			if (pattern.properties.at(-1) !== name.parent) {
+			const laterProperties = pattern.properties.slice(pattern.properties.indexOf(name.parent) + 1);
+			if (laterProperties.some(property => property.type !== 'Property' || property.computed || !canMovePropertyReadBefore(property.value))) {
 				return false;
 			}
 
@@ -523,7 +525,13 @@ const create = context => {
 
 		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.
 		if (isLiteralValue(fallback)) {
-			const canMove = expression.type === 'AssignmentExpression' || getPrimitiveLiteralValue(fallback) !== undefined || isReadAtMostOnce(expression, variable);
+			// A non-empty object literal on a plain parameter would violate `no-object-as-default-parameter`.
+			const literal = unwrapTypeScriptExpression(fallback);
+			if (literal.type === 'ObjectExpression' && literal.properties.length > 0 && isFunction(variable.defs[0].name.parent)) {
+				return;
+			}
+
+			const canMove = getPrimitiveLiteralValue(literal) !== undefined || isReadAtMostOnce(expression, variable);
 			return canMove ? fallback : undefined;
 		}
 
