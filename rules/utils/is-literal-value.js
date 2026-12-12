@@ -1,4 +1,4 @@
-import {getStaticStringValue, isNumericLiteral} from '../ast/index.js';
+import {getStaticStringValue, isNumericLiteral, isRegexLiteral} from '../ast/index.js';
 import {isNumeric} from './numeric.js';
 import {isTypeScriptConstAssertion} from './unwrap-typescript-expression.js';
 
@@ -15,18 +15,6 @@ export const isPropertyWithStaticKey = node => node.type === 'Property' && (!nod
 
 export function isLiteralValue(node) {
 	switch (node.type) {
-		case 'Literal': {
-			return true;
-		}
-
-		case 'TemplateLiteral': {
-			return getStaticStringValue(node) !== undefined;
-		}
-
-		case 'UnaryExpression': {
-			return isSignedNumericLiteral(node);
-		}
-
 		case 'ArrayExpression': {
 			return node.elements.every(element => !element || isLiteralValue(element));
 		}
@@ -44,7 +32,7 @@ export function isLiteralValue(node) {
 		}
 
 		default: {
-			return false;
+			return isRegexLiteral(node) || isLiteralPropertyKey(node);
 		}
 	}
 }

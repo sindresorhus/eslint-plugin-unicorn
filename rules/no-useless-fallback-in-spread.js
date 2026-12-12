@@ -1,10 +1,5 @@
-import {
-	isParenthesized,
-	getParenthesizedRange,
-	wouldRemoveComments,
-} from './utils/index.js';
-import {removeParentheses} from './fix/index.js';
-import {isEmptyObjectExpression} from './ast/index.js';
+import {getCommentSafeProblem, getParenthesizedRange} from './utils/index.js';
+import {isUselessFallbackInSpread, removeFallback} from './shared/useless-fallback.js';
 
 const MESSAGE_ID = 'no-useless-fallback-in-spread';
 const messages = {
@@ -15,53 +10,17 @@ const messages = {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	// `{...(foo || {})}`, `{...(foo ?? {})}`
-	context.on('ObjectExpression', node => {
-		if (!(
-			isEmptyObjectExpression(node)
-			&& node.parent.type === 'LogicalExpression'
-			&& node.parent.right === node
-			&& (node.parent.operator === '||' || node.parent.operator === '??')
-			&& node.parent.parent.type === 'SpreadElement'
-			&& node.parent.parent.argument === node.parent
-			&& node.parent.parent.parent.type === 'ObjectExpression'
-			&& node.parent.parent.parent.properties.includes(node.parent.parent)
-		)) {
+	context.on('LogicalExpression', expression => {
+		if (!isUselessFallbackInSpread(expression)) {
 			return;
 		}
 
-		return {
-			node,
+		// Don't drop comments around `||`/`??` or the empty object.
+		return getCommentSafeProblem(context, {
+			node: expression.right,
 			messageId: MESSAGE_ID,
-			/**
-			@param {import('eslint').Rule.RuleFixer} fixer
-			*/
-			* fix(fixer, {abort}) {
-				const {sourceCode} = context;
-				const logicalExpression = node.parent;
-
-				const {left} = logicalExpression;
-				const isLeftObjectParenthesized = isParenthesized(left, context);
-				const [, start] = isLeftObjectParenthesized
-					? getParenthesizedRange(left, context)
-					: sourceCode.getRange(left);
-				const [, end] = sourceCode.getRange(logicalExpression);
-
-				// Don't drop comments around `||`/`??` or the empty object.
-				if (wouldRemoveComments(context, [start, end])) {
-					return abort();
-				}
-
-				yield fixer.removeRange([start, end]);
-
-				if (
-					isLeftObjectParenthesized
-					|| left.type !== 'SequenceExpression'
-				) {
-					yield removeParentheses(logicalExpression, fixer, context);
-				}
-			},
-		};
+			fix: removeFallback(expression, context),
+		}, expression, [getParenthesizedRange(expression.left, context)]);
 	});
 };
 

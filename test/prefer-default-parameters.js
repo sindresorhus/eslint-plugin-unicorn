@@ -266,6 +266,10 @@ test({
 			['const view = {render(size) { return size ?? this.options?.size; }};', 'const view = {render(size = this.options?.size) { return size; }};'],
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
 			['const create = (options, size) => new Image("icon", size ?? options.size);', 'const create = (options, size = options.size) => new Image("icon", size);'],
+			['const collect = items => new Set(items ?? [1]);', 'const collect = (items = [1]) => new Set(items);'],
+			['const collect = items => new Set(items || []);', 'const collect = (items = []) => new Set(items);'],
+			['const copy = items => [...(items ?? [])];', 'const copy = (items = []) => [...(items)];'],
+			['const copy = ({options}) => ({...(options ?? {visible: true})});', 'const copy = ({options = {visible: true}}) => ({...(options)});', 'preferDestructuringDefaultOverFallback'],
 			['const fn = (options, size) => resize(options, size ?? options.size);', 'const fn = (options, size = options.size) => resize(options, size);'],
 			['import {size as limit} from "./config.js"; const fn = value => value ?? limit;', 'import {size as limit} from "./config.js"; const fn = (value = limit) => value;'],
 			['import config from "config"; ({size}) => size ?? config.size;', 'import config from "config"; ({size = config.size}) => size;', 'preferDestructuringDefaultOverFallback'],
@@ -342,6 +346,11 @@ const discriminatedInput = 'type Input = {enabled: true; payload: string} | {ena
 
 test({
 	valid: [
+		'const copy = options => ({...(options || {})});',
+		'const collect = ({entries}) => new Map(entries ?? []);',
+		typeAware('function copy(options?: object) { return {...(options ?? {})}; }'),
+		typeAware('function collect(items?: string[]) { return new Set(items ?? []); }'),
+		typeAware('function collect(value?: string) { return new Set(value ?? ``); }'),
 		'const fn = items => delete (items ?? []);',
 		typeAware('function fn(value?: number) { value ?? 3; }'),
 		'const fn = value => { value || "default"; };',

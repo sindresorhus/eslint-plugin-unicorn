@@ -13,6 +13,7 @@ import {
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
+import {getUselessCollectionArgument, isFallbackExpression, isUselessFallbackInSpread} from './shared/useless-fallback.js';
 import {
 	containsNode,
 	getClassOrExplicitThisBinding,
@@ -134,8 +135,6 @@ const isReadAtMostOnce = (expression, variable) => {
 	return false;
 };
 
-const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
-
 // Accessing a deferred namespace can run the imported module.
 const isEagerImport = definition => definition.type === 'ImportBinding'
 	&& definition.parent.type === 'ImportDeclaration'
@@ -206,6 +205,11 @@ const getUndefinedComparison = ({left, right, operator}, context) => {
 const isUndefinedGuard = node => node.type === 'IfStatement' || node.type === 'ConditionalExpression';
 
 const canReplaceFallbackRead = expression => {
+	// Let `no-useless-fallback-in-spread` and `no-useless-collection-argument` remove redundant fallbacks instead of moving them.
+	if (isUselessFallbackInSpread(expression) || getUselessCollectionArgument(expression.parent)?.iterable === expression) {
+		return false;
+	}
+
 	const value = getOutermostTypeScriptExpression(expression);
 	const {parent} = value;
 	// Don't leave a standalone identifier. Deleting a bare identifier is a syntax error in strict mode.
