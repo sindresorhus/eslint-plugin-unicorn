@@ -59,9 +59,10 @@ const isSameDefaultValue = (left, right) => {
 
 const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
+// A destructured fallback can be missing at runtime even when its type is exactly false, '' or 0n.
+const canFallbackBeMissing = declaration => declaration.type === 'Identifier' && !isFunction(declaration.parent);
+
 const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, checker) => {
-	// A destructured fallback can be missing at runtime even when its type is exactly false, '' or 0n.
-	const canBeMissing = defaultValueDeclaration.type === 'Identifier' && !isFunction(defaultValueDeclaration.parent);
 	const falsyTypes = [
 		checker.getFalseType(),
 		checker.getNumberLiteralType(0),
@@ -75,7 +76,7 @@ const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, c
 		|| falsyTypes.some(falsyType =>
 			// A string enum member can be assignable to '' even though '' is not assignable to the enum.
 			(checker.isTypeAssignableTo(falsyType, member) || checker.isTypeAssignableTo(member, falsyType))
-			&& (canBeMissing || !checker.isTypeAssignableTo(defaultValueType, falsyType)),
+			&& (canFallbackBeMissing(defaultValueDeclaration) || !checker.isTypeAssignableTo(defaultValueType, falsyType)),
 		),
 	);
 };
@@ -83,17 +84,17 @@ const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, c
 // The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
 const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
 
-const canAutofixType = (type, defaultValue, logicalOr, checker) => {
+const canAutofixType = (type, defaultValueDeclaration, logicalOr, checker) => {
 	const members = getUnionMembers(type);
 	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
-		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Another indexed binding can also be missing, so require a literal default.
+		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Use a literal or an earlier plain parameter as the default.
 		// A default can reduce a union of object types or widen an enum. Enum literals have a symbol.
 		const isPrimitive = members.every(member =>
 			['string', 'number', 'bigint', 'true', 'false'].includes(member.intrinsicName)
 			|| (member.isLiteral() && !member.getSymbol()),
 		);
 		// Without strict null checks, null is assignable to each of these types.
-		if (!isPrimitive || defaultValue.type === 'Identifier' || checker.isTypeAssignableTo(checker.getNullType(), type)) {
+		if (!isPrimitive || canFallbackBeMissing(defaultValueDeclaration) || checker.isTypeAssignableTo(checker.getNullType(), type)) {
 			return false;
 		}
 	}
@@ -325,7 +326,7 @@ const create = context => {
 			if (
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
-				|| !canAutofixType(constraint ?? bindingType, defaultValue, logicalOr, checker)
+				|| !canAutofixType(constraint ?? bindingType, defaultValueDeclaration, logicalOr, checker)
 				|| !canAutofixBinding(variable, declaredType, checker)
 			) {
 				return 'suggest';
@@ -415,10 +416,6 @@ const create = context => {
 		}
 
 		const {binding, isDestructuring, references} = candidate;
-		if (references.some(reference => !isReadOnlyReference(reference))) {
-			return;
-		}
-
 		// Keep local declarations and parameter names so defaults cannot capture outer variables.
 		// The binding must only be referenced through fallback expressions.
 		const expressions = references.map(reference => reference.identifier.parent);

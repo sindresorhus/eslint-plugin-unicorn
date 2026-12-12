@@ -24,7 +24,7 @@ In TypeScript files with type information and `strictNullChecks`, the rule can a
 
 Destructuring fixes support statically named properties and ordinary arrays, including nested patterns. Both `[value]` and `{0: value}` require a uniform element type. The rule only suggests changes for tuples because `.shift()` can change the type at a given index, and for object unions because a default on a discriminant can prevent narrowing.
 
-The fix assumes accurate types that exclude `null` and normally include `undefined`. For destructured properties and array elements, the rule also autofixes literal defaults for `string`, `number`, `boolean`, `bigint`, and unions of these types and their literals, such as `"light" | "dark"`. This covers missing entries even with `noUncheckedIndexedAccess` off.
+The fix assumes accurate types that exclude `null` and normally include `undefined`. Array elements and dictionary entries can be missing even when their types omit `undefined`, as with `noUncheckedIndexedAccess` off. In that case, the rule accepts a literal or an earlier plain parameter as the default for destructured properties and elements of type `string`, `number`, `boolean`, `bigint`, or unions of these types and their literals.
 
 For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. It can autofix `enabled || false` for an optional boolean. It cannot autofix `count || 0` because a default would preserve `-0` where `||` returns `0`.
 

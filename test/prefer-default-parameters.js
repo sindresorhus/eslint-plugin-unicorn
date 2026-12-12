@@ -214,6 +214,14 @@ const destructuringDefaults = [
 		output: 'function fn(names: string[]) { const [first = "none"] = names; return first; }',
 	},
 	{
+		code: 'function fn(fallback: string, [label]: string[]) { return label ?? fallback; }',
+		output: 'function fn(fallback: string, [label = fallback]: string[]) { return label; }',
+	},
+	{
+		code: 'function fn(fallback: false, {enabled}: Record<string, boolean>) { return enabled || fallback; }',
+		output: 'function fn(fallback: false, {enabled = fallback}: Record<string, boolean>) { return enabled; }',
+	},
+	{
 		code: 'function fn(text: string) { const [, label] = text.split(","); return label ?? "none"; }',
 		output: 'function fn(text: string) { const [, label = "none"] = text.split(","); return label; }',
 	},
@@ -284,6 +292,8 @@ test({
 		typeAware('function fn(names: (string | null)[]) { const [first] = names; return first ?? "none"; }'),
 		typeAware('function fn([mode]: ("light" | "dark" | null)[]) { return mode ?? "light"; }'),
 		typeAware('function fn([mode]: ("" | "light")[]) { return mode || "light"; }'),
+		typeAware('function fn(fallback: string, [label]: string[]) { return label || fallback; }'),
+		typeAware('function fn(fallback: string, [label]: string[]) { fallback = "changed"; return label ?? fallback; }'),
 		typeAware('function fn({total}: Record<string, number | null>) { return total ?? 0; }'),
 		typeAware('function fn([count]: number[]) { return count || 0; }'),
 		typeAware('function fn(input: {count?: number}) { let {count} = input; count = undefined; return count ?? 0; }'),
@@ -787,6 +797,10 @@ test({
 
 const destructuredParameterAssignments = [
 	{
+		code: 'function fn(fallback: number, {count}: Record<string, number>) { count ??= fallback; return count; }',
+		output: 'function fn(fallback: number, {count = fallback}: Record<string, number>) { return count; }',
+	},
+	{
 		code: 'function fn({enabled}: {enabled: boolean | "auto"}) { enabled ??= "auto"; return enabled; }',
 		output: 'function fn({enabled = "auto"}: {enabled: boolean | "auto"}) { return enabled; }',
 	},
@@ -872,6 +886,7 @@ test({
 		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { fallback = 2; } }'),
 		typeAware('function fn(fallback: number, count?: number) { change(); count ??= fallback; return count; function change() { (fallback satisfies number) = 2; } }'),
 		typeAware('function fn(fallback: number, count?: number) { (fallback! as number) = 2; return count ?? fallback; }'),
+		typeAware('function fn(value?: number) { (value! as number) = 1; return value ?? 0; }'),
 		typeAware('function fn(count?: number) { console.log(count); count ??= 1; return count; }'),
 		typeAware('function fn(value?: number) { value ??= 1; const result = value; value = undefined; return result; }'),
 		typeAware('function fn({value}: {value?: number}, next?: number) { value = value ?? 1; const result = value; value = next; return result; }'),
