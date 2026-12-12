@@ -89,6 +89,7 @@ export {
 	getStaticValueForControlFlow,
 	getStaticRegExp,
 	isBranchExpression,
+	isSafeStaticGlobalMember,
 	isSafeStaticPassThroughCall,
 	hasPotentiallyMutableMemberAccess,
 	hasSideEffectfulConstInitializer,

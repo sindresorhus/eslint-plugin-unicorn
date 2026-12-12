@@ -38,11 +38,11 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks can be literals (including nested arrays and objects), module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
+Fallbacks can be literals (including nested arrays and objects), built-in numeric constants, module-level function declarations, earlier parameters, earlier `const` bindings, or earlier names in the same destructuring pattern. Names must resolve to the same binding at the declaration and the read.
 
-For fallback reads, every use must have the same operator and fallback, and neither binding may be reassigned. To avoid sharing an instance, the rule only moves array, object, and regular expression literals if the fallback runs at most once per binding.
+All reads must use the same operator and fallback, and neither binding may be reassigned. The rule skips `||` conditions like `if (isAdmin || isOwner)`. It only moves array, object, and regular expression literals evaluated at most once per binding.
 
-Plain parameters also support `this` and properties like `options?.size` when read at the start of the function. Only optional, defaulted, or rest parameters may follow.
+Plain parameters and the last property of a destructured object parameter also support immediate reads of `this` and properties like `options?.size`. Only optional, defaulted, or rest parameters may follow a default parameter.
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()` and plain TypeScript setter parameters.
 

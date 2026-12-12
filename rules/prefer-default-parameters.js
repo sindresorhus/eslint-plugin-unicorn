@@ -17,11 +17,13 @@ import {
 	getOutermostTypeScriptExpression,
 	getPrimitiveLiteralValue,
 	hasWriteAfterInitialization,
+	isBooleanContext,
 	isFirstTokenOfExpressionStatement,
 	isGlobalIdentifier,
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
+	isSafeStaticGlobalMember,
 	isSameIdentifier,
 	isTemplateLiteralType,
 	isTypeScriptSource,
@@ -119,6 +121,13 @@ const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.
 
 const isGlobalUndefined = (node, context) => isUndefined(node) && isGlobalIdentifier(node, context);
 
+const isGlobalNumericConstant = (node, context) => {
+	const value = node.type === 'UnaryExpression' && node.operator === '-' ? node.argument : node;
+	return value.type === 'Identifier'
+		? (value.name === 'Infinity' || value.name === 'NaN') && isGlobalIdentifier(value, context)
+		: isSafeStaticGlobalMember(value, context) && (value.object.name === 'Number' || value.object.name === 'Math');
+};
+
 const isSameFallback = (left, right) => {
 	if (left.type === 'Identifier') {
 		return isSameIdentifier(left, right);
@@ -127,6 +136,11 @@ const isSameFallback = (left, right) => {
 	const value = getPrimitiveLiteralValue(left);
 	return value !== undefined && Object.is(value, getPrimitiveLiteralValue(right));
 };
+
+// In a condition, `isAdmin || isOwner` tests two independent flags. A default would ignore the second flag when the first is false.
+const isLogicalOrCondition = (expression, context) => expression.operator === '||'
+	&& !isLiteralValue(expression.right)
+	&& (isBooleanContext(expression, context) || (expression.parent.operator === '&&' && expression.parent.left === expression));
 
 const getFallbackReads = (references, context) => {
 	const [{identifier: first}, second] = references;
@@ -162,6 +176,7 @@ const getFallbackReads = (references, context) => {
 		if (
 			!isFallbackExpression(expression)
 			|| expression.left !== identifier
+			|| isLogicalOrCondition(expression, context)
 			|| expression.operator !== firstExpression.operator
 			|| (expression !== firstExpression && !isSameFallback(expression.right, firstExpression.right))
 		) {
@@ -438,10 +453,21 @@ const create = context => {
 
 	const isImmediateFallback = (fallback, expression, variable) => {
 		const [{type, node, name}] = variable.defs;
+		// Later properties can run initializers, and even the last array element can be followed by iterator cleanup.
+		let parameter = name;
+		if (name.parent.type === 'Property') {
+			const pattern = name.parent.parent;
+			if (pattern.properties.at(-1) !== name.parent) {
+				return false;
+			}
+
+			parameter = pattern.parent.type === 'AssignmentPattern' ? pattern.parent : pattern;
+		}
+
 		if (
 			type !== 'Parameter'
-			|| name.parent !== node
-			|| node.params.slice(node.params.indexOf(name) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
+			|| parameter.parent !== node
+			|| node.params.slice(node.params.indexOf(parameter) + 1).some(parameter => !canMovePropertyReadBefore(parameter))
 			// A generator reads its parameters when called, but its body can run much later.
 			|| node.generator
 		) {
@@ -476,6 +502,10 @@ const create = context => {
 	};
 
 	const getDefaultValueDeclaration = (fallback, expression, variable) => {
+		if (isGlobalNumericConstant(fallback, context)) {
+			return fallback;
+		}
+
 		if (fallback.type === 'Identifier') {
 			return getFallbackBinding(fallback, variable);
 		}
