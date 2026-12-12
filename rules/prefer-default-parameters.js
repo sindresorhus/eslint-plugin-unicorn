@@ -12,7 +12,9 @@ import {
 	getStaticPropertyName,
 	hasWriteAfterInitialization,
 	isParenthesized,
+	isSameIdentifier,
 	isTypeScriptSource,
+	isUniqueSymbolType,
 	isUnknownType,
 	withTypeInformation,
 } from './utils/index.js';
@@ -36,7 +38,7 @@ const getStaticDefaultValue = node => node.type === 'UnaryExpression' ? -node.ar
 
 const isSameDefaultValue = (left, right) => {
 	if (left.type === 'Identifier' || right.type === 'Identifier') {
-		return left.type === right.type && left.name === right.name;
+		return isSameIdentifier(left, right);
 	}
 
 	return Object.is(getStaticDefaultValue(left), getStaticDefaultValue(right));
@@ -46,6 +48,8 @@ const usesLogicalOr = expression => {
 	const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
 	return operator === '||' || operator === '||=';
 };
+
+const getUnionMembers = type => type.isUnion() ? type.types : [type];
 
 const canChangeFalsyValue = (types, defaultValueType, checker) => {
 	const falsyTypes = [
@@ -96,7 +100,7 @@ const getObjectPattern = (binding, context, checker) => {
 	let property = binding.parent;
 	while (property.type === 'Property') {
 		// Avoid dynamic keys and tuple indexes. Tuple positions can change after .shift() without the type changing.
-		const name = getStaticPropertyName(property, context);
+		const name = getStaticPropertyName(property, context, context.sourceCode.getScope(property));
 		if (name === undefined || /^\d+$/.test(name)) {
 			return;
 		}
@@ -118,17 +122,19 @@ const getObjectPattern = (binding, context, checker) => {
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
+// Consistent with `default-param-last`, only optional, defaulted, or rest parameters can follow a default.
+const canFollowDefaultParameter = node => {
+	const parameter = node.type === 'TSParameterProperty' ? node.parameter : node;
+	return parameter.optional === true || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement';
+};
+
 const getDefaultValue = ({left, right, operator}) => {
 	if (left.type !== 'Identifier') {
 		return;
 	}
 
-	if (operator === '=' && isFallbackExpression(right) && right.left.type === 'Identifier') {
-		// Parameter is reassigned to a different identifier
-		if (left.name !== right.left.name) {
-			return;
-		}
-
+	// Ignore reassignments that read a different identifier.
+	if (operator === '=' && isFallbackExpression(right) && isSameIdentifier(left, right.left)) {
 		return right.right;
 	}
 
@@ -168,11 +174,13 @@ const create = context => {
 	const {sourceCode} = context;
 	const isTypeScriptParser = Boolean(sourceCode.parserServices?.esTreeNodeToTSNodeMap);
 
-	// Consistent with `default-param-last`, TypeScript allows optional parameters before other optional, defaulted, or rest parameters.
-	const canDefaultParameter = (function_, parameter) => parameter.parent === function_
-		&& (parameter.optional || function_.params.at(-1) === parameter)
-		&& !(function_.body.type === 'BlockStatement' && hasUseStrictDirective(function_.body.body, context))
-		&& !(isTypeScriptParser && function_.parent.kind === 'set');
+	const canDefaultParameter = (function_, parameter) => {
+		const index = function_.params.indexOf(parameter);
+		return index !== -1
+			&& function_.params.slice(index + 1).every(item => canFollowDefaultParameter(item))
+			&& !(function_.body.type === 'BlockStatement' && hasUseStrictDirective(function_.body.body, context))
+			&& !(isTypeScriptParser && function_.parent.kind === 'set');
+	};
 
 	function * fixDefaultBinding(fixer, binding, defaultValue) {
 		// The opening parenthesis before a bare arrow parameter can belong to the enclosing call.
@@ -202,10 +210,9 @@ const create = context => {
 				return 'skip';
 			}
 
-			const bindingTypes = bindingType.isUnion() ? bindingType.types : [bindingType];
-			const bindingConstraint = checker.getBaseConstraintOfType(bindingType) ?? bindingType;
-			const bindingConstraintTypes = bindingConstraint.isUnion() ? bindingConstraint.types : [bindingConstraint];
-			const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
+			const bindingTypes = getUnionMembers(bindingType);
+			const constraint = checker.getBaseConstraintOfType(bindingType);
+			const possibleTypes = constraint ? [...bindingTypes, ...getUnionMembers(constraint)] : bindingTypes;
 			// Defaults retain falsy values that logical OR can replace with a different value.
 			if (usesLogicalOr(expression) && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 				return 'skip';
@@ -217,6 +224,11 @@ const create = context => {
 			}
 
 			const expressionType = sourceCode.parserServices.getTypeAtLocation(expression);
+			// A destructuring default widens a unique symbol to symbol, even with an explicit property type.
+			if (!isFunction(binding.parent) && isUniqueSymbolType(expressionType)) {
+				return 'skip';
+			}
+
 			// A declaration default cannot rely on type narrowing at a fallback read.
 			if (
 				!checker.isTypeAssignableTo(defaultValueType, declaredType)

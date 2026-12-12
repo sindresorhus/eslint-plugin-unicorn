@@ -8,6 +8,29 @@ import {getTester, parsers} from './utils/test.js';
 const {test, rule, ruleId} = getTester(import.meta);
 
 test({
+	valid: [
+		'function fn(value, suffix = "!", required) { return value ?? "none"; }',
+		'function fn(value, suffix = value, ...items) { value ??= 1; return items; }',
+	],
+	invalid: [
+		{
+			code: 'function fn(value, ...items) { return value ?? 1; }',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(value = 1, ...items) { return value; }'}],
+			}],
+		},
+		{
+			code: 'function fn(value, suffix = "!") { value ??= "hello"; return value + suffix; }',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value = "hello", suffix = "!") { return value + suffix; }'}],
+			}],
+		},
+	],
+});
+
+test({
 	valid: [],
 	invalid: [
 		{
@@ -115,6 +138,10 @@ test({
 			output: 'function fn(options: Record<string, number | undefined>) { const {["retry" + "Count"]: count = 3} = options; return count; }',
 		},
 		{
+			...typeAware('const key = "count"; function fn(options: {count?: number}) { const {[key]: count} = options; return count ?? 3; }'),
+			output: 'const key = "count"; function fn(options: {count?: number}) { const {[key]: count = 3} = options; return count; }',
+		},
+		{
 			...typeAware('export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count}} = options; use(count ?? 1);'),
 			output: 'export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count = 1}} = options; use(count);',
 		},
@@ -153,6 +180,7 @@ test({
 		{code: 'const fn = ({label} = {label: "a" as string | undefined}) => label ?? "b";', output: 'const fn = ({label = "b"} = {label: "a" as string | undefined}) => label;'},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
 		{code: 'const fn = ({"0": value}: [number?]) => value ?? 1;', output: 'const fn = ({"0": value = 1}: [number?]) => value;'},
+		{code: 'const key = 0; const fn = ({[key]: value}: [number?]) => value ?? 1;', output: 'const key = 0; const fn = ({[key]: value = 1}: [number?]) => value;'},
 		{
 			code: 'declare const key: string; const fn = ({[key]: value}: Record<string, number | undefined>) => value ?? 1;',
 			output: 'declare const key: string; const fn = ({[key]: value = 1}: Record<string, number | undefined>) => value;',
@@ -208,6 +236,7 @@ test({
 });
 
 const incompatibleResultCases = [
+	'declare const key: unique symbol; function fn(fallback: typeof key, {token}: {token?: typeof key}): typeof key { return token ?? fallback; }',
 	'function fn(name: string, repo?: string | null): string { return repo ?? name; }',
 	'function fn(repo?: string | null): string { return repo ?? "default"; }',
 	'function fn(name: true, repo?: boolean): true { return repo || name; }',
@@ -372,6 +401,10 @@ test({
 			output: 'const fn = (count: number = 0, suffix?: string) => [count, suffix];',
 		},
 		{
+			...typeAware('class Example { constructor(value?: number, public suffix = "!") { use(value ?? 1); } }'),
+			output: 'class Example { constructor(value: number = 1, public suffix = "!") { use(value); } }',
+		},
+		{
 			...typeAware('enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value?: Mode) { return value ?? fallback; }'),
 			output: 'enum Mode { Off = "", On = "on" } function fn(fallback: Mode, value: Mode = fallback) { return value; }',
 		},
@@ -484,6 +517,13 @@ test({
 			errors: [{
 				messageId: 'preferDefaultParameters',
 				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number | undefined = 1) { return value; }'}],
+			}],
+		},
+		{
+			...typeAware('function fn(value: number | undefined, suffix?: string) { value ??= 1; return value; }'),
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number | undefined = 1, suffix?: string) { return value; }'}],
 			}],
 		},
 	],
@@ -858,6 +898,8 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
+		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token ?? fallback; }',
+		'const key = "count"; const fn = ({[key]: count}: {count?: number}) => count ?? 3;',
 		'function fn(repo?: number) { return repo ?? -1; }',
 		'function fn(repo?: number) { repo ??= 0; return repo; }',
 		'function fn(flag?: boolean) { flag ??= false; return flag; }',
@@ -883,9 +925,9 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 	for (const code of codes) {
 		const before = getTypeScriptDeclaration(t, code);
 		const messages = getTypeAwareMessages(code);
-		t.assert.strictEqual(messages.length, 1);
-		const fix = messages[0].fix ?? messages[0].suggestions?.[0].fix;
-		t.assert.ok(fix);
+		t.assert.strictEqual(messages.length, 1, code);
+		const fix = messages[0].fix ?? messages[0].suggestions?.[0]?.fix;
+		t.assert.ok(fix, code);
 		const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
 		const after = getTypeScriptDeclaration(t, output);
 		if (messages[0].fix) {

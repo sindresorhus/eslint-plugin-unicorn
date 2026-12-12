@@ -60,7 +60,11 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 Fallbacks may be literals, negative number or BigInt literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-Plain parameters must be last or marked optional in TypeScript. Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips bindings in scopes with direct `eval()` calls because those calls can read or change the bindings. Suggestions preserve binding order, names, and local declarations.
+The rule skips plain parameters followed by a required parameter. It never autofixes a required TypeScript parameter because a default would make it optional.
+
+Local destructuring declarations must use `const` or `let` and must not be exported. The rule can autofix computed property names that resolve to constants, except numeric keys that could be tuple positions. It skips destructuring defaults that would widen a `unique symbol` to `symbol`.
+
+The rule skips bindings in scopes with direct `eval()` calls because those calls can read or change the bindings. Suggestions preserve binding order, names, and local declarations.
 
 TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible fallback types, defaults that depend on narrowing, and bindings or fallbacks typed as `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
 
