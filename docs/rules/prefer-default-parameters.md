@@ -4,7 +4,7 @@
 
 💼 This rule is enabled in the following [configs](https://github.com/sindresorhus/eslint-plugin-unicorn#recommended-config): ✅ `recommended`, ☑️ `unopinionated`.
 
-💡 This rule is manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
+🔧💡 This rule is automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/latest/user-guide/command-line-interface#--fix) and manually fixable by [editor suggestions](https://eslint.org/docs/latest/use/core-concepts#rule-suggestions).
 
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
@@ -12,9 +12,29 @@
 This rule prefers default parameters and destructuring defaults over fallback expressions and parameter reassignments, including `||=` and `??=`.
 
 > [!IMPORTANT]
-> Defaults only handle `undefined`; `??` also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
+> Defaults only handle `undefined`. The `??` operator also handles `null`, and `||` handles all falsy values. Suggestions can therefore change behavior. Disable the rule if these distinctions matter. We recommend [moving away from `null`](https://github.com/sindresorhus/meta/discussions/7).
 
-For an empty `versionRange`, the suggestion changes the output:
+In TypeScript with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters and named properties in local `const` declarations or explicitly typed destructuring parameters, including nested properties.
+
+The fix assumes the declared types are accurate. For `??` and `??=`, the type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. For example, `enabled || false` can be autofixed for an optional boolean, but `count || 0` can turn `-0` into `0`.
+
+```ts
+// ❌
+const format = (name: string, label?: string) => label ?? name;
+
+// ✅
+const format = (name: string, label: string = name) => label;
+```
+
+```ts
+// ❌
+const format = ({label}: {label?: string}) => label ?? 'none';
+
+// ✅
+const format = ({label = 'none'}: {label?: string}) => label;
+```
+
+For an empty `versionRange`, the `||` suggestion changes the output:
 
 ```js
 // Before.
@@ -38,15 +58,15 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 Fallbacks may be literals, negative number or BigInt literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-Plain parameters must be last. Local destructuring declarations must use `const` or `let` and must not be exported. Suggestions preserve binding order, names, and local declarations.
+Plain parameters must be last or marked optional in TypeScript. Local destructuring declarations must use `const` or `let` and must not be exported. Suggestions preserve binding order, names, and local declarations.
 
 TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible type changes, narrowing-dependent defaults, `any` or `unknown` bindings, and `any` fallbacks. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
 
-Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`, or includes broad `string` or `bigint` types. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type.
+Logical OR fallbacks are skipped when the binding's type or generic constraint admits arbitrary numbers, including `NaN`. Other types that admit `false`, `0`, `''`, or `0n` are skipped unless the fallback's declaration type is exactly the same falsy type.
 
 Nullability checks require TypeScript's `strictNullChecks` option. Unconstrained generics are checked on a best-effort basis. Without type information, review types before applying suggestions. TypeScript setter parameters are skipped, except destructured bindings.
 
-Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported. Parameter defaults break that connection and can change `function.length`.
+Parameter defaults can change `function.length` and break [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign). The rule assumes your code does not rely on either behavior.
 
 ## Options
 
@@ -55,7 +75,7 @@ Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest
 Type: `boolean`\
 Default: `true`
 
-Set to `false` to allow `||` and `??` fallback reads of parameters and destructured variables. Reassignments remain checked; their suggestions can also change runtime behavior.
+Set to `false` to allow `||` and `??` fallback reads of parameters and destructured variables. The rule still checks parameter reassignments.
 
 ```js
 export default {

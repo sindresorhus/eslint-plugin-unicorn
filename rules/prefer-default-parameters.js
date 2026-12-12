@@ -1,9 +1,11 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {functionTypes, getStaticStringValue, isFunction} from './ast/index.js';
+import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import {
 	getVisitorChildNodes,
 	hasWriteAfterInitialization,
-	needsSemicolon,
+	isParenthesized,
+	isTypeScriptSource,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -23,6 +25,64 @@ const isStaticDefaultValue = node => node.type === 'Literal'
 	);
 
 const getStaticDefaultValue = node => node.type === 'UnaryExpression' ? -node.argument.value : getStaticStringValue(node) ?? node.value;
+
+const isSameDefaultValue = (left, right) => {
+	if (left.type === 'Identifier' || right.type === 'Identifier') {
+		return left.type === right.type && left.name === right.name;
+	}
+
+	return Object.is(getStaticDefaultValue(left), getStaticDefaultValue(right));
+};
+
+const usesLogicalOr = expression => {
+	const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
+	return operator === '||' || operator === '||=';
+};
+
+const hasSingleReadAfterAssignment = (variable, assignment) => {
+	// Skip both occurrences in `value = value ?? fallback`. The parameter must still be used after removing the assignment.
+	const remainingReferences = variable.references.slice(assignment.operator === '=' ? 2 : 1);
+	// A default can invalidate later writes of undefined and change narrowing across multiple reads or inside closures.
+	return remainingReferences.length === 1
+		&& remainingReferences[0].isReadOnly()
+		&& remainingReferences[0].from.variableScope === variable.scope;
+};
+
+const canAutofixType = (type, expression, checker) => {
+	// Without strict null checks, TypeScript erases undefined from unions. A standalone undefined type is possible in either mode.
+	if (!type.isUnion() || type.types.every(member => member.intrinsicName !== 'undefined')) {
+		return false;
+	}
+
+	// NonNullable<unknown> excludes null and undefined, even for generic constraints.
+	const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
+	// The compatibility check already requires the same fallback for false, '' and 0n. Numeric zero can be -0, and branded primitives can hide falsy values.
+	const canKeepValue = usesLogicalOr(expression)
+		? member => (member.isLiteral() && member.value !== 0) || ['string', 'bigint', 'true', 'false'].includes(member.intrinsicName)
+		: member => checker.isTypeAssignableTo(member, nonNullishType);
+
+	return type.types.every(member => member.intrinsicName === 'undefined' || canKeepValue(member));
+};
+
+const getObjectPattern = binding => {
+	let pattern = binding;
+	while (pattern.parent.type === 'Property') {
+		const {key, computed} = pattern.parent;
+		// Avoid dynamic keys and tuple indexes. Tuple positions can change after .shift() without the type changing.
+		if (computed || key.type !== 'Identifier') {
+			const name = getStaticStringValue(key);
+			if (name === undefined || /^\d+$/.test(name)) {
+				return;
+			}
+		}
+
+		pattern = pattern.parent.parent;
+	}
+
+	if (pattern.type === 'ObjectPattern') {
+		return pattern;
+	}
+};
 
 const getDefaultValue = ({left, right, operator}) => {
 	if (left.type !== 'Identifier') {
@@ -48,7 +108,7 @@ const getDefaultValue = ({left, right, operator}) => {
 	}
 };
 
-// Call-like expressions that may run side effects before the default-assignment.
+// Call-like expressions that may have side effects before the assignment.
 const callLikeExpressionTypes = new Set([
 	'CallExpression',
 	'NewExpression',
@@ -70,7 +130,7 @@ const hasSideEffects = (sourceCode, function_, node) => {
 			break;
 		}
 
-		// Function call before default-assignment
+		// A call before the assignment can have side effects.
 		if (containsCallExpression(sourceCode, element)) {
 			return true;
 		}
@@ -94,29 +154,14 @@ const needsParentheses = (sourceCode, function_) => {
 @param {import('eslint').Rule.RuleFixer} fixer
 */
 const fixDefaultExpression = (fixer, context, node) => {
-	const {sourceCode} = context;
-	if (needsSemicolon(sourceCode.getTokenBefore(node), context)) {
-		return fixer.replaceText(node, ';');
-	}
-
-	const {line} = sourceCode.getLoc(node).start;
-	const nodeText = sourceCode.getText(node);
-	const lineText = sourceCode.lines[line - 1];
-	const isOnlyNodeOnLine = lineText.trim() === nodeText;
-
-	if (isOnlyNodeOnLine) {
-		return fixer.removeRange([
-			sourceCode.getIndexFromLoc({line, column: 0}),
-			sourceCode.getIndexFromLoc({line: line + 1, column: 0}),
-		]);
-	}
-
-	const [start, end] = sourceCode.getRange(node);
-	if (sourceCode.text[end] === ' ') {
+	// Removing the assignment must not turn a following string into a directive like "use strict".
+	const fix = removeStatement(node, context, fixer);
+	const [start, end] = context.sourceCode.getRange(fix);
+	if (fix.text === '' && context.sourceCode.text[end] === ' ') {
 		return fixer.removeRange([start, end + 1]);
 	}
 
-	return fixer.remove(node);
+	return fix;
 };
 
 /**
@@ -126,7 +171,20 @@ const create = context => {
 	const {sourceCode} = context;
 	const isTypeScriptParser = Boolean(sourceCode.parserServices?.esTreeNodeToTSNodeMap);
 
-	const isDefaultValueCompatible = (binding, defaultValue, expression) => withTypeInformation(
+	// Consistent with `default-param-last`, TypeScript allows optional parameters before other optional, defaulted, or rest parameters.
+	const canDefaultParameter = (function_, parameter) => parameter.parent === function_
+		&& (parameter.optional || function_.params.at(-1) === parameter)
+		&& !(function_.body.type === 'BlockStatement' && function_.body.body.some(statement => statement.directive === 'use strict'))
+		&& !(isTypeScriptParser && function_.parent.kind === 'set');
+
+	const getDefaultBindingText = (binding, defaultValue) => {
+		const name = sourceCode.getText(sourceCode.getFirstToken(binding));
+		const annotation = binding.typeAnnotation ? sourceCode.getText(binding.typeAnnotation) : '';
+		const replacement = `${name}${annotation} = ${sourceCode.getText(defaultValue)}`;
+		return isFunction(binding.parent) && needsParentheses(sourceCode, binding.parent) ? `(${replacement})` : replacement;
+	};
+
+	const getDefaultAction = (binding, defaultValue, expression) => withTypeInformation(
 		binding.typeAnnotation?.typeAnnotation ?? binding,
 		context,
 		({type, checker}) => {
@@ -137,20 +195,18 @@ const create = context => {
 			const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
 			// Defaults can narrow inferred signatures when a binding or fallback has type any.
 			if (bindingType.intrinsicName === 'any' || defaultValueType.intrinsicName === 'any') {
-				return false;
+				return 'skip';
 			}
 
 			const bindingTypes = bindingType.isUnion() ? bindingType.types : [bindingType];
 			const bindingConstraint = checker.getBaseConstraintOfType(bindingType) ?? bindingType;
 			const bindingConstraintTypes = bindingConstraint.isUnion() ? bindingConstraint.types : [bindingConstraint];
-			const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
 			// Defaults retain falsy values that logical OR can replace with a different value.
 			if (
-				(operator === '||' || operator === '||=')
+				usesLogicalOr(expression)
 				&& [...bindingTypes, ...bindingConstraintTypes].some(member =>
 					// NaN has no literal type, so check any type that admits arbitrary numbers.
 					checker.isTypeAssignableTo(checker.getNumberType(), member)
-					|| ['string', 'bigint'].includes(member.intrinsicName)
 					|| [
 						checker.getFalseType(),
 						checker.getNumberLiteralType(0),
@@ -162,7 +218,7 @@ const create = context => {
 					),
 				)
 			) {
-				return false;
+				return 'skip';
 			}
 
 			// A nullable fallback can keep null in the result type even though it replaces the binding's null.
@@ -173,18 +229,33 @@ const create = context => {
 					|| bindingConstraintTypes.some(member => member.intrinsicName === 'null')
 				)
 			) {
-				return false;
+				return 'skip';
 			}
 
 			const expressionType = sourceCode.parserServices.getTypeAtLocation(expression);
 			// A declaration default cannot rely on type narrowing at a fallback read.
-			return checker.isTypeAssignableTo(defaultValueType, type)
-				&& checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
-				&& checker.isTypeAssignableTo(defaultValueType, expressionType)
+			if (
+				!checker.isTypeAssignableTo(defaultValueType, type)
+				|| !checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
+				|| !checker.isTypeAssignableTo(defaultValueType, expressionType)
 				// Defaults replace undefined, but retain other values narrowed away by the fallback.
-				&& bindingTypes.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, expressionType));
+				|| bindingTypes.some(member => member.intrinsicName !== 'undefined' && !checker.isTypeAssignableTo(member, expressionType))
+			) {
+				return 'skip';
+			}
+
+			if (
+				!isTypeScriptSource(binding, context)
+				|| checker.getNonNullableType(bindingType) !== expressionType
+				|| !canAutofixType(bindingType, expression, checker)
+				|| !canAutofixBinding(binding, type, checker)
+			) {
+				return 'suggest';
+			}
+
+			return 'fix';
 		},
-	) !== false;
+	) ?? 'suggest';
 
 	const isEarlierBinding = (fallback, variable) => {
 		if (fallback.type !== 'Identifier' || variable.defs.length !== 1) {
@@ -198,6 +269,40 @@ const create = context => {
 			&& definition.node === variable.defs[0].node
 			&& sourceCode.getRange(definition.name)[0] < sourceCode.getRange(variable.defs[0].name)[0]
 			&& !hasWriteAfterInitialization(fallbackVariable);
+	};
+
+	const canAutofixBinding = (binding, declaredType, checker) => {
+		const {parent} = binding;
+		if (isFunction(parent)) {
+			// A default would make a required parameter optional, even if its type already includes undefined.
+			if (!binding.optional || !binding.typeAnnotation) {
+				return false;
+			}
+
+			// Returning the defaulted parameter or a comparison can introduce an inferred type predicate. TypeScript excludes parameters declared as boolean, but not boolean | undefined.
+			if (parent.returnType || declaredType === checker.getBooleanType()) {
+				return true;
+			}
+
+			const declaration = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(parent);
+			const signature = checker.getSignatureFromDeclaration(declaration);
+			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
+		}
+
+		const pattern = getObjectPattern(binding);
+		if (!pattern) {
+			return false;
+		}
+
+		if (pattern.parent.type === 'VariableDeclarator') {
+			const declaration = pattern.parent.parent;
+			// Other files can read a script's global bindings without applying the fallback.
+			return declaration.kind === 'const'
+				&& (declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent)));
+		}
+
+		// Adding a default can make an inferred parameter property optional.
+		return Boolean(pattern.typeAnnotation);
 	};
 
 	const getDefaultReadProblem = (variable, node) => {
@@ -215,15 +320,7 @@ const create = context => {
 		const isDestructuring = binding.parent.type === 'ArrayPattern'
 			|| (binding.parent.type === 'Property' && binding.parent.parent.type === 'ObjectPattern');
 
-		if (
-			!isDestructuring
-			&& (
-				definition.type !== 'Parameter'
-				|| node.params.at(-1) !== binding
-				|| (node.body.type === 'BlockStatement' && node.body.body.some(statement => statement.directive === 'use strict'))
-				|| (isTypeScriptParser && node.parent.kind === 'set')
-			)
-		) {
+		if (!isDestructuring && (definition.type !== 'Parameter' || !canDefaultParameter(node, binding))) {
 			return;
 		}
 
@@ -240,44 +337,50 @@ const create = context => {
 			expression.type !== 'LogicalExpression'
 			|| (expression.operator !== '??' && expression.operator !== '||')
 			|| expression.left !== references[index].identifier
+			// Deleting a bare identifier is a syntax error in strict mode.
+			|| (expression.parent.type === 'UnaryExpression' && expression.parent.operator === 'delete')
 			|| (!isStaticDefaultValue(expression.right) && !isEarlierBinding(expression.right, variable))
 			|| expression.right.regex
 			|| expression.operator !== firstExpression.operator
-			|| ((expression.right.type === 'Identifier') !== (firstExpression.right.type === 'Identifier'))
-			|| (expression.right.type === 'Identifier'
-				? expression.right.name !== firstExpression.right.name
-				: !Object.is(getStaticDefaultValue(expression.right), getStaticDefaultValue(firstExpression.right)))
-			|| !isDefaultValueCompatible(binding, expression.right, expression),
+			|| !isSameDefaultValue(expression.right, firstExpression.right),
 		)) {
 			return;
 		}
 
-		return {
+		const actions = expressions.map(expression => getDefaultAction(binding, expression.right, expression));
+		if (actions.includes('skip')) {
+			return;
+		}
+
+		function * fix(fixer, {abort}) {
+			if (
+				sourceCode.getCommentsInside(binding).length > 0
+				|| expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)
+			) {
+				return abort();
+			}
+
+			yield fixer.replaceText(binding, getDefaultBindingText(binding, firstExpression.right));
+			for (const expression of expressions) {
+				if (!isParenthesized(expression, context)) {
+					yield fixSpaceAroundKeyword(fixer, expression, context);
+				}
+
+				yield fixer.replaceText(expression, sourceCode.getText(expression.left));
+			}
+		}
+
+		const problem = {
 			node: binding,
 			messageId: isDestructuring ? MESSAGE_ID_DESTRUCTURING_FALLBACK : MESSAGE_ID_PARAMETER_FALLBACK,
-			suggest: [{
-				messageId: MESSAGE_ID_SUGGEST_DECLARATION,
-				* fix(fixer, {abort}) {
-					if (
-						sourceCode.getCommentsInside(binding).length > 0
-						|| expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)
-					) {
-						return abort();
-					}
-
-					const typeAnnotationText = binding.typeAnnotation ? sourceCode.getText(binding.typeAnnotation) : '';
-					let replacement = `${binding.name}${typeAnnotationText} = ${sourceCode.getText(firstExpression.right)}`;
-					if (!isDestructuring && needsParentheses(sourceCode, node)) {
-						replacement = `(${replacement})`;
-					}
-
-					yield fixer.replaceText(binding, replacement);
-					for (const expression of expressions) {
-						yield fixer.replaceText(expression, sourceCode.getText(expression.left));
-					}
-				},
-			}],
 		};
+
+		// Replacing repeated reads with the binding can introduce new control flow narrowing.
+		if (actions.length === 1 && actions[0] === 'fix') {
+			return {...problem, fix};
+		}
+
+		return {...problem, suggest: [{messageId: MESSAGE_ID_SUGGEST_DECLARATION, fix}]};
 	};
 
 	function * getDefaultReadProblems(node) {
@@ -299,41 +402,33 @@ const create = context => {
 			!defaultValue
 			|| block.type !== 'BlockStatement'
 			|| !isFunction(currentFunction)
-			|| block.body.some(statement => statement.directive === 'use strict')
 		) {
 			return;
 		}
 
 		const {left} = node.expression;
-		const {name: parameterName} = left;
 		const scope = sourceCode.getScope(node);
-		const variable = findVariable(scope, parameterName);
+		const variable = findVariable(scope, left);
 
-		// This was reported https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1122
-		// But can't reproduce, just ignore this case
+		// Skip unresolved variables. See https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1122
 		/* node:coverage ignore next 3 */
 		if (!variable) {
 			return;
 		}
 
 		const {references} = variable;
-		const {params} = currentFunction;
-		const parameter = params.at(-1);
+		const parameter = variable.defs[0]?.name;
 
-		// See 'default-param-last' rule
 		if (
 			parameter?.type !== 'Identifier'
-			|| parameter.name !== parameterName
+			|| !canDefaultParameter(currentFunction, parameter)
 			|| variable.defs.length !== 1
-			|| variable.defs[0].name !== parameter
 			|| (!isStaticDefaultValue(defaultValue) && !isEarlierBinding(defaultValue, variable))
-			|| (isTypeScriptParser && currentFunction.parent.kind === 'set')
-			|| !isDefaultValueCompatible(parameter, defaultValue, node.expression)
 		) {
 			return;
 		}
 
-		// Parameter is referenced prior to default-assignment
+		// Skip assignments that follow a parameter reference or a call with possible side effects.
 		if (
 			hasSideEffects(sourceCode, currentFunction, node)
 			|| references[0].identifier !== left
@@ -341,33 +436,29 @@ const create = context => {
 			return;
 		}
 
-		const {typeAnnotation} = parameter;
-		const parameterText = typeAnnotation
-			? `${parameterName}${sourceCode.getText(typeAnnotation)}`
-			: parameterName;
-		const defaultValueText = sourceCode.getText(defaultValue);
-		const replacement = needsParentheses(sourceCode, currentFunction)
-			? `(${parameterText} = ${defaultValueText})`
-			: `${parameterText} = ${defaultValueText}`;
+		const action = getDefaultAction(parameter, defaultValue, node.expression);
+		if (action === 'skip') {
+			return;
+		}
 
-		return {
-			node,
-			messageId: MESSAGE_ID,
-			suggest: [{
-				messageId: MESSAGE_ID_SUGGEST,
-				* fix(fixer, {abort}) {
-					if (
-						sourceCode.getCommentsInside(node).length > 0
-						|| sourceCode.getCommentsInside(parameter).length > 0
-					) {
-						return abort();
-					}
+		function * fix(fixer, {abort}) {
+			if (
+				sourceCode.getCommentsInside(node).length > 0
+				|| sourceCode.getCommentsInside(parameter).length > 0
+			) {
+				return abort();
+			}
 
-					yield fixer.replaceText(parameter, replacement);
-					yield fixDefaultExpression(fixer, context, node);
-				},
-			}],
-		};
+			yield fixer.replaceText(parameter, getDefaultBindingText(parameter, defaultValue));
+			yield fixDefaultExpression(fixer, context, node);
+		}
+
+		const problem = {node, messageId: MESSAGE_ID};
+		if (action === 'fix' && hasSingleReadAfterAssignment(variable, node.expression)) {
+			return {...problem, fix};
+		}
+
+		return {...problem, suggest: [{messageId: MESSAGE_ID_SUGGEST, fix}]};
 	};
 
 	context.onExit([...functionTypes, 'VariableDeclarator'], getDefaultReadProblems);
@@ -390,6 +481,7 @@ const config = {
 			description: 'Prefer default parameters and destructuring defaults over reassignment and fallback expressions.',
 			recommended: 'unopinionated',
 		},
+		fixable: 'code',
 		hasSuggestions: true,
 		schema: [{
 			type: 'object',

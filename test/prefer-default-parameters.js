@@ -30,6 +30,100 @@ const typeAware = (code, filename = 'file.ts') => ({
 	},
 });
 
+test({
+	valid: [],
+	invalid: [
+		{
+			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
+			output: 'const fn = ({label = "none"}: {label?: string}) => label;',
+		},
+		{
+			...typeAware('export {}; declare const options: {phase?: "request" | "connect"}; const {phase: timeoutPhase} = options; use(timeoutPhase ?? `request`);'),
+			output: 'export {}; declare const options: {phase?: "request" | "connect"}; const {phase: timeoutPhase = `request`} = options; use(timeoutPhase);',
+		},
+		{
+			...typeAware('function fn({count}: {count?: number} = {}) { return(count)??-1; }'),
+			output: 'function fn({count = -1}: {count?: number} = {}) { return count; }',
+		},
+		{
+			...typeAware('const fn = ({enabled}: {enabled?: boolean}) => enabled ?? false;'),
+			output: 'const fn = ({enabled = false}: {enabled?: boolean}) => enabled;',
+		},
+		{
+			...typeAware('function fn(options: {count?: number}) { const {count} = options; return count ?? 0; }'),
+			output: 'function fn(options: {count?: number}) { const {count = 0} = options; return count; }',
+		},
+		{
+			...typeAware('const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";'),
+			output: 'const fn = ({settings: {"custom-key": name = "none"}}: {settings: {"custom-key"?: string}}) => name;',
+		},
+		{
+			...typeAware('export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count}} = options; use(count ?? 1);'),
+			output: 'export {}; declare const options: {nested: {count?: number}}; const {nested: {[`count`]: count = 1}} = options; use(count);',
+		},
+	].map(testCase => ({...testCase, errors: [{messageId: 'preferDestructuringDefaultOverFallback'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{code: 'const fn = ({label} = {label: "a" as string | undefined}) => label ?? "b";', output: 'const fn = ({label = "b"} = {label: "a" as string | undefined}) => label;'},
+		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
+		{code: 'const fn = ({"0": value}: [number?]) => value ?? 1;', output: 'const fn = ({"0": value = 1}: [number?]) => value;'},
+		{
+			code: 'declare const key: string; const fn = ({[key]: value}: Record<string, number | undefined>) => value ?? 1;',
+			output: 'declare const key: string; const fn = ({[key]: value = 1}: Record<string, number | undefined>) => value;',
+		},
+		{code: 'const fn = ({mode}: {mode?: "a" | "b"}) => (mode ?? "a") === "a" ? 0 : mode ?? "a";', output: 'const fn = ({mode = "a"}: {mode?: "a" | "b"}) => (mode) === "a" ? 0 : mode;'},
+		{
+			code: 'export {}; declare const pair: [number | undefined, number | null]; pair.shift(); const [count] = pair; use(count ?? 0);',
+			output: 'export {}; declare const pair: [number | undefined, number | null]; pair.shift(); const [count = 0] = pair; use(count);',
+		},
+		{code: 'const {count}: {count?: number} = {}; use(count ?? 0);', output: 'const {count = 0}: {count?: number} = {}; use(count);'},
+		{code: 'export {}; let {count}: {count?: number} = {}; use(count ?? 0);', output: 'export {}; let {count = 0}: {count?: number} = {}; use(count);'},
+		{code: 'const fn = <T>({fallback, value}: {fallback: T; value?: T}) => value ?? fallback;', output: 'const fn = <T>({fallback, value = fallback}: {fallback: T; value?: T}) => value;'},
+		{code: 'const fn = ({count}: {count?: number}) => count ?? /* keep */ 0;'},
+	].map(({code, output}) => ({
+		...typeAware(code),
+		errors: [{
+			messageId: 'preferDestructuringDefaultOverFallback',
+			suggestions: output ? [{messageId: 'moveDefaultToDeclaration', output}] : [],
+		}],
+	})),
+});
+
+const withoutStrictNullChecks = {
+	filename: 'test/fixtures/prefer-path2d/dummy.ts',
+	languageOptions: {parser: parsers.typescript, parserOptions: {project: 'test/fixtures/prefer-path2d/tsconfig.json'}},
+};
+
+test({
+	valid: [],
+	invalid: [
+		{languageOptions: {parser: parsers.typescript}},
+		withoutStrictNullChecks,
+	].map(options => ({
+		...options,
+		code: 'function fn({count}: {count?: number}) { return(count)??0; }',
+		errors: [{
+			messageId: 'preferDestructuringDefaultOverFallback',
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn({count = 0}: {count?: number}) { return count; }'}],
+		}],
+	})),
+});
+
+test({
+	valid: [],
+	invalid: [{
+		...withoutStrictNullChecks,
+		code: 'function fn(fallback: undefined, value?: undefined) { return value ?? fallback; } fn(undefined, null);',
+		errors: [{
+			messageId: 'preferDefaultParameterOverFallback',
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(fallback: undefined, value: undefined = fallback) { return value; } fn(undefined, null);'}],
+		}],
+	}],
+});
+
 const incompatibleResultCases = [
 	'function fn(name: string, repo?: string | null): string { return repo ?? name; }',
 	'function fn(repo?: string | null): string { return repo ?? "default"; }',
@@ -132,8 +226,6 @@ const numericStructuralTypeCases = ['Number', '{valueOf(): number}'].flatMap(typ
 test({
 	valid: [
 		...falsyPrimitiveCases.map(code => typeAware(code)),
-		typeAware('const fn = (value?: string) => value || "";'),
-		typeAware('const fn = (value?: bigint) => value || 0n;'),
 		...falsyLiteralCases.map(code => typeAware(code)),
 		...nonNullishTypeCases.map(code => typeAware(code)),
 		...numericStructuralTypeCases.map(code => typeAware(code)),
@@ -167,7 +259,8 @@ test({
 		{code: `const fn = (value?: ${literalType}) => value || ${fallback};`, output: `const fn = (value: ${literalType} = ${fallback}) => value;`},
 	]).map(({code, output}) => ({
 		...typeAware(code),
-		errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: [{messageId: 'moveDefaultToDeclaration', output}]}],
+		output,
+		errors: [{messageId: 'preferDefaultParameterOverFallback'}],
 	})),
 });
 
@@ -175,40 +268,137 @@ test({
 	valid: [],
 	invalid: [
 		{type: 'boolean', fallback: 'false'},
-		{type: '0 | 1', fallback: '0'},
+		{type: 'string', fallback: '""'},
+		{type: 'bigint', fallback: '0n'},
 		{type: '"" | "value"', fallback: '""'},
 		{type: '0n | 1n', fallback: '0n'},
 	].map(({type, fallback}) => ({
 		...typeAware(`const fn = (value?: ${type}) => value || ${fallback};`),
-		errors: [{
-			messageId: 'preferDefaultParameterOverFallback',
-			suggestions: [{messageId: 'moveDefaultToDeclaration', output: `const fn = (value: ${type} = ${fallback}) => value;`}],
-		}],
+		output: `const fn = (value: ${type} = ${fallback}) => value;`,
+		errors: [{messageId: 'preferDefaultParameterOverFallback'}],
 	})),
 });
 
 test({
 	valid: [],
 	invalid: [
-		{type: '{}', operator: '??'},
-		{type: 'object', operator: '||'},
-		{type: '{name: string}', operator: '||'},
-	].map(({type, operator}) => ({
-		...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value ${operator} fallback; }`),
+		{
+			...typeAware('const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];'),
+			output: 'const fn = (count: number = 0, suffix?: string) => [count, suffix];',
+		},
+		{
+			...typeAware(String.raw`const fn = (\u0061?: string) => a ?? "default";`),
+			output: String.raw`const fn = (\u0061: string = "default") => a;`,
+		},
+		{
+			...typeAware('const fn = (value?: string, suffix = "!") => (value || "") + suffix;'),
+			output: 'const fn = (value: string = "", suffix = "!") => (value) + suffix;',
+		},
+		...['{}', 'object', 'string[]', '() => void', 'symbol', 'number & {brand: true}'].map(type => ({
+			...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value ?? fallback; }`),
+			output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`,
+		})),
+		...['string', 'object', '{}'].map(constraint => ({
+			...typeAware(`function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
+			output: `function fn<Value extends ${constraint}>(name: Value, repo: Value = name) { return repo; }`,
+		})),
+	].map(testCase => ({...testCase, errors: [{messageId: 'preferDefaultParameterOverFallback'}]})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{type: '0 | 1', fallback: '0'},
+		{type: 'object'},
+		{type: '{name: string}'},
+		{type: 'number & {brand: true}'},
+	].map(({type, fallback = 'fallback'}) => ({
+		...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value || ${fallback}; }`),
 		errors: [{
 			messageId: 'preferDefaultParameterOverFallback',
-			suggestions: [{messageId: 'moveDefaultToDeclaration', output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`}],
+			suggestions: [{messageId: 'moveDefaultToDeclaration', output: `function fn(fallback: ${type}, value: ${type} = ${fallback}) { return value; }`}],
 		}],
 	})),
 });
 
 test({
-	valid: [],
+	valid: [
+		typeAware('function fn(value?: number, copy = value) { value ??= 0; return [copy, value]; }'),
+	],
 	invalid: ['value ??= 1', 'value = value ?? 1'].map(assignment => ({
 		...typeAware(`function fn(value?: number) { ${assignment}; return value; }`),
+		output: 'function fn(value: number = 1) { return value; }',
+		errors: [{messageId: 'preferDefaultParameters'}],
+	})),
+});
+
+test({
+	valid: [],
+	invalid: [
+		{
+			...typeAware('function fn(fallback: string, value?: string) { value ??= fallback; return value; }'),
+			output: 'function fn(fallback: string, value: string = fallback) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(mode?: "auto" | "manual") { mode ||= "auto"; return mode; }'),
+			output: 'function fn(mode: "auto" | "manual" = "auto") { return mode; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: boolean, ...items: string[]) { value ||= false; return value ? items : []; }'),
+			output: 'function fn(value: boolean = false, ...items: string[]) { return value ? items : []; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }'),
+			output: 'function fn(fallback: string[], value: string[] = fallback) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { value ??= 1; "use strict"; return value; }'),
+			output: 'function fn(value: number = 1) { ; "use strict"; return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { "first"\nvalue ??= 1; "use strict"; return value; }'),
+			output: 'function fn(value: number = 1) { "first"\n;; "use strict"; return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { value ??= 1; type Size = number; "use strict"; return value; }'),
+			output: 'function fn(value: number = 1) { ; type Size = number; "use strict"; return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { value ??= 1; const result = value; value = undefined; return result; }'),
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number = 1) { const result = value; value = undefined; return result; }'}],
+			}],
+		},
+		{
+			...typeAware('function fn(value: number | undefined) { value ??= 1; return value; }'),
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number | undefined = 1) { return value; }'}],
+			}],
+		},
+	],
+});
+
+test({
+	valid: [],
+	invalid: [
+		'return value === 1;',
+		'const isOne = value === 1; if (isOne) { return value; } return 0;',
+		'function read() { return value; } return read;',
+		'',
+	].map(body => ({
+		...typeAware(`function fn(value?: number) { value ??= 1; ${body}}`),
 		errors: [{
 			messageId: 'preferDefaultParameters',
-			suggestions: [{messageId: 'preferDefaultParametersSuggest', output: 'function fn(value: number = 1) { return value; }'}],
+			suggestions: [{messageId: 'preferDefaultParametersSuggest', output: `function fn(value: number = 1) { ${body}}`}],
 		}],
 	})),
 });
@@ -257,7 +447,10 @@ test({
 			...typeAware('/** @param {string} name\n * @param {string} [repo] */\nfunction fn(name, repo) { const result = repo ?? name; return result; }', 'file.js'),
 			errors: [{
 				messageId: 'preferDefaultParameterOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: '/** @param {string} name\n * @param {string} [repo] */\nfunction fn(name, repo = name) { const result = repo; return result; }'}],
+				suggestions: [{
+					messageId: 'moveDefaultToDeclaration',
+					output: '/** @param {string} name\n * @param {string} [repo] */\nfunction fn(name, repo = name) { const result = repo; return result; }',
+				}],
 			}],
 		},
 	],
@@ -331,16 +524,31 @@ test({
 	invalid: [
 		{
 			...typeAware('function fn(repo?: number) { return repo ?? 3; }'),
-			errors: [{
-				messageId: 'preferDefaultParameterOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(repo: number = 3) { return repo; }'}],
-			}],
+			output: 'function fn(repo: number = 3) { return repo; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
 		},
 		{
 			...typeAware('function fn(repo?: number) { return repo ?? -1; }'),
+			output: 'function fn(repo: number = -1) { return repo; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = (value?: boolean) => value ?? false;'),
+			output: 'const fn = (value: boolean = false) => value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = (value?: boolean | undefined) => value ?? false;'),
 			errors: [{
 				messageId: 'preferDefaultParameterOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(repo: number = -1) { return repo; }'}],
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (value: boolean | undefined = false) => value;'}],
+			}],
+		},
+		{
+			...typeAware('const fn = (value?: number) => (value ?? 0) === 0;'),
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (value: number = 0) => (value) === 0;'}],
 			}],
 		},
 		{
@@ -352,10 +560,8 @@ test({
 		},
 		{
 			...typeAware('function fn(name: string, repo?: string) { return repo ?? name; }'),
-			errors: [{
-				messageId: 'preferDefaultParameterOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(name: string, repo: string = name) { return repo; }'}],
-			}],
+			output: 'function fn(name: string, repo: string = name) { return repo; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
 		},
 		{
 			...typeAware('const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;'),
@@ -366,10 +572,8 @@ test({
 		},
 		{
 			...typeAware('const fn = ({name, repo}: {name: string; repo?: string}) => repo ?? name;'),
-			errors: [{
-				messageId: 'preferDestructuringDefaultOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = ({name, repo = name}: {name: string; repo?: string}) => repo;'}],
-			}],
+			output: 'const fn = ({name, repo = name}: {name: string; repo?: string}) => repo;',
+			errors: [{messageId: 'preferDestructuringDefaultOverFallback'}],
 		},
 		{
 			...typeAware('function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }'),
@@ -397,17 +601,15 @@ test({
 		},
 		{
 			...typeAware('function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; }'),
-			errors: [{
-				messageId: 'preferDefaultParameterOverFallback',
-				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'function fn(name: boolean, repo: string | boolean = name) { const result = repo; return result; }'}],
-			}],
+			output: 'function fn(name: boolean, repo: string | boolean = name) { const result = repo; return result; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
 		},
 	],
 });
 
 test({
 	valid: [],
-	invalid: ['string', 'unknown', 'any'].map(constraint => ({
+	invalid: ['unknown', 'any'].map(constraint => ({
 		...typeAware(`function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
 		errors: [{
 			messageId: 'preferDefaultParameterOverFallback',
@@ -490,9 +692,15 @@ for (const parser of ['vue', 'svelte']) {
 	});
 }
 
-const getTypeScriptDiagnostics = (code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
+const getTypeScriptDeclaration = (t, code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
 	const options = {
-		strict: true, noEmit: true, types: [], skipLibCheck: true, target: typescript.ScriptTarget.ESNext,
+		strict: true,
+		declaration: true,
+		emitDeclarationOnly: true,
+		noEmitOnError: true,
+		types: [],
+		skipLibCheck: true,
+		target: typescript.ScriptTarget.ESNext,
 		lib: ['lib.esnext.d.ts'],
 		...compilerOptions,
 	};
@@ -502,11 +710,26 @@ const getTypeScriptDiagnostics = (code, {filename = '/prefer-default-parameters.
 		? typescript.createSourceFile(name, code, options.target, true)
 		: getSourceFile(name, ...arguments_);
 	const program = typescript.createProgram([filename], options, host);
-	return typescript.getPreEmitDiagnostics(program).map(diagnostic => typescript.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+	let declaration;
+	const {diagnostics} = program.emit(undefined, (file, text) => {
+		declaration = text;
+	});
+	t.assert.deepStrictEqual(diagnostics.map(diagnostic => typescript.flattenDiagnosticMessageText(diagnostic.messageText, '\n')), [], code);
+	t.assert.ok(declaration, code);
+	return declaration;
+};
+
+const getTypeAwareMessages = code => {
+	const {languageOptions, filename} = typeAware(code);
+	return new Linter().verify(code, {
+		files: ['**/*.ts'],
+		languageOptions,
+		plugins: {unicorn: {rules: {[ruleId]: rule}}},
+		rules: {[`unicorn/${ruleId}`]: 'error'},
+	}, {filename});
 };
 
 nodeTest('incompatible transformations are not reported', t => {
-	const linter = new Linter();
 	const codes = [
 		'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
 		'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
@@ -514,42 +737,34 @@ nodeTest('incompatible transformations are not reported', t => {
 		...nullableFallbackCases,
 	];
 	for (const code of codes) {
-		t.assert.deepStrictEqual(getTypeScriptDiagnostics(code), []);
-		const {languageOptions, filename} = typeAware(code);
-		const messages = linter.verify(code, {
-			files: ['**/*.ts'],
-			languageOptions,
-			plugins: {unicorn: {rules: {[ruleId]: rule}}},
-			rules: {[`unicorn/${ruleId}`]: 'error'},
-		}, {filename});
-		t.assert.deepStrictEqual(messages, []);
+		getTypeScriptDeclaration(t, code);
+		t.assert.deepStrictEqual(getTypeAwareMessages(code), []);
 	}
 });
 
 nodeTest('any types cannot change inferred call signatures or return types', t => {
-	const linter = new Linter();
 	for (const code of anyTypeCases) {
-		t.assert.deepStrictEqual(getTypeScriptDiagnostics(code, {noImplicitAny: false}), []);
-		const {languageOptions, filename} = typeAware(code);
-		const messages = linter.verify(code, {
-			files: ['**/*.ts'],
-			languageOptions,
-			plugins: {unicorn: {rules: {[ruleId]: rule}}},
-			rules: {[`unicorn/${ruleId}`]: 'error'},
-		}, {filename});
-		t.assert.deepStrictEqual(messages, []);
+		getTypeScriptDeclaration(t, code, {noImplicitAny: false});
+		t.assert.deepStrictEqual(getTypeAwareMessages(code), []);
 	}
 
 	const code = 'function fn(repo) { return repo ?? 3; } fn("text");';
-	t.assert.deepStrictEqual(getTypeScriptDiagnostics(code, {
+	getTypeScriptDeclaration(t, code, {
 		filename: '/prefer-default-parameters.js', allowJs: true, checkJs: true, noImplicitAny: false,
-	}), []);
+	});
 });
 
-nodeTest('suggestions preserve TypeScript validity and the annotated call signature', t => {
-	const linter = new Linter();
+nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
 		'function fn(repo?: number) { return repo ?? -1; }',
+		'function fn(repo?: number) { repo ??= 0; return repo; }',
+		'function fn(flag?: boolean) { flag ??= false; return flag; }',
+		'function fn(flag?: boolean | undefined) { flag ??= false; return flag; }',
+		'function fn(value?: boolean, ...items: string[]) { value ||= false; return value ? items : []; }',
+		'function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }',
+		'const fn = (count?: number, suffix?: string) => [count ?? 0, suffix];',
+		'const fn = ({settings: {"custom-key": name}}: {settings: {"custom-key"?: string}}) => name ?? "none";',
+		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
 		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
@@ -563,20 +778,16 @@ nodeTest('suggestions preserve TypeScript validity and the annotated call signat
 		'const fn: (name: boolean, repo?: string | boolean) => string | boolean = (name, repo) => { const result = repo ?? name; return result; }; fn(true, "text");',
 	];
 	for (const code of codes) {
-		t.assert.deepStrictEqual(getTypeScriptDiagnostics(code), []);
-		const {languageOptions, filename} = typeAware(code);
-		const messages = linter.verify(code, {
-			files: ['**/*.ts'],
-			languageOptions,
-			plugins: {unicorn: {rules: {[ruleId]: rule}}},
-			rules: {[`unicorn/${ruleId}`]: 'error'},
-		}, {filename});
+		const before = getTypeScriptDeclaration(t, code);
+		const messages = getTypeAwareMessages(code);
 		t.assert.strictEqual(messages.length, 1);
-		const [suggestion] = messages[0].suggestions ?? [];
-		t.assert.ok(suggestion);
-		const {fix} = suggestion;
+		const fix = messages[0].fix ?? messages[0].suggestions?.[0].fix;
+		t.assert.ok(fix);
 		const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
-		t.assert.deepStrictEqual(getTypeScriptDiagnostics(output), []);
+		const after = getTypeScriptDeclaration(t, output);
+		if (messages[0].fix) {
+			t.assert.strictEqual(after, before, code);
+		}
 	}
 });
 
@@ -589,6 +800,7 @@ test.snapshot({
 		'const fn = a => 3 ?? a;',
 		'const fn = a => a && 3;',
 		'const fn = a => a?.value ?? 3;',
+		'const fn = a => delete (a ?? 3);',
 		'const fn = a => a ?? getDefault();',
 		'const fn = a => a ?? DEFAULT;',
 		'const fn = a => a ?? {};',
@@ -1145,7 +1357,7 @@ test({
 		['const fn = a => { a ??= ``; };', 'const fn = (a = ``) => { };'],
 		['function fn(a) { a ||= `\\u0066oo`; }', 'function fn(a = `\\u0066oo`) { }'],
 		['function fn(a) { a ??= `foo\\`bar`; }', 'function fn(a = `foo\\`bar`) { }'],
-		['function fn(a) {\n  a ??= `foo\nbar`;\n}', 'function fn(a = `foo\nbar`) {\n  \n}'],
+		['function fn(a) {\n  a ??= `foo\nbar`;\n}', 'function fn(a = `foo\nbar`) {\n}'],
 		['function fn(a) {\n  a ??= `foo\nx`;return a;\n}', 'function fn(a = `foo\nx`) {\n  return a;\n}'],
 		['function fn(a) {\r\n  a ??= `foo\r\nx`;return a;\r\n}', 'function fn(a = `foo\r\nx`) {\r\n  return a;\r\n}'],
 		['function fn(a) {\n  a ??= `foo\nx`; return a;\n}', 'function fn(a = `foo\nx`) {\n  return a;\n}'],
