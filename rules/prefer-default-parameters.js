@@ -449,20 +449,28 @@ const isSimpleReference = (node, sourceCode) => {
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
-const isSimpleValue = (node, sourceCode) => {
-	const value = unwrapTypeScriptExpression(node);
-	// Earlier arrays and objects stay in place, so their contents can reference local bindings.
-	if (value.type === 'ArrayExpression' || value.type === 'ObjectExpression') {
-		return getFirstNonTrivialOperand(getEvaluatedChildNodes(value, sourceCode.visitorKeys), sourceCode) === undefined;
+// Earlier operands can mutate the fallback or suspend execution. Creating a callback does not run its body.
+const getFirstNonTrivialOperand = (operands, sourceCode) => {
+	for (const operand of operands) {
+		const value = unwrapTypeScriptExpression(isPropertyWithStaticKey(operand) ? operand.value : operand);
+		// Earlier expressions stay in place, so they can reference local bindings. `delete` mutates its target and `instanceof` can call `Symbol.hasInstance`.
+		if (
+			value.type === 'ArrayExpression'
+			|| value.type === 'ObjectExpression'
+			|| (value.type === 'UnaryExpression' && value.operator !== 'delete')
+			|| (value.type === 'BinaryExpression' && value.operator !== 'instanceof')
+		) {
+			const child = getFirstNonTrivialOperand(getEvaluatedChildNodes(value, sourceCode.visitorKeys), sourceCode);
+			if (child) {
+				return child;
+			}
+		} else if (!isLiteralValue(value) && !isFunction(value) && !isSimpleReference(value, sourceCode)) {
+			return value;
+		}
 	}
-
-	return isLiteralValue(value) || isFunction(value) || isSimpleReference(value, sourceCode);
 };
 
-// Earlier operands can mutate the fallback or suspend execution. Creating a callback does not run its body.
-const getFirstNonTrivialOperand = (operands, sourceCode) => operands
-	.map(operand => isPropertyWithStaticKey(operand) ? operand.value : operand)
-	.find(operand => !isSimpleValue(operand, sourceCode));
+const isSimpleValue = (node, sourceCode) => getFirstNonTrivialOperand([node], sourceCode) === undefined;
 
 // Later initializers and destructuring can mutate an object before the original property read.
 const isSimpleBinding = (binding, sourceCode) => binding.type === 'Identifier'
