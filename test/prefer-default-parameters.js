@@ -258,6 +258,14 @@ const destructuringDefaults = [
 		output: 'function fn(names: string[]) { const [first = "none"] = names; return first; }',
 	},
 	{
+		code: 'function fn([first, second]: string[]) { return second ?? first; }',
+		output: 'function fn([first, second = first]: string[]) { return second; }',
+	},
+	{
+		code: 'function fn(colors: Record<string, "red" | "green">) { const {primary, accent} = colors; return accent || primary; }',
+		output: 'function fn(colors: Record<string, "red" | "green">) { const {primary, accent = primary} = colors; return accent; }',
+	},
+	{
 		code: 'function fn(names: string[]) { const [first = "none", second] = names; return second ?? first; }',
 		output: 'function fn(names: string[]) { const [first = "none", second = first] = names; return second; }',
 	},
@@ -292,6 +300,10 @@ const destructuringDefaults = [
 	{
 		code: 'async function fn(client: {read(): Promise<{encoded?: boolean}>}) { const {encoded} = await client.read(); return encoded ?? false; }',
 		output: 'async function fn(client: {read(): Promise<{encoded?: boolean}>}) { const {encoded = false} = await client.read(); return encoded; }',
+	},
+	{
+		code: 'declare module "settings" { export const enabled: boolean | undefined; } async function fn() { const {enabled} = await import("settings"); return enabled ?? false; }',
+		output: 'declare module "settings" { export const enabled: boolean | undefined; } async function fn() { const {enabled = false} = await import("settings"); return enabled; }',
 	},
 	{
 		code: 'async function fn(read: <T>() => Promise<T>) { const {label} = await read<{label?: string}>(); return label ?? "none"; }',
@@ -543,10 +555,6 @@ test({
 		{
 			code: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item] = items; return item ?? ""; }',
 			output: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item = ""] = items; return item; }',
-		},
-		{
-			code: 'function fn([first, second]: string[]) { return second ?? first; }',
-			output: 'function fn([first, second = first]: string[]) { return second; }',
 		},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
 		{code: 'function fn([bit]: (0 | 1)[]) { return bit || 0; }', output: 'function fn([bit = 0]: (0 | 1)[]) { return bit; }'},
@@ -911,6 +919,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn({start, end}: Record<string, number>) { end ??= start; return end; }',
+		output: 'function fn({start, end = start}: Record<string, number>) { return end; }',
+	},
 	{
 		code: 'function fn(names: string[], [first = "none", second] = names) { second ??= first; return second; }',
 		output: 'function fn(names: string[], [first = "none", second = first] = names) { return second; }',

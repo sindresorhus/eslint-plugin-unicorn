@@ -89,17 +89,17 @@ const canChangeFalsyValue = (types, defaultValueDeclaration, defaultValueType, c
 // The TypeScript scope manager can mark a wrapped assignment target such as `(value satisfies number) = 2` as a read.
 const isReadOnlyReference = reference => reference.isReadOnly() && !isLeftHandSide(reference.identifier);
 
-const canAutofixType = (type, defaultValueDeclaration, logicalOr, checker) => {
+const canAutofixType = (type, logicalOr, checker) => {
 	const members = getUnionMembers(type);
 	if (!type.isUnion() || members.every(member => member.intrinsicName !== 'undefined')) {
-		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. The fallback must be available in that case.
+		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. If both bindings are missing, both forms return undefined.
 		// A default can reduce a union of object types or widen an enum. Enum literals have a symbol.
 		const isPrimitive = members.every(member =>
 			['string', 'number', 'bigint', 'true', 'false'].includes(member.intrinsicName)
 			|| (member.isLiteral() && !member.getSymbol()),
 		);
 		// Without strict null checks, null is assignable to each of these types.
-		if (!isPrimitive || canFallbackBeMissing(defaultValueDeclaration) || checker.isTypeAssignableTo(checker.getNullType(), type)) {
+		if (!isPrimitive || checker.isTypeAssignableTo(checker.getNullType(), type)) {
 			return false;
 		}
 	}
@@ -148,7 +148,8 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 		return hasIndependentInitializerType(initializer.consequent, sourceCode) && hasIndependentInitializerType(initializer.alternate, sourceCode);
 	}
 
-	if (isEmptyObjectExpression(initializer) || isEmptyArrayExpression(initializer)) {
+	// A dynamic import gets its type from the module, independently of the pattern.
+	if (initializer.type === 'ImportExpression' || isEmptyObjectExpression(initializer) || isEmptyArrayExpression(initializer)) {
 		return true;
 	}
 
@@ -358,7 +359,7 @@ const create = context => {
 			if (
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
-				|| !canAutofixType(constraint ?? bindingType, defaultValueDeclaration, logicalOr, checker)
+				|| !canAutofixType(constraint ?? bindingType, logicalOr, checker)
 				|| !canAutofixBinding(variable, declaredType, checker)
 			) {
 				return 'suggest';
