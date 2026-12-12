@@ -218,6 +218,22 @@ const destructuringDefaults = [
 		output: 'function fn(text: string) { const [, label = "none"] = text.split(","); return label; }',
 	},
 	{
+		code: 'function fn(options?: {message?: string}) { const {message} = options ?? {}; return () => message ?? "Aborted"; }',
+		output: 'function fn(options?: {message?: string}) { const {message = "Aborted"} = options ?? {}; return () => message; }',
+	},
+	{
+		code: 'function fn(input?: {items: string[]}) { const [first, ...rest] = input?.items || []; return [first ?? "none", rest] as const; }',
+		output: 'function fn(input?: {items: string[]}) { const [first = "none", ...rest] = input?.items || []; return [first, rest] as const; }',
+	},
+	{
+		code: 'function fn(text?: string) { const [first] = text?.split(",") ?? []; return first ?? "none"; }',
+		output: 'function fn(text?: string) { const [first = "none"] = text?.split(",") ?? []; return first; }',
+	},
+	{
+		code: 'async function fn(client: {read(): Promise<{encoded?: boolean}>}) { const {encoded} = await client.read(); return encoded ?? false; }',
+		output: 'async function fn(client: {read(): Promise<{encoded?: boolean}>}) { const {encoded = false} = await client.read(); return encoded; }',
+	},
+	{
 		code: 'function fn({0: label}: readonly string[]) { return label || ""; }',
 		output: 'function fn({0: label = ""}: readonly string[]) { return label; }',
 	},
@@ -377,6 +393,18 @@ test({
 		{
 			code: 'function fn(flag: boolean) { const [count] = Array.of(flag ? 1 : undefined); return count ?? 0; }',
 			output: 'function fn(flag: boolean) { const [count = 0] = Array.of(flag ? 1 : undefined); return count; }',
+		},
+		{
+			code: 'async function fn(flag: boolean) { const {count} = await Promise.resolve({count: flag ? 1 : undefined}); return count ?? 0; }',
+			output: 'async function fn(flag: boolean) { const {count = 0} = await Promise.resolve({count: flag ? 1 : undefined}); return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean, list?: typeof Array.of) { const [count] = list?.(flag ? 1 : undefined) ?? []; return count ?? 0; }',
+			output: 'function fn(flag: boolean, list?: typeof Array.of) { const [count = 0] = list?.(flag ? 1 : undefined) ?? []; return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean) { const {count} = (flag ? {count: 1} : undefined) ?? {}; return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const {count = 0} = (flag ? {count: 1} : undefined) ?? {}; return count; }',
 		},
 		{
 			code: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item] = items; return item ?? ""; }',

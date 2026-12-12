@@ -3,6 +3,8 @@ import {
 	functionTypes,
 	getStaticStringValue,
 	hasUseStrictDirective,
+	isEmptyArrayExpression,
+	isEmptyObjectExpression,
 	isFunction,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
@@ -22,6 +24,7 @@ import {
 	isUniqueSymbolType,
 	isUnknownType,
 	needsSemicolon,
+	unwrapChainAndTypeScriptExpression,
 	withTypeInformation,
 } from './utils/index.js';
 
@@ -124,15 +127,25 @@ const canAutofixType = (type, defaultValue, logicalOr, checker) => {
 	);
 };
 
+const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
+
 // A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
-const hasIndependentInitializerType = (initializer, sourceCode) => {
+const hasIndependentInitializerType = (node, sourceCode) => {
+	// An empty fallback has no values to narrow. Still check the source, including the call inside `await`.
+	const source = isFallbackExpression(node) && (isEmptyObjectExpression(node.right) || isEmptyArrayExpression(node.right)) ? node.left : node;
+	const initializer = unwrapChainAndTypeScriptExpression(source.type === 'AwaitExpression' ? source.argument : source);
 	const reference = initializer.type === 'CallExpression' ? initializer.callee : initializer;
 	if (reference.type !== 'Identifier' && reference.type !== 'MemberExpression') {
 		return false;
 	}
 
-	return initializer.type !== 'CallExpression'
-		|| sourceCode.parserServices.getTypeAtLocation(reference).getCallSignatures().every(signature => !signature.typeParameters?.length);
+	if (initializer.type !== 'CallExpression') {
+		return true;
+	}
+
+	// An optional call can hide a generic signature until we exclude undefined from the callee's type.
+	const signatures = sourceCode.parserServices.getTypeAtLocation(reference).getNonNullableType().getCallSignatures();
+	return signatures.length > 0 && signatures.every(signature => !signature.typeParameters?.length);
 };
 
 const getDestructuringPattern = (binding, context, checker) => {
@@ -163,8 +176,6 @@ const getDestructuringPattern = (binding, context, checker) => {
 
 	return pattern;
 };
-
-const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
 // Consistent with `default-param-last`, only optional, defaulted, or rest parameters can follow a default.
 const canFollowDefaultParameter = node => {

@@ -24,7 +24,7 @@ If TypeScript infers a parameter's type from a default value, the rule only offe
 
 Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. Both `[value]` and `{0: value}` require an array with a uniform element type. For tuples, the rule only offers suggestions because `.shift()` can move a value of a different type into the same position. When destructuring a union, a default on a discriminant can prevent TypeScript from narrowing the other properties.
 
-For local destructuring with an initializer, the rule can autofix references like `options` or `input.options` and non-generic calls like `text.split(",")`. Other initializers require a type annotation on the pattern because adding a default can narrow the inferred type.
+For local destructuring, the rule can autofix references and non-generic calls, including `options ?? {}`, `input?.items || []`, and `await client.read()`. Other initializers require a type annotation on the pattern because adding a default can narrow the inferred type.
 
 The fix assumes the declared types are accurate. The binding's type must exclude `null` and normally include `undefined`. The rule also autofixes literal defaults for destructured properties and array elements typed as `string`, `number`, `boolean`, `bigint`, or unions of these types and their literals, such as `"light" | "dark"`. This includes missing dictionary entries and array elements with `noUncheckedIndexedAccess` off.
 
