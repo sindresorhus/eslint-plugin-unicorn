@@ -1495,12 +1495,28 @@ nodeTest('autofixes preserve possibly missing array elements with noUncheckedInd
 	t.assert.strictEqual(getTypeScriptDeclaration(t, output, options), getTypeScriptDeclaration(t, code, options));
 });
 
-nodeTest('overlapping parameter fixes preserve the signature across ESLint passes', t => {
-	const code = 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }';
-	const {output, messages} = lintWithTypeInformation(code);
-	t.assert.deepStrictEqual(messages, []);
-	t.assert.strictEqual(output, 'function fn(count: number = 0, suffix: string = "!") { return [count, suffix]; }');
-	t.assert.strictEqual(getTypeScriptDeclaration(t, output), getTypeScriptDeclaration(t, code));
+nodeTest('overlapping and dependent parameter fixes preserve the signature across ESLint passes', t => {
+	const cases = [
+		{
+			code: 'function fn(count?: number, suffix?: string) { count ??= 0; return [count, suffix ?? "!"]; }',
+			output: 'function fn(count: number = 0, suffix: string = "!") { return [count, suffix]; }',
+		},
+		// Moving the assignment makes fallback available as a default on the next pass. Logical OR must still replace zero.
+		{
+			code: 'function fn(fallback?: number, count?: number) { fallback ??= 10; return count ?? fallback; }',
+			output: 'function fn(fallback: number = 10, count: number = fallback) { return count; }',
+		},
+		{
+			code: 'function fn(fallback?: number, count?: number) { fallback ??= 10; return count || fallback; }',
+			output: 'function fn(fallback: number = 10, count?: number) { return count || fallback; }',
+		},
+	];
+	for (const {code, output} of cases) {
+		const result = lintWithTypeInformation(code);
+		t.assert.deepStrictEqual(result.messages, [], code);
+		t.assert.strictEqual(result.output, output, code);
+		t.assert.strictEqual(getTypeScriptDeclaration(t, result.output), getTypeScriptDeclaration(t, code), code);
+	}
 });
 
 // eslint-disable-next-line node-test/require-assertion -- `getTypeScriptDeclaration()` asserts that the original code compiles.
