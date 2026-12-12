@@ -1,6 +1,7 @@
 import {findVariable, isArrowToken} from '@eslint-community/eslint-utils';
 import {
 	functionTypes,
+	getStaticStringValue,
 	hasUseStrictDirective,
 	isCallOrNewExpression,
 	isFunction,
@@ -154,34 +155,40 @@ const isLogicalOrCondition = (expression, context) => {
 	return isBooleanContext(root, context) || (root.parent.operator === '&&' && root.parent.left === root);
 };
 
+const getUndefinedComparisonOperand = ({left, right}, context) => {
+	if (isUndefinedSentinel(right, context)) {
+		return left;
+	}
+
+	// The operand must be a declared binding. We don't account for the legacy document.all exception to typeof.
+	if (left.operator === 'typeof' && getStaticStringValue(right) === 'undefined') {
+		return left.argument;
+	}
+};
+
 const getFallbackReads = (references, context) => {
 	const [{identifier: first}, second] = references;
-	const firstExpression = first.parent;
 
 	// A single conditional reads the binding twice, once in the test and once in the non-default branch.
-	if (firstExpression.type === 'BinaryExpression') {
-		const {parent: expression, left, right, operator} = firstExpression;
-		if (
-			references.length !== 2
-			|| expression.type !== 'ConditionalExpression'
-			|| expression.test !== firstExpression
-			|| left !== first
-			|| !isUndefinedSentinel(right, context)
-		) {
+	if (references.length === 2 && second.identifier.parent.type === 'ConditionalExpression') {
+		const expression = second.identifier.parent;
+		const {test} = expression;
+		if (test.type !== 'BinaryExpression' || getUndefinedComparisonOperand(test, context) !== first) {
 			return;
 		}
 
-		if (operator === '===' && expression.alternate === second.identifier) {
+		if (test.operator === '===' && expression.alternate === second.identifier) {
 			return [{identifier: first, expression, defaultValue: expression.consequent}];
 		}
 
-		if (operator === '!==' && expression.consequent === second.identifier) {
+		if (test.operator === '!==' && expression.consequent === second.identifier) {
 			return [{identifier: first, expression, defaultValue: expression.alternate}];
 		}
 
 		return;
 	}
 
+	const firstExpression = first.parent;
 	const reads = [];
 	for (const {identifier} of references) {
 		const expression = identifier.parent;
@@ -240,9 +247,11 @@ const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
 
-// Assume ordinary property access. Stop at calls, computed keys, and optional chains.
+const isMemberWithStaticKey = node => isMemberExpression(node) && (!node.computed || isLiteralPropertyKey(node.property));
+
+// Assume ordinary property access. Stop at calls, dynamic keys, and optional chains.
 const isSimpleReference = (node, sourceCode) => {
-	while (isMemberExpression(node, {computed: false, optional: false})) {
+	while (isMemberWithStaticKey(node) && !node.optional) {
 		node = node.object;
 	}
 
@@ -254,12 +263,14 @@ const isSimpleReference = (node, sourceCode) => {
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
-// Only move property reads that run before other statements, guards, or earlier arguments can affect them.
+// Earlier operands can mutate the fallback or suspend execution. Only skip references and literal values.
+const getFirstNonTrivialOperand = (operands, sourceCode) =>
+	operands.find(operand => !isSimpleReference(operand, sourceCode) && !isLiteralValue(operand));
+
+// Only move property reads that run before other statements, guards, or earlier operands can affect them.
 // These nodes always evaluate their first child. An await evaluates its operand before suspending.
 const firstChildEvaluatedImmediately = new Set([
-	'ArrayExpression',
 	'AwaitExpression',
-	'BinaryExpression',
 	'BlockStatement',
 	'ConditionalExpression',
 	'ExpressionStatement',
@@ -269,16 +280,19 @@ const firstChildEvaluatedImmediately = new Set([
 	'ObjectExpression',
 	'Property',
 	'ReturnStatement',
-	'SequenceExpression',
 	'SpreadElement',
 	'SwitchStatement',
 	'ThrowStatement',
 	'UnaryExpression',
 ]);
 
-const getFirstOperand = (node, sourceCode) => {
+const getNextImmediateExpression = (node, sourceCode) => {
 	if (firstChildEvaluatedImmediately.has(node.type)) {
 		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
+	}
+
+	if (['ArrayExpression', 'BinaryExpression', 'SequenceExpression'].includes(node.type)) {
+		return getFirstNonTrivialOperand(getEvaluatedChildNodes(node, sourceCode.visitorKeys), sourceCode);
 	}
 
 	if (isCallOrNewExpression(node)) {
@@ -287,8 +301,7 @@ const getFirstOperand = (node, sourceCode) => {
 			return node.callee;
 		}
 
-		// Earlier arguments can mutate the fallback or suspend execution. Only skip references and literal values.
-		return node.arguments.find(argument => !isSimpleReference(argument, sourceCode) && !isLiteralValue(argument));
+		return getFirstNonTrivialOperand(node.arguments, sourceCode);
 	}
 
 	if (node.type === 'TemplateLiteral') {
@@ -298,7 +311,7 @@ const getFirstOperand = (node, sourceCode) => {
 	// Skip conditional assignments and targets that can run code before the right side.
 	if (node.type === 'AssignmentExpression' && node.operator === '=') {
 		const {left} = node;
-		if (left.type === 'Identifier' || (isMemberExpression(left, {computed: false}) && left.object.type === 'ThisExpression')) {
+		if (left.type === 'Identifier' || (isMemberWithStaticKey(left) && left.object.type === 'ThisExpression')) {
 			return node.right;
 		}
 	}
@@ -499,7 +512,7 @@ const create = context => {
 
 		let current = unwrapChainAndTypeScriptExpression(node.body);
 		while (current && current !== expression) {
-			current = unwrapChainAndTypeScriptExpression(getFirstOperand(current, sourceCode));
+			current = unwrapChainAndTypeScriptExpression(getNextImmediateExpression(current, sourceCode));
 		}
 
 		return current === expression;
@@ -518,11 +531,7 @@ const create = context => {
 
 		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
 		let root = fallback.type === 'ChainExpression' ? fallback.expression : fallback;
-		while (isMemberExpression(root)) {
-			if (root.computed && !isLiteralPropertyKey(root.property)) {
-				return;
-			}
-
+		while (isMemberWithStaticKey(root)) {
 			root = root.object;
 		}
 
@@ -676,7 +685,7 @@ const create = context => {
 		};
 	};
 
-	const getDefaultParameterProblem = (node, assignment) => {
+	const getDefaultParameterProblem = (node, assignment, reference = assignment.left) => {
 		const {parent: block} = node;
 		const currentFunction = block.parent;
 		const isGuard = node.type === 'IfStatement';
@@ -690,7 +699,6 @@ const create = context => {
 			return;
 		}
 
-		const reference = isGuard ? node.test.left : assignment.left;
 		const variable = findVariable(sourceCode.getScope(node), reference);
 
 		// Skip unresolved variables. See https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1122
@@ -759,13 +767,14 @@ const create = context => {
 	context.on('IfStatement', node => {
 		const {test, consequent, alternate} = node;
 		// Only a strict check against undefined preserves null and every other falsy value.
-		if (alternate || test.operator !== '===' || !isUndefinedSentinel(test.right, context)) {
+		if (alternate || test.operator !== '===') {
 			return;
 		}
 
+		const reference = getUndefinedComparisonOperand(test, context);
 		const assignment = getOnlyExpression(consequent);
-		if (assignment?.operator === '=' && isSameIdentifier(test.left, assignment.left)) {
-			return getDefaultParameterProblem(node, assignment);
+		if (reference && assignment?.operator === '=' && isSameIdentifier(reference, assignment.left)) {
+			return getDefaultParameterProblem(node, assignment, reference);
 		}
 	});
 };

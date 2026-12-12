@@ -117,6 +117,8 @@ test({
 		'const resize = (options, size) => api?.image.render(options, size ?? options.size);',
 		'const resize = (options, size) => getApi(options).render(size ?? options.size);',
 		'const resize = (options, size) => api[getMethod(options)](size ?? options.size);',
+		'const resize = (options, size) => api?.["resize"](size ?? options.size);',
+		'const resize = (options, size) => api[method](size ?? options.size);',
 		'const create = (options, size) => new (getImage(options))(size ?? options.size);',
 		'const resize = async (options, size) => (await update(options), size ?? options.size);',
 		'const resize = async (options, size) => await render?.(size ?? options.size);',
@@ -166,6 +168,9 @@ test({
 		'const fn = (options, items) => render?.((items ?? options.items).length);',
 		'const fn = (options, items) => api?.render((items ?? options.items).length);',
 		'const fn = (options, items) => [prepare(), ...(items ?? options.items)];',
+		'const fn = (options, items) => ["list", ...source, items ?? options.items];',
+		'const fn = (options, size) => [options.width, options.size++, size ?? options.size];',
+		'const fn = (options, size) => [options[getKey()], size ?? options.size];',
 		'const fn = (options, items) => ({[prepare()]: items ?? options.items});',
 		'const fn = (options, items) => ({get items() { return items ?? options.items; }});',
 		'function fn(options, items) { for (const item of rows) { render(items ?? options.items); } }',
@@ -244,6 +249,7 @@ test({
 			['const {min} = range; use(min ?? Number[`NEGATIVE_INFINITY`]);', 'const {min = Number[`NEGATIVE_INFINITY`]} = range; use(min);', 'preferDestructuringDefaultOverFallback'],
 			['const fn = (options, size) => api.resize(size ?? options.size);', 'const fn = (options, size = options.size) => api.resize(size);'],
 			['const fn = (options, size) => api.image.resize(options.url, size ?? options.size);', 'const fn = (options, size = options.size) => api.image.resize(options.url, size);'],
+			['const fn = (options, size) => api["resize"](options[`url`], size ?? options.size);', 'const fn = (options, size = options.size) => api["resize"](options[`url`], size);'],
 			['class View { show(item, size) { return this.render(item, size ?? this.size); } }', 'class View { show(item, size = this.size) { return this.render(item, size); } }'],
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
 			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
@@ -251,11 +257,15 @@ test({
 			['const fn = (options, items) => (items ?? options.items).map(render);', 'const fn = (options, items = options.items) => (items).map(render);'],
 			['const fn = (options, items) => render((items ?? options.items)?.length);', 'const fn = (options, items = options.items) => render((items)?.length);'],
 			['const fn = (options, items) => [...(items ?? options.items)];', 'const fn = (options, items = options.items) => [...(items)];'],
+			['const fn = (options, size) => ["image", options[0], size ?? options.size];', 'const fn = (options, size = options.size) => ["image", options[0], size];'],
+			['const fn = (options, size) => "width: " + (size ?? options.size);', 'const fn = (options, size = options.size) => "width: " + (size);'],
+			['const fn = (options, size) => (0, size ?? options.size);', 'const fn = (options, size = options.size) => (0, size);'],
 			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
 			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
 			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'], // eslint-disable-line no-template-curly-in-string
 			['function fn(options, count) { for (let i = count ?? options.count; i > 0; i--) {} }', 'function fn(options, count = options.count) { for (let i = count; i > 0; i--) {} }'],
 			['function fn(options, size) { this.size = size ?? options.size; }', 'function fn(options, size = options.size) { this.size = size; }'],
+			['function fn(options, size) { this["image-size"] = size ?? options.size; }', 'function fn(options, size = options.size) { this["image-size"] = size; }'],
 			['let last; function fn(options, size) { last = size ?? options.size; }', 'let last; function fn(options, size = options.size) { last = size; }'],
 			['const fn = (options, enabled) => (enabled ?? options.enabled) ? 1 : 0;', 'const fn = (options, enabled = options.enabled) => (enabled) ? 1 : 0;'],
 			['function fn(options, items) { for (const item of items ?? options.items) { use(item); } }', 'function fn(options, items = options.items) { for (const item of items) { use(item); } }'],
@@ -390,6 +400,10 @@ test({
 		'function fn(value) { if (value == undefined) { value = 1; } return value; }',
 		'function fn(value) { if (value === null) { value = 1; } return value; }',
 		'function fn(value) { if (value === void setup()) { value = 1; } return value; }',
+		'function fn(value) { if (typeof value === "string") { value = "fallback"; } return value; }',
+		'function fn(value) { if (typeof value === undefined) { value = 1; } return value; }',
+		'function fn(value) { if (typeof other === "undefined") { value = 1; } return value; }',
+		'function fn(value) { if (typeof value === tag`undefined`) { value = 1; } return value; }',
 		'function fn(value) { if (value !== undefined) { value = 1; } return value; }',
 		'function fn(undefined, value) { if (value === undefined) { value = 1; } return value; }',
 		'function fn(value) { if (value === undefined) { other = 1; } return value; }',
@@ -404,6 +418,18 @@ test({
 		'function fn(value) { this.limit++; if (value === undefined) { value = this.limit; } return value; }',
 	],
 	invalid: [
+		{
+			code: 'function prepare(options) { if (typeof options === "undefined") options = {}; return options; }',
+			errors: [{
+				messageId: 'preferDefaultParameters',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'function prepare(options = {}) { return options; }'}],
+			}],
+		},
+		{
+			...typeAware('class View { size = 1; read(size?: number) { if (typeof size === `undefined`) size = this.size; return size; } }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'class View { size = 1; read(size: number = this.size) { return size; } }',
+		},
 		{
 			...typeAware('function fn(value?: number | null) { if (value === void 0) value = 1; return value; }'),
 			errors: [{messageId: 'preferDefaultParameters'}],
@@ -444,6 +470,10 @@ test({
 		'const fn = value => value == undefined ? 1 : value;',
 		'const fn = value => value !== null ? value : 1;',
 		'const fn = value => value !== void setup() ? value : 1;',
+		'const fn = value => typeof value === "undefined" ? value : 1;',
+		'const fn = value => typeof value !== "number" ? value : 1;',
+		'const fn = value => typeof value === "undefined" ? 1 : value + 1;',
+		'const fn = value => typeof value === `unde${suffix}` ? 1 : value;', // eslint-disable-line no-template-curly-in-string
 		'const fn = value => value === undefined ? value : 1;',
 		'const fn = (undefined, value) => value === undefined ? 1 : value;',
 		'const fn = value => value === undefined ? getValue() : value;',
@@ -458,6 +488,18 @@ test({
 		'function noop() {} function change() { eval("noop = other"); } function run(callback) { return callback ?? noop; }',
 	],
 	invalid: [
+		{
+			code: 'const extend = (name, delimiter) => name + (typeof delimiter === "undefined" ? ":" : delimiter);',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'const extend = (name, delimiter = ":") => name + (delimiter);'}],
+			}],
+		},
+		{
+			...typeAware('function fn(value?: number | null) { return typeof value !== `undefined` ? value : 1; }'),
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+			output: 'function fn(value: number | null = 1) { return value; }',
+		},
 		{
 			code: 'const fn = value => value !== void 0 ? value : 1;',
 			errors: [{
@@ -1057,6 +1099,7 @@ test.typescript({
 		'import defer * as config from "./config.js"; const fn = value => value ?? config.size;',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => api.render(value ?? limit);',
 		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => render(api.name, value ?? limit);',
+		'import {limit} from "./config.js"; import defer * as api from "./api.js"; const fn = value => [api["name"], value ?? limit];',
 		'class Foo { set value(repo: number) { repo ||= 3; } }',
 		'class Foo { set value(repo: number | undefined) { console.log(repo ?? 3); } }',
 	],
@@ -1220,6 +1263,10 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const autofixes = [
+		'function prepare(options?: {size?: number}) { if (typeof options === "undefined") options = {}; return options; }',
+		'function fn(value?: number | null) { return typeof value !== "undefined" ? value : 1; }',
+		'function fn(options: {width: number; height: number}, height?: number) { return [options.width, height ?? options.height]; }',
+		'function fn(options: {size: number}, size?: number) { return 2 * (size ?? options.size); }',
 		'import {version} from "typescript"; export function fn(value?: string) { return value ?? version; }',
 		'import * as compiler from "typescript"; export function fn(value?: string) { value ??= compiler.version; return value; }',
 		'function fn({options, size}: {options: {size: number}; size?: number}) { return size ?? options.size; }',

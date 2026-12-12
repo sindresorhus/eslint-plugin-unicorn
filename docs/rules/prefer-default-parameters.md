@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-The rule checks fallback expressions, reassignments like `value ??= 1` and `value ||= 1`, and assignments guarded by a strict comparison with `undefined` or `void 0`.
+The rule checks fallback expressions, reassignments like `value ??= 1` and `value ||= 1`, and strict `undefined` checks, including `value === void 0` and `typeof value === 'undefined'`.
 
 With type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial reassignment followed by one read. Fixes assume values match their declared types and can change `function.length`.
 
@@ -46,7 +46,7 @@ Plain parameters and the last property of a destructured object parameter also s
 
 Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips scopes with direct `eval()`. With the TypeScript parser, it skips plain setter parameters and parameters reassigned again later.
 
-With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips `??` and `||` fallbacks that could replace `null` with another value. For `||`, it avoids automatic fixes that could change a falsy value, including `NaN` or `-0`.
+With type information, the rule skips incompatible types, `any`, `unknown`, and defaults that depend on narrowing. With `strictNullChecks`, it skips `??` and `||` fallbacks that could replace `null` with another value. For `||`, it avoids autofixes that could change a falsy value, including `NaN` or `-0`. Suggestions can still affect TypeScript narrowing.
 
 Code relying on [non-strict `arguments` aliasing](https://eslint.org/docs/latest/rules/no-param-reassign) is unsupported.
 
