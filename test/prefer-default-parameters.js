@@ -321,6 +321,9 @@ test({
 		'const fn = (options, size) => `${update(options)}: ${size ?? options.size}`;',
 		'const fn = (options, size) => tag`${options.size++}: ${size ?? options.size}`;',
 		'const fn = (options, size) => getTag(options)`${size ?? options.size}`;',
+		'const fn = (view, size) => render(`${view.id}-${update(view)}`, size ?? view.size);',
+		'const fn = (view, size) => render(tag`${view.id}`, size ?? view.size);',
+		'function fn(view, size) { const label = `size-${view.size++}`; return [label, size ?? view.size]; }',
 		/* eslint-enable no-template-curly-in-string */
 		'function fn(options, size) { for (; size ?? options.size;) { options.size--; } }',
 		'function fn(options, size) { for (let i = 1; i; i = size ?? options.size) { options.size--; } }',
@@ -446,6 +449,7 @@ test({
 			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'],
 			['const fn = (options, size) => `${options.name}: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `${options.name}: ${size}`;'],
 			['const fn = (options, size) => html`<img width="${size ?? options.size}">`;', 'const fn = (options, size = options.size) => html`<img width="${size}">`;'],
+			['(view, size) => render(`item-${view.id}`, size ?? view.size);', '(view, size = view.size) => render(`item-${view.id}`, size);'],
 			/* eslint-enable no-template-curly-in-string */
 			['function fn(options, count) { for (let i = count ?? options.count; i > 0; i--) {} }', 'function fn(options, count = options.count) { for (let i = count; i > 0; i--) {} }'],
 			['function fn(options, size) { this.size = size ?? options.size; }', 'function fn(options, size = options.size) { this.size = size; }'],
@@ -2469,6 +2473,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn<Key extends `${string}.js`>(fallback: Key, value?: Key) { value ||= fallback; return value; }',
 		'type Key = `${string}:${number}`; function fn({fallback, value}: {fallback: Key; value?: Key}) { return value || fallback; }',
 		'function fn(options: {label: string}, label?: string) { return `label: ${label ?? options.label}`; }',
+		'function fn(view: {id: string; size: number}, size?: number) { const label = `item-${view.id}`; return [label, size ?? view.size]; }',
 		'declare function html<T>(strings: TemplateStringsArray, ...values: T[]): string; function fn(options: {size: number}, size?: number) { return html<number>`${size ?? options.size}`; }',
 		/* eslint-enable no-template-curly-in-string */
 		'function fn(options: {count: number}, count?: number) { for (let i = count ?? options.count; i > 0; i--) {} }',

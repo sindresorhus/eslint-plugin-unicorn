@@ -449,18 +449,20 @@ const isSimpleReference = (node, sourceCode) => {
 	return definition?.type !== 'ImportBinding' || isEagerImport(definition);
 };
 
+// Only the substitutions in a template literal evaluate expressions. A tagged template also calls its tag.
+const getOperands = (node, sourceCode) => node.type === 'TemplateLiteral' ? node.expressions : getEvaluatedChildNodes(node, sourceCode.visitorKeys);
+
 // Earlier operands can mutate the fallback or suspend execution. Creating a callback does not run its body.
 const getFirstNonTrivialOperand = (operands, sourceCode) => {
 	for (const operand of operands) {
 		const value = unwrapTypeScriptExpression(isPropertyWithStaticKey(operand) ? operand.value : operand);
 		// Earlier expressions stay in place, so they can reference local bindings. `delete` mutates its target and `instanceof` can call `Symbol.hasInstance`.
 		if (
-			value.type === 'ArrayExpression'
-			|| value.type === 'ObjectExpression'
+			['ArrayExpression', 'ObjectExpression', 'TemplateLiteral'].includes(value.type)
 			|| (value.type === 'UnaryExpression' && value.operator !== 'delete')
 			|| (value.type === 'BinaryExpression' && value.operator !== 'instanceof')
 		) {
-			const child = getFirstNonTrivialOperand(getEvaluatedChildNodes(value, sourceCode.visitorKeys), sourceCode);
+			const child = getFirstNonTrivialOperand(getOperands(value, sourceCode), sourceCode);
 			if (child) {
 				return child;
 			}
@@ -531,22 +533,17 @@ const getNextImmediateExpression = (node, sourceCode) => {
 		return getEvaluatedChildNodes(node, sourceCode.visitorKeys).next().value;
 	}
 
-	if (['ArrayExpression', 'BinaryExpression', 'MemberExpression', 'ObjectExpression', 'SequenceExpression'].includes(node.type)) {
-		return getFirstNonTrivialOperand(getEvaluatedChildNodes(node, sourceCode.visitorKeys), sourceCode);
+	if (['ArrayExpression', 'BinaryExpression', 'MemberExpression', 'ObjectExpression', 'SequenceExpression', 'TemplateLiteral'].includes(node.type)) {
+		return getFirstNonTrivialOperand(getOperands(node, sourceCode), sourceCode);
 	}
 
-	if (isCallOrNewExpression(node) || node.type === 'TaggedTemplateExpression') {
-		// A direct call always evaluates its arguments.
-		const callee = node.callee ?? node.tag;
-		if (!isSimpleValue(callee, sourceCode)) {
-			return callee;
-		}
-
-		return node.quasi ?? getFirstNonTrivialOperand(node.arguments, sourceCode);
+	// A direct call always evaluates its arguments. Skip TypeScript type arguments.
+	if (isCallOrNewExpression(node)) {
+		return getFirstNonTrivialOperand([node.callee, ...node.arguments], sourceCode);
 	}
 
-	if (node.type === 'TemplateLiteral') {
-		return getFirstNonTrivialOperand(node.expressions, sourceCode);
+	if (node.type === 'TaggedTemplateExpression') {
+		return getFirstNonTrivialOperand([node.tag, node.quasi], sourceCode);
 	}
 
 	// Skip conditional assignments and targets that can run code before the right side.
