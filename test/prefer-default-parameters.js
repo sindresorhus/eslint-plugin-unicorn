@@ -290,6 +290,26 @@ const destructuringDefaults = [
 		output: 'async function fn(read: <T>() => Promise<T>) { const {label = "none"} = await read<{label?: string}>(); return label; }',
 	},
 	{
+		code: 'function fn(read: <T>() => T) { const {label} = (read<{label?: string}>)(); return label ?? "none"; }',
+		output: 'function fn(read: <T>() => T) { const {label = "none"} = (read<{label?: string}>)(); return label; }',
+	},
+	{
+		code: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count] = read<string>("items"); return count ?? 0; }',
+		output: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count = 0] = read<string>("items"); return count; }',
+	},
+	{
+		code: 'function fn(items: (string | undefined)[]) { const [label] = Array.from<string | undefined>(items); return label ?? "none"; }',
+		output: 'function fn(items: (string | undefined)[]) { const [label = "none"] = Array.from<string | undefined>(items); return label; }',
+	},
+	{
+		code: 'function fn(Options: new () => {label?: string}) { const {label} = new Options(); return label ?? "none"; }',
+		output: 'function fn(Options: new () => {label?: string}) { const {label = "none"} = new Options(); return label; }',
+	},
+	{
+		code: 'function fn(flag: boolean, Box: new <T>(value: T) => {value: T}) { const {value} = new Box<number | undefined>(flag ? 1 : undefined); return value ?? 0; }',
+		output: 'function fn(flag: boolean, Box: new <T>(value: T) => {value: T}) { const {value = 0} = new Box<number | undefined>(flag ? 1 : undefined); return value; }',
+	},
+	{
 		code: 'class Item { label?: string; format() { const {label} = this; return label ?? "none"; } }',
 		output: 'class Item { label?: string; format() { const {label = "none"} = this; return label; } }',
 	},
@@ -485,6 +505,10 @@ test({
 			output: 'function fn(flag: boolean) { const [count = 0] = Array.of(flag ? 1 : undefined); return count; }',
 		},
 		{
+			code: 'function fn(flag: boolean, Box: new <T>(value: T) => {value: T}) { const {value} = new Box(flag ? 1 : undefined); return value ?? 0; }',
+			output: 'function fn(flag: boolean, Box: new <T>(value: T) => {value: T}) { const {value = 0} = new Box(flag ? 1 : undefined); return value; }',
+		},
+		{
 			code: 'function fn(flag: boolean, list: (item: unknown) => unknown[]) { const [count] = (list as typeof Array.of)(flag ? 1 : undefined); return count ?? 0; }',
 			output: 'function fn(flag: boolean, list: (item: unknown) => unknown[]) { const [count = 0] = (list as typeof Array.of)(flag ? 1 : undefined); return count; }',
 		},
@@ -499,10 +523,6 @@ test({
 		{
 			code: 'function fn(flag: boolean, list?: typeof Array.of) { const [count] = list?.(flag ? 1 : undefined) ?? []; return count ?? 0; }',
 			output: 'function fn(flag: boolean, list?: typeof Array.of) { const [count = 0] = list?.(flag ? 1 : undefined) ?? []; return count; }',
-		},
-		{
-			code: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count] = read<string>("items"); return count ?? 0; }',
-			output: 'function fn(read: <Key, Value = number>(key: Key) => Value[]) { const [count = 0] = read<string>("items"); return count; }',
 		},
 		{
 			code: 'function fn(flag: boolean) { const {count} = (flag ? {count: 1} : undefined) ?? {}; return count ?? 0; }',

@@ -3,6 +3,7 @@ import {
 	functionTypes,
 	getStaticStringValue,
 	hasUseStrictDirective,
+	isCallOrNewExpression,
 	isClassMethodFunction,
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
@@ -152,20 +153,21 @@ const hasIndependentInitializerType = (node, sourceCode) => {
 	}
 
 	// An immediately invoked function can infer its return type from the pattern.
-	const reference = initializer.type === 'CallExpression' ? unwrapChainAndTypeScriptExpression(initializer.callee) : initializer;
+	const isCall = isCallOrNewExpression(initializer);
+	const reference = isCall ? unwrapChainAndTypeScriptExpression(initializer.callee) : initializer;
 	if (!['Identifier', 'MemberExpression', 'ThisExpression'].includes(reference.type)) {
 		return false;
 	}
 
-	if (initializer.type !== 'CallExpression') {
+	// Explicit type arguments prevent the pattern from influencing generic inference. Omitted type parameters use their defaults.
+	if (!isCall || initializer.typeArguments?.params.length > 0) {
 		return true;
 	}
 
 	// Use the callee's asserted signature. An optional call can hide a generic signature until we exclude undefined.
-	const signatures = sourceCode.parserServices.getTypeAtLocation(initializer.callee).getNonNullableType().getCallSignatures();
-	// Explicit type arguments prevent the pattern from influencing generic inference.
-	const typeArgumentCount = initializer.typeArguments?.params.length ?? 0;
-	return signatures.length > 0 && signatures.every(signature => (signature.typeParameters?.length ?? 0) === typeArgumentCount);
+	const calleeType = sourceCode.parserServices.getTypeAtLocation(initializer.callee).getNonNullableType();
+	const signatures = initializer.type === 'NewExpression' ? calleeType.getConstructSignatures() : calleeType.getCallSignatures();
+	return signatures.length > 0 && signatures.every(signature => !signature.typeParameters?.length);
 };
 
 const getDestructuringPattern = (binding, context, checker) => {
