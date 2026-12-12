@@ -1,18 +1,15 @@
 import {isSemicolonToken} from '@eslint-community/eslint-utils';
-import {canBeDirective, isDirective, isFunction} from '../ast/index.js';
+import {
+	canBeDirective,
+	canBeErasedTypeScriptStatement,
+	isDirective,
+	isErasedTypeScriptStatement,
+	isFunction,
+} from '../ast/index.js';
 import {getPreviousNode} from '../utils/get-sibling-node.js';
 import needsSemicolon from '../utils/needs-semicolon.js';
 
 const isWhitespaceOnly = text => /^\s*$/.test(text);
-
-const isErasedTypeScriptStatement = statement =>
-	statement.type === 'TSTypeAliasDeclaration'
-	|| statement.type === 'TSInterfaceDeclaration'
-	|| statement.type === 'TSDeclareFunction'
-	|| statement.declare === true
-	|| statement.declaration?.declare === true
-	|| statement.importKind === 'type'
-	|| statement.exportKind === 'type';
 
 function couldExposeDirective(firstStatement, lastStatement, context) {
 	const {sourceCode} = context;
@@ -42,7 +39,7 @@ function couldExposeDirective(firstStatement, lastStatement, context) {
 	// Other fixes can remove earlier statements in the same pass and expose a new directive.
 	for (let index = lastIndex + 1; index < body.length; index++) {
 		const statement = body[index];
-		if (!isErasedTypeScriptStatement(statement)) {
+		if (!canBeErasedTypeScriptStatement(statement)) {
 			return !isDirective(statement) && canBeDirective(statement, context);
 		}
 	}

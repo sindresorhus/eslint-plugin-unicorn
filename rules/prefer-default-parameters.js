@@ -1,6 +1,12 @@
 import {findVariable, isArrowToken} from '@eslint-community/eslint-utils';
-import {functionTypes, getStaticStringValue, isFunction} from './ast/index.js';
+import {
+	functionTypes,
+	getStaticStringValue,
+	hasUseStrictDirective,
+	isFunction,
+} from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
+import hasDirectEval from './shared/has-direct-eval.js';
 import {
 	containsNode,
 	getStaticPropertyName,
@@ -110,17 +116,14 @@ const getObjectPattern = (binding, context, checker) => {
 	}
 };
 
+const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
+
 const getDefaultValue = ({left, right, operator}) => {
 	if (left.type !== 'Identifier') {
 		return;
 	}
 
-	if (
-		operator === '='
-		&& right.type === 'LogicalExpression'
-		&& (right.operator === '||' || right.operator === '??')
-		&& right.left.type === 'Identifier'
-	) {
+	if (operator === '=' && isFallbackExpression(right) && right.left.type === 'Identifier') {
 		// Parameter is reassigned to a different identifier
 		if (left.name !== right.left.name) {
 			return;
@@ -168,16 +171,22 @@ const create = context => {
 	// Consistent with `default-param-last`, TypeScript allows optional parameters before other optional, defaulted, or rest parameters.
 	const canDefaultParameter = (function_, parameter) => parameter.parent === function_
 		&& (parameter.optional || function_.params.at(-1) === parameter)
-		&& !(function_.body.type === 'BlockStatement' && function_.body.body.some(statement => statement.directive === 'use strict'))
+		&& !(function_.body.type === 'BlockStatement' && hasUseStrictDirective(function_.body.body, context))
 		&& !(isTypeScriptParser && function_.parent.kind === 'set');
 
-	const getDefaultBindingText = (binding, defaultValue) => {
-		const name = sourceCode.getText(sourceCode.getFirstToken(binding));
-		const annotation = binding.typeAnnotation ? sourceCode.getText(binding.typeAnnotation) : '';
-		const replacement = `${name}${annotation} = ${sourceCode.getText(defaultValue)}`;
+	function * fixDefaultBinding(fixer, binding, defaultValue) {
 		// The opening parenthesis before a bare arrow parameter can belong to the enclosing call.
-		return isArrowToken(sourceCode.getTokenAfter(binding)) ? `(${replacement})` : replacement;
-	};
+		const needsParentheses = isArrowToken(sourceCode.getTokenAfter(binding));
+		if (needsParentheses) {
+			yield fixer.insertTextBefore(binding, '(');
+		}
+
+		if (binding.optional) {
+			yield fixer.remove(sourceCode.getTokenAfter(sourceCode.getFirstToken(binding)));
+		}
+
+		yield fixer.insertTextAfter(binding, ` = ${sourceCode.getText(defaultValue)}${needsParentheses ? ')' : ''}`);
+	}
 
 	const getDefaultAction = (binding, defaultValue, expression) => withTypeInformation(
 		binding.typeAnnotation?.typeAnnotation ?? binding,
@@ -232,17 +241,27 @@ const create = context => {
 		},
 	) ?? 'suggest';
 
-	const isEarlierBinding = (fallback, variable) => {
-		if (fallback.type !== 'Identifier' || variable.defs.length !== 1) {
+	const canMoveDefaultValue = (fallback, variable) => {
+		// Direct eval can read the original value or reassign the fallback without a visible reference.
+		if (hasDirectEval(variable.scope.block, context)) {
 			return false;
 		}
 
+		if (isStaticDefaultValue(fallback)) {
+			return true;
+		}
+
+		if (fallback.type !== 'Identifier') {
+			return false;
+		}
+
+		const [definition] = variable.defs;
 		const fallbackVariable = findVariable(sourceCode.getScope(fallback), fallback);
-		const [definition] = fallbackVariable?.defs ?? [];
+		const [fallbackDefinition] = fallbackVariable?.defs ?? [];
 		return fallbackVariable?.defs.length === 1
-			&& definition.type === variable.defs[0].type
-			&& definition.node === variable.defs[0].node
-			&& sourceCode.getRange(definition.name)[0] < sourceCode.getRange(variable.defs[0].name)[0]
+			&& fallbackDefinition.type === definition.type
+			&& fallbackDefinition.node === definition.node
+			&& sourceCode.getRange(fallbackDefinition.name)[0] < sourceCode.getRange(definition.name)[0]
 			&& !hasWriteAfterInitialization(fallbackVariable);
 	};
 
@@ -309,12 +328,11 @@ const create = context => {
 		const expressions = references.map(reference => reference.identifier.parent);
 		const [firstExpression] = expressions;
 		if (expressions.some((expression, index) =>
-			expression.type !== 'LogicalExpression'
-			|| (expression.operator !== '??' && expression.operator !== '||')
+			!isFallbackExpression(expression)
 			|| expression.left !== references[index].identifier
 			// Deleting a bare identifier is a syntax error in strict mode.
 			|| (expression.parent.type === 'UnaryExpression' && expression.parent.operator === 'delete')
-			|| (!isStaticDefaultValue(expression.right) && !isEarlierBinding(expression.right, variable))
+			|| !canMoveDefaultValue(expression.right, variable)
 			|| expression.right.regex
 			|| expression.operator !== firstExpression.operator
 			|| !isSameDefaultValue(expression.right, firstExpression.right),
@@ -328,14 +346,11 @@ const create = context => {
 		}
 
 		function * fix(fixer, {abort}) {
-			if (
-				sourceCode.getCommentsInside(binding).length > 0
-				|| expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)
-			) {
+			if (expressions.some(expression => sourceCode.getCommentsInside(expression).length > 0)) {
 				return abort();
 			}
 
-			yield fixer.replaceText(binding, getDefaultBindingText(binding, firstExpression.right));
+			yield fixDefaultBinding(fixer, binding, firstExpression.right);
 			for (const expression of expressions) {
 				if (!isParenthesized(expression, context)) {
 					yield fixSpaceAroundKeyword(fixer, expression, context);
@@ -398,7 +413,7 @@ const create = context => {
 			parameter?.type !== 'Identifier'
 			|| !canDefaultParameter(currentFunction, parameter)
 			|| variable.defs.length !== 1
-			|| (!isStaticDefaultValue(defaultValue) && !isEarlierBinding(defaultValue, variable))
+			|| !canMoveDefaultValue(defaultValue, variable)
 		) {
 			return;
 		}
@@ -418,14 +433,11 @@ const create = context => {
 		}
 
 		function * fix(fixer, {abort}) {
-			if (
-				sourceCode.getCommentsInside(node).length > 0
-				|| sourceCode.getCommentsInside(parameter).length > 0
-			) {
+			if (sourceCode.getCommentsInside(node).length > 0) {
 				return abort();
 			}
 
-			yield fixer.replaceText(parameter, getDefaultBindingText(parameter, defaultValue));
+			yield fixDefaultBinding(fixer, parameter, defaultValue);
 			yield fixDefaultExpression(fixer, context, node);
 		}
 

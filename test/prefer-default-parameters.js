@@ -51,6 +51,35 @@ const typeAware = (code, filename = 'file.ts') => ({
 });
 
 test({
+	valid: [
+		typeAware('function fn(value?: number) { type Size = number; "use strict"; return value ?? 1; }'),
+		typeAware('function fn(value?: number) { const enum Size { Small } "use strict"; return value ?? 1; }'),
+		typeAware('function fn(value?: number) { "first"; "use strict" as const; value ??= 1; return value; }'),
+		typeAware(String.raw`function fn(value?: number) { "use\x20strict"; return value ?? 1; }`),
+		typeAware('function fn(value?: number) { return [eval("value"), value ?? 1]; }'),
+		typeAware('function fn(value?: number, copy = eval("value")) { value ??= 1; return [copy, value]; }'),
+		typeAware('function fn(options: {value?: number}) { const {value} = options; return [() => eval("value"), value ?? 1]; }'),
+	],
+	invalid: [
+		{
+			...typeAware('function fn(value?: number) { return [eval?.("typeof value"), value ?? 1]; }'),
+			output: 'function fn(value: number = 1) { return [eval?.("typeof value"), value]; }',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = (value /* count */?: number) => value ?? 1;'),
+			output: 'const fn = (value /* count */: number = 1) => value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('function fn(value?: /* count */ number) { value ??= 1; return value; }'),
+			output: 'function fn(value: /* count */ number = 1) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+	],
+});
+
+test({
 	valid: [],
 	invalid: [
 		{
@@ -436,6 +465,11 @@ test({
 		{
 			...typeAware('function fn(value?: number) { value ??= 1; type Size = number; "use strict"; return value; }'),
 			output: 'function fn(value: number = 1) { ; type Size = number; "use strict"; return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: number) { value ??= 1; const enum Size { Small } "use strict"; return value; }'),
+			output: 'function fn(value: number = 1) { ; const enum Size { Small } "use strict"; return value; }',
 			errors: [{messageId: 'preferDefaultParameters'}],
 		},
 		{
@@ -1967,7 +2001,13 @@ test({
 			languageOptions: {parser: parsers.typescript},
 			errors: [{
 				messageId: 'preferDefaultParameters',
-				suggestions: [],
+				suggestions: [{
+					messageId: 'preferDefaultParametersSuggest',
+					output: outdent`
+						function abc(foo /* Keep comment. */: string = 'bar') {
+						}
+					`,
+				}],
 			}],
 		},
 		{

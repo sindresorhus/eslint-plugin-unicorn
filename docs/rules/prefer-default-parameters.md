@@ -60,7 +60,7 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 
 Fallbacks may be literals, negative number or BigInt literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
-Plain parameters must be last or marked optional in TypeScript. Local destructuring declarations must use `const` or `let` and must not be exported. Suggestions preserve binding order, names, and local declarations.
+Plain parameters must be last or marked optional in TypeScript. Local destructuring declarations must use `const` or `let` and must not be exported. The rule skips bindings in scopes with direct `eval()` calls because those calls can read or change the bindings. Suggestions preserve binding order, names, and local declarations.
 
 TypeScript annotations are preserved. With type information, including JavaScript with JSDoc, the rule skips incompatible fallback types, defaults that depend on narrowing, and bindings or fallbacks typed as `any` or `unknown`. Bindings whose type or generic constraint includes `null` are skipped unless the fallback's declaration type is exactly `null`.
 
@@ -77,20 +77,7 @@ Parameter defaults can change `function.length` and break [non-strict `arguments
 Type: `boolean`\
 Default: `true`
 
-Set to `false` to allow `||` and `??` fallback reads of parameters and destructured variables. The rule still checks parameter reassignments.
-
-```js
-export default {
-	rules: {
-		'unicorn/prefer-default-parameters': [
-			'error',
-			{
-				checkFallbackExpressions: false,
-			},
-		],
-	},
-};
-```
+Whether to check `||` and `??` fallback reads of parameters and destructured variables. The rule always checks parameter reassignments.
 
 With `checkFallbackExpressions: false`:
 
