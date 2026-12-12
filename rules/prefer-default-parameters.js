@@ -6,6 +6,7 @@ import {
 	isFunction,
 	isMemberExpression,
 	isRepeatedLoopPart,
+	isReturnOrThrowStatement,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword, removeStatement} from './fix/index.js';
 import hasDirectEval from './shared/has-direct-eval.js';
@@ -17,6 +18,9 @@ import {
 	isLiteralPropertyKey,
 	isLiteralValue,
 	isParenthesized,
+	isSameIdentifier,
+	isTypeScriptSource,
+	isUniqueSymbolType,
 	isUnknownType,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
@@ -88,6 +92,11 @@ const isReadAtMostOnce = (expression, variable) => {
 
 const isFallbackExpression = node => node.type === 'LogicalExpression' && (node.operator === '||' || node.operator === '??');
 
+const usesLogicalOr = expression => {
+	const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
+	return operator === '||' || operator === '||=';
+};
+
 const getDefaultValue = ({left, right, operator}) => {
 	if (left.type !== 'Identifier') {
 		return;
@@ -98,7 +107,7 @@ const getDefaultValue = ({left, right, operator}) => {
 	}
 
 	// Skip assignments that read a different identifier.
-	if (operator === '=' && isFallbackExpression(right) && right.left.type === 'Identifier' && right.left.name === left.name) {
+	if (operator === '=' && isFallbackExpression(right) && isSameIdentifier(left, right.left)) {
 		return right.right;
 	}
 };
@@ -120,10 +129,20 @@ const hasSingleReadAfterAssignment = (variable, assignment) => {
 	return remaining.length === 1 && remaining[0].isReadOnly() && remaining[0].from.variableScope === variable.scope;
 };
 
+// Match ESLint's `default-param-last`. Only required parameters must come before a default.
+const canFollowDefaultParameter = node => {
+	const parameter = node.type === 'TSParameterProperty' ? node.parameter : node;
+	return parameter.optional || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement';
+};
+
 // Later initializers and destructuring can mutate an object before the original property read.
 const canMovePropertyReadBefore = parameter => parameter.type === 'Identifier'
 	|| (parameter.type === 'RestElement' && parameter.argument.type === 'Identifier')
 	|| (parameter.type === 'AssignmentPattern' && parameter.left.type === 'Identifier' && isLiteralValue(parameter.right));
+
+const isInstanceFieldWithInitializer = element => !element.static
+	&& (element.type === 'PropertyDefinition' || element.type === 'AccessorProperty')
+	&& Boolean(element.value);
 
 // Only move property reads that run before other statements, guards, or earlier arguments can affect them.
 const getFirstExpression = ({body}) => {
@@ -132,7 +151,7 @@ const getFirstExpression = ({body}) => {
 	}
 
 	const [first] = body.body;
-	if (first?.type === 'ReturnStatement') {
+	if (isReturnOrThrowStatement(first)) {
 		return first.argument;
 	}
 
@@ -181,17 +200,25 @@ const create = context => {
 		yield fixer.insertTextAfter(binding, ` = ${sourceCode.getText(defaultValue)}${needsParentheses ? ')' : ''}`);
 	}
 
-	// Match ESLint's `default-param-last`. Only required parameters must come before a default.
 	const canDefaultParameter = (node, binding) => {
 		const index = node.params.indexOf(binding);
 		return index !== -1
-			&& node.params.slice(index + 1).every(parameter => parameter.optional || parameter.type === 'AssignmentPattern' || parameter.type === 'RestElement')
+			&& node.params.slice(index + 1).every(parameter => canFollowDefaultParameter(parameter))
 			&& !(node.body.type === 'BlockStatement' && hasUseStrictDirective(node.body.body, context))
 			&& !(isTypeScriptParser && node.parent.kind === 'set');
 	};
 
 	const canAutofixBinding = (variable, declaredType, checker) => {
 		const [{name: binding, node, type}] = variable.defs;
+		// ESLint's scope analysis cannot see `typeof binding` in JSDoc. A default can narrow that type.
+		if (!isTypeScriptSource(binding, context) && sourceCode.getCommentsInside(variable.scope.block).some(comment =>
+			comment.type === 'Block'
+			&& comment.value.startsWith('*')
+			&& comment.value.matchAll(/\btypeof\s+([\p{ID_Continue}\p{Join_Control}$]+)/gv).some(([, name]) => name === binding.name),
+		)) {
+			return false;
+		}
+
 		if (type === 'Parameter' && binding.parent === node) {
 			// A default can make a required parameter optional, including in JavaScript with JSDoc.
 			const parameter = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(binding).parent;
@@ -250,8 +277,7 @@ const create = context => {
 
 				const bindingTypes = getUnionMembers(bindingType);
 				const bindingConstraintTypes = getUnionMembers(checker.getBaseConstraintOfType(bindingType) ?? bindingType);
-				const operator = expression.operator === '=' ? expression.right.operator : expression.operator;
-				const isLogicalOr = operator === '||' || operator === '||=';
+				const isLogicalOr = usesLogicalOr(expression);
 				const possibleTypes = [...bindingTypes, ...bindingConstraintTypes];
 				if (isLogicalOr && canChangeFalsyValue(possibleTypes, defaultValueType, checker)) {
 					return 'skip';
@@ -263,6 +289,11 @@ const create = context => {
 				}
 
 				const expressionType = sourceCode.parserServices.getTypeAtLocation(expression);
+				// TypeScript widens a unique symbol to symbol in a destructuring default, even with an explicit property type.
+				if (!isFunction(binding.parent) && isUniqueSymbolType(expressionType)) {
+					return 'skip';
+				}
+
 				// A declaration default cannot rely on type narrowing at a fallback read.
 				const compatible = checker.isTypeAssignableTo(defaultValueType, declaredType)
 					&& checker.isTypeAssignableTo(defaultValueType, sourceCode.parserServices.getTypeAtLocation(defaultValue))
@@ -333,14 +364,19 @@ const create = context => {
 
 		// Even a const object's properties can change. Never move a call or a dynamic key into the parameter list.
 		while (isMemberExpression(member)) {
-			if (member.computed ? !isLiteralPropertyKey(member.property) : member.property.type !== 'Identifier') {
+			if (member.computed && !isLiteralPropertyKey(member.property)) {
 				return false;
 			}
 
 			member = member.object;
 		}
 
-		if (!isEarlierBinding(member, variable)) {
+		// TypeScript can emit field initializers between parameter defaults and the first constructor statement.
+		if (node.parent.kind === 'constructor' && (member.type === 'ThisExpression' || node.parent.parent.body.some(element => isInstanceFieldWithInitializer(element)))) {
+			return false;
+		}
+
+		if (member.type !== 'ThisExpression' && !isEarlierBinding(member, variable)) {
 			return false;
 		}
 
@@ -359,7 +395,7 @@ const create = context => {
 		const firstFallback = expressions[0].right;
 
 		if (fallback.type === 'Identifier') {
-			return fallback.name === firstFallback.name && isEarlierBinding(fallback, variable);
+			return isSameIdentifier(fallback, firstFallback) && isEarlierBinding(fallback, variable);
 		}
 
 		// Skip spreads, calls, and dynamic keys or values inside literals. Moving them can change when they run or which names they see.

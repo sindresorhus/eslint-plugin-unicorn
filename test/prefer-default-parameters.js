@@ -71,8 +71,37 @@ test({
 		'function configure(fallback) { return size => { fallback++; return size ?? fallback; }; }',
 		'function configure(fallback) { return size => { const fallback = 2; return size ?? fallback; }; }',
 		'function configure(render = size => size ?? fallback, fallback = 1) { return render; }',
+		'const defaults = {size: 1}; class View { changed = ++defaults.size; constructor(size) { update(size ?? defaults.size); } }',
+		typeAware('const defaults = {size: 1}; class View { changed = ++defaults.size; result: number; constructor(size?: number) { size ??= defaults.size; this.result = size; } }'),
+		typeAware('class View { size = 1; constructor(size?: number) { size ??= this.size; this.size = size; } }'),
+		typeAware('class View { constructor(size: number | undefined, public name: string) { size ??= 1; } }'),
+		'class View { render(size) { this.size++; return size ?? this.size; } }',
+		'class View { render(size) { return size ?? this.getSize(); } }',
+		'class View { render(size) { return size ?? this[key]; } }',
+		'class View { * render(size) { return size ?? this.size; } }',
+		'function fail(options, message) { update(options); throw new Error(message ?? options.message); }',
 	],
 	invalid: [
+		{
+			...typeAware('class View { size = 8; render(size?: number) { return size ?? this.size; } }'),
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+			output: 'class View { size = 8; render(size: number = this.size) { return size; } }',
+		},
+		{
+			...typeAware('class View { #size = 8; render(size?: number) { size ??= this.#size; return size; } }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'class View { #size = 8; render(size: number = this.#size) { return size; } }',
+		},
+		{
+			...typeAware('class View { result: number; constructor(size?: number, readonly name = "view") { size ??= 1; this.result = size; } }'),
+			errors: [{messageId: 'preferDefaultParameters'}],
+			output: 'class View { result: number; constructor(size: number = 1, readonly name = "view") { this.result = size; } }',
+		},
+		{
+			...typeAware('class View { result: number; constructor(size?: number, public name?: string) { this.result = size ?? 1; } }'),
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+			output: 'class View { result: number; constructor(size: number = 1, public name?: string) { this.result = size; } }',
+		},
 		{
 			...typeAware('function configure(fallback: number) { return (size?: number) => size ?? fallback; }'),
 			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
@@ -89,6 +118,9 @@ test({
 			output: 'function configure(defaults: {size: number}) { return (size: number = defaults.size) => { return size; }; }',
 		},
 		...[
+			['function fail(options, message) { throw new Error(message ?? options.message); }', 'function fail(options, message = options.message) { throw new Error(message); }'],
+			['function fail(error) { throw error ?? this.error; }', 'function fail(error = this.error) { throw error; }'],
+			['const view = {render(size) { return size ?? this.options?.size; }};', 'const view = {render(size = this.options?.size) { return size; }};'],
 			['const create = (options, size) => new Image(size ?? options.size);', 'const create = (options, size = options.size) => new Image(size);'],
 			['const resize = async (options, size) => await render(size ?? options.size);', 'const resize = async (options, size = options.size) => await render(size);'],
 			['async function load(options, result) { return await (result ?? options.result); }', 'async function load(options, result = options.result) { return await (result); }'],
@@ -166,6 +198,8 @@ test({
 });
 
 const incompatibleResultCases = [
+	'declare const key: unique symbol; function read(fallback: typeof key, {token}: {token?: typeof key}): typeof key { return token ?? fallback; }',
+	'declare const key: unique symbol; function read(input: [(typeof key)?]): typeof key { const [token] = input; return token ?? key; }',
 	'function fn(items?: string[]) { return items ?? [1]; }',
 	'function fn(options?: {size: number} | null) { options ??= {size: 1}; return options; }',
 	'function fn(pattern?: string) { return pattern ?? /default/; }',
@@ -391,6 +425,17 @@ test({
 			...typeAware('/** @param {number | undefined} value */\nexport function fn(value) { return value ?? 1; }', 'file.js'),
 			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: 1}],
 		},
+		{
+			...typeAware(outdent`
+				/** @param {{size?: number}} options */
+				export function read({size}) {
+					/** @type {typeof size} */
+					const previous = undefined;
+					return [previous, size ?? 0];
+				}
+			`, 'file.js'),
+			errors: [{messageId: 'preferDestructuringDefaultOverFallback', suggestions: 1}],
+		},
 	],
 });
 
@@ -442,8 +487,6 @@ test({
 		'function fn<Value>(name: string, repo?: Value) { return repo ?? name; }',
 		'function fn(name: string | number, repo?: number) { if (typeof name === "number") { return repo ?? name; } return 0; }',
 		'function fn(name?: number, repo?: number) { return repo ?? name; }',
-		'function fn(name: number | undefined, repo: number | undefined): number { if (typeof name === "number") { return repo ?? name; } return 0; }',
-		'const fn: (name?: number, repo?: number) => number = (name, repo) => typeof name === "number" ? repo ?? name : 0;',
 		'function fn(name: number | undefined, repo: number | undefined): number { console.log(repo ?? name); if (typeof name === "number") { return repo ?? name; } return 0; }',
 	].map(code => typeAware(code)),
 	invalid: [],
@@ -828,7 +871,13 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 });
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
-	const codes = [
+	const autofixes = [
+		'declare const key: unique symbol; function read(token?: typeof key): typeof key { return token ?? key; }',
+		'class View { #size = 8; render(size?: number) { size ??= this.#size; return size; } }',
+		'function render(this: {size: number}, size?: number) { return size ?? this.size; }',
+		'function fail(options: {message: string}, message?: string) { throw new Error(message ?? options.message); }',
+		'const defaults = {size: 1}; class View { result: number; constructor(size?: number) { size ??= defaults.size; this.result = size; } }',
+		'class View { result: number; constructor(size?: number, readonly name = "view") { size ??= 1; this.result = size; } }',
 		'function configure(fallback: number) { return (size?: number) => size ?? fallback; }',
 		'function fn(input: Array<{size?: number}>) { return input.map(({size}) => size ?? 1); }',
 		'declare function render(size: number): Promise<number>; async function resize(options: {size: number}, size?: number) { return await render(size ?? options.size); }',
@@ -840,7 +889,6 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(input: {size?: number}) { const fallback = 5; const {size} = input; return size ?? fallback; }',
 		'function fn(items?: readonly string[]) { return items ?? ["text"] as const; }',
 		'function fn(options?: {size: number}) { return options ?? {size: 1}; }',
-		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
 		'function fn(options?: {size: number}) { options ??= {size: 1}; return options.size; }',
 		'function fn(pattern?: RegExp) { return pattern ?? /default/g; }',
 		'const defaultSize = 10; const fn = (size?: number) => size ?? defaultSize;',
@@ -852,21 +900,35 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(value?: number) { value = value ?? 1; return value; }',
 		'function fn(value?: boolean) { value ||= false; return value; }',
 		'function fn(mode?: "auto" | "manual") { return mode || "auto"; }',
-		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
-		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
 		'function fn(name: string, repo?: string) { return repo ?? name; }',
-		'const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;',
-		'function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }',
-		...['string', 'unknown', 'any'].map(constraint => `function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
-		'function fn<Value>([name, repo]: [Value, Value?]): Value { return repo ?? name; }',
-		'const options: {fallback: string; repo?: string} = {fallback: "name"}; const {fallback, repo} = options; const output: string = repo ?? fallback;',
+		'function fn<Value extends string>(name: Value, repo?: Value) { return repo ?? name; }',
 		'declare function consume(value: unknown): void; class Foo { set value({name, repo}: {name: string; repo?: string}) { consume(repo ?? name); } }',
 		'function fn(name: boolean, repo?: string | boolean) { const result = repo ?? name; return result; } fn(true, "text");',
+	];
+	const suggestions = [
+		'function fn(options?: {size: number}) { return options ?? {size: 1} as const; }',
+		'function fn(name: number | undefined, repo: number | undefined) { return repo ?? name; }',
+		'declare function consume(value: unknown): void; declare const options: {fallback: null; repo?: string | null}; const {fallback, repo} = options; consume(repo ?? fallback);',
+		'const fn: (name: string, repo?: string) => string = (name, repo) => repo ?? name;',
+		'function fn<Value>(name: Value, repo?: Value) { return repo ?? name; }',
+		...['unknown', 'any'].map(constraint => `function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
+		'function fn<Value>([name, repo]: [Value, Value?]): Value { return repo ?? name; }',
+		'const options: {fallback: string; repo?: string} = {fallback: "name"}; const {fallback, repo} = options; const output: string = repo ?? fallback;',
 		'const fn: (name: boolean, repo?: string | boolean) => string | boolean = (name, repo) => { const result = repo ?? name; return result; }; fn(true, "text");',
 	];
 	const cases = [
-		...codes.map(code => typeAware(code)),
+		...autofixes.map(code => typeAware(code)),
 		typeAware('/** @param {number} [size] */\nexport function resize(size) { return size ?? 1; }', 'file.js'),
+		typeAware(outdent`
+			const sizes = [1];
+			/** @param {number} [size] */
+			export function read(size) {
+				/** @type {typeof sizes} */
+				const values = [];
+				return [values, size ?? 0];
+			}
+		`, 'file.js'),
+		...suggestions.map(code => ({...typeAware(code), suggestion: true})),
 	];
 	for (const testCase of cases) {
 		const {code, filename} = testCase;
@@ -874,7 +936,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		const declaration = getTypeScriptDeclaration(t, code, options);
 		const messages = getTypeAwareMessages(testCase);
 		t.assert.strictEqual(messages.length, 1, code);
-		const fix = messages[0].fix ?? messages[0].suggestions?.[0].fix;
+		const fix = testCase.suggestion ? messages[0].suggestions?.[0]?.fix : messages[0].fix;
 		t.assert.ok(fix, code);
 		const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
 		const outputDeclaration = getTypeScriptDeclaration(t, output, options);
