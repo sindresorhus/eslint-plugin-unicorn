@@ -173,15 +173,22 @@ const isLogicalOrCondition = (expression, context) => {
 	return isBooleanContext(root, context);
 };
 
-const getUndefinedComparisonOperand = ({left, right}, context) => {
+const getUndefinedComparison = ({left, right, operator}, context) => {
+	const negated = operator === '!==' || operator === '!=';
+	if (!negated && operator !== '===' && operator !== '==') {
+		return;
+	}
+
 	for (const [operand, sentinel] of [[left, right], [right, left]]) {
-		if (isUndefinedSentinel(sentinel, context)) {
-			return operand;
+		// Only a strict check against undefined preserves null and every other falsy value.
+		if ((operator === '===' || operator === '!==') && isUndefinedSentinel(sentinel, context)) {
+			return {identifier: operand, negated};
 		}
 
+		// Both sides are strings, so loose and strict comparisons are equivalent.
 		// The operand must be a declared binding. We don't account for the legacy document.all exception to typeof.
 		if (operand.operator === 'typeof' && getStaticStringValue(sentinel) === 'undefined') {
-			return operand.argument;
+			return {identifier: operand.argument, negated};
 		}
 	}
 };
@@ -189,22 +196,15 @@ const getUndefinedComparisonOperand = ({left, right}, context) => {
 const isUndefinedGuard = node => node.type === 'IfStatement' || node.type === 'ConditionalExpression';
 
 const getConditionalFallback = (expression, context) => {
-	const {test, consequent, alternate} = expression;
-	if (test.type !== 'BinaryExpression') {
+	const comparison = getUndefinedComparison(expression.test, context);
+	if (!comparison) {
 		return;
 	}
 
-	const identifier = getUndefinedComparisonOperand(test, context);
-	if (!identifier) {
-		return;
-	}
-
-	if (test.operator === '===' && isSameIdentifier(identifier, alternate)) {
-		return {identifier, expression, defaultValue: consequent};
-	}
-
-	if (test.operator === '!==' && isSameIdentifier(identifier, consequent)) {
-		return {identifier, expression, defaultValue: alternate};
+	const {identifier, negated} = comparison;
+	const {consequent, alternate} = expression;
+	if (isSameIdentifier(identifier, negated ? consequent : alternate)) {
+		return {identifier, expression, defaultValue: negated ? alternate : consequent};
 	}
 };
 
@@ -334,17 +334,18 @@ const getNextImmediateExpression = (node, sourceCode) => {
 		return getFirstNonTrivialOperand(getEvaluatedChildNodes(node, sourceCode.visitorKeys), sourceCode);
 	}
 
-	if (isCallOrNewExpression(node)) {
+	if (isCallOrNewExpression(node) || node.type === 'TaggedTemplateExpression') {
 		// A direct call always evaluates its arguments. An optional call may skip them.
-		if (node.optional || !isSimpleReference(node.callee, sourceCode)) {
-			return node.callee;
+		const callee = node.callee ?? node.tag;
+		if (node.optional || !isSimpleReference(callee, sourceCode)) {
+			return callee;
 		}
 
-		return getFirstNonTrivialOperand(node.arguments, sourceCode);
+		return node.quasi ?? getFirstNonTrivialOperand(node.arguments, sourceCode);
 	}
 
 	if (node.type === 'TemplateLiteral') {
-		return node.expressions[0];
+		return getFirstNonTrivialOperand(node.expressions, sourceCode);
 	}
 
 	// Skip conditional assignments and targets that can run code before the right side.
@@ -824,16 +825,14 @@ const create = context => {
 	});
 
 	context.on('IfStatement', node => {
-		const {test, consequent, alternate} = node;
-		// Only a strict check against undefined preserves null and every other falsy value.
-		if (alternate || test.operator !== '===') {
+		const comparison = getUndefinedComparison(node.test, context);
+		if (node.alternate || !comparison || comparison.negated) {
 			return;
 		}
 
-		const reference = getUndefinedComparisonOperand(test, context);
-		const assignment = getOnlyExpression(consequent);
-		if (reference && assignment?.operator === '=' && isSameIdentifier(reference, assignment.left)) {
-			return getDefaultParameterProblem(node, reference, assignment.right);
+		const assignment = getOnlyExpression(node.consequent);
+		if (assignment?.operator === '=' && isSameIdentifier(comparison.identifier, assignment.left)) {
+			return getDefaultParameterProblem(node, comparison.identifier, assignment.right);
 		}
 	});
 };

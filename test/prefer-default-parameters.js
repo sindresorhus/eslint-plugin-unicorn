@@ -185,6 +185,7 @@ test({
 		'function fn(options, size) { switch (mode) { case 1: return size ?? options.size; } }',
 		/* eslint-disable no-template-curly-in-string */
 		'const fn = (options, size) => `${update(options)}: ${size ?? options.size}`;',
+		'const fn = (options, size) => tag`${options.size++}: ${size ?? options.size}`;',
 		'const fn = (options, size) => getTag(options)`${size ?? options.size}`;',
 		/* eslint-enable no-template-curly-in-string */
 		'function fn(options, size) { for (; size ?? options.size;) { options.size--; } }',
@@ -272,7 +273,11 @@ test({
 			['const fn = (options, size) => ({size: size ?? options.size});', 'const fn = (options, size = options.size) => ({size: size});'],
 			['const fn = (options, size) => ({id: options.id, size: size ?? options.size});', 'const fn = (options, size = options.size) => ({id: options.id, size: size});'],
 			['const fn = (options, size) => (size ?? options.size) * 2;', 'const fn = (options, size = options.size) => (size) * 2;'],
-			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'], // eslint-disable-line no-template-curly-in-string
+			/* eslint-disable no-template-curly-in-string */
+			['const fn = (options, size) => `size: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `size: ${size}`;'],
+			['const fn = (options, size) => `${options.name}: ${size ?? options.size}`;', 'const fn = (options, size = options.size) => `${options.name}: ${size}`;'],
+			['const fn = (options, size) => html`<img width="${size ?? options.size}">`;', 'const fn = (options, size = options.size) => html`<img width="${size}">`;'],
+			/* eslint-enable no-template-curly-in-string */
 			['function fn(options, count) { for (let i = count ?? options.count; i > 0; i--) {} }', 'function fn(options, count = options.count) { for (let i = count; i > 0; i--) {} }'],
 			['function fn(options, size) { this.size = size ?? options.size; }', 'function fn(options, size = options.size) { this.size = size; }'],
 			['function fn(target, options, size) { target.size = size ?? options.size; }', 'function fn(target, options, size = options.size) { target.size = size; }'],
@@ -428,6 +433,8 @@ test({
 test({
 	valid: [
 		'function fn(value) { if (value == undefined) { value = 1; } return value; }',
+		'function fn(value) { if (typeof value != "undefined") value = 1; return value; }',
+		'function fn(value) { if (typeof value < "undefined") value = 1; return value; }',
 		'function fn(undefined, value) { if (undefined === value) value = 1; return value; }',
 		'function fn(value) { value = value == undefined ? 1 : value; return value; }',
 		'function fn(value) { value = other === undefined ? 1 : other; return value; }',
@@ -485,6 +492,11 @@ test({
 			errors: [{messageId: 'preferDefaultParameters'}],
 		},
 		{
+			...typeAware('function fn(value?: number | null) { if (typeof value == "undefined") value = 1; return value; }'),
+			output: 'function fn(value: number | null = 1) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
 			code: 'function prepare(options) { if (typeof options === "undefined") options = {}; return options; }',
 			errors: [{
 				messageId: 'preferDefaultParameters',
@@ -534,6 +546,8 @@ test({
 test({
 	valid: [
 		'const fn = value => value == undefined ? 1 : value;',
+		'const fn = value => void 0 != value ? value : 1;',
+		'const fn = value => typeof value >= "undefined" ? 1 : value;',
 		'const fn = value => value !== null ? value : 1;',
 		'const fn = value => value !== void setup() ? value : 1;',
 		'const fn = value => void setup() === value ? 1 : value;',
@@ -555,6 +569,13 @@ test({
 		'function noop() {} function change() { eval("noop = other"); } function run(callback) { return callback ?? noop; }',
 	],
 	invalid: [
+		{
+			code: 'const fn = value => `undefined` != typeof value ? value : 1;',
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveGuardedDefault', output: 'const fn = (value = 1) => value;'}],
+			}],
+		},
 		{
 			code: 'const extend = (name, delimiter) => name + (typeof delimiter === "undefined" ? ":" : delimiter);',
 			errors: [{
@@ -1354,6 +1375,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn(target: {size: number}, options: {size: number}, size?: number) { target.size = size ?? options.size; }',
 		'function prepare(options?: {size?: number}) { if (typeof options === "undefined") options = {}; return options; }',
 		'function fn(value?: number | null) { return typeof value !== "undefined" ? value : 1; }',
+		'function fn(value?: number | null) { value = typeof value == "undefined" ? 1 : value; return value; }',
 		'function fn(options: {width: number; height: number}, height?: number) { return [options.width, height ?? options.height]; }',
 		'function fn(options: {size: number}, size?: number) { return 2 * (size ?? options.size); }',
 		'import {version} from "typescript"; export function fn(value?: string) { return value ?? version; }',
@@ -1377,6 +1399,7 @@ nodeTest('fixes and suggestions type-check and autofixes preserve declarations',
 		'function fn<Key extends `${string}.js`>(fallback: Key, value?: Key) { value ||= fallback; return value; }',
 		'type Key = `${string}:${number}`; function fn({fallback, value}: {fallback: Key; value?: Key}) { return value || fallback; }',
 		'function fn(options: {label: string}, label?: string) { return `label: ${label ?? options.label}`; }',
+		'declare function html<T>(strings: TemplateStringsArray, ...values: T[]): string; function fn(options: {size: number}, size?: number) { return html<number>`${size ?? options.size}`; }',
 		/* eslint-enable no-template-curly-in-string */
 		'function fn(options: {count: number}, count?: number) { for (let i = count ?? options.count; i > 0; i--) {} }',
 		'class View { size = 0; setSize(options: {size: number}, size?: number) { this.size = size ?? options.size; } }',

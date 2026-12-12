@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-The rule checks fallback expressions, parameter reassignments (including `??=` and `||=`), and strict `undefined` checks.
+The rule detects fallback expressions, parameter reassignments (including `??=` and `||=`), and `undefined` checks using strict equality or `typeof`.
 
 With type information and `strictNullChecks`, the rule can autofix a single fallback expression or an initial reassignment followed by one read. Fixes assume accurate types and can change `function.length`.
 
