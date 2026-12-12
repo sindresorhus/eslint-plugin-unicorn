@@ -18,7 +18,7 @@ In TypeScript with type information and `strictNullChecks`, the rule can autofix
 
 When destructuring a union, the rule only offers suggestions. Adding a default to a discriminant can prevent TypeScript from narrowing the other properties.
 
-The fix assumes the declared types are accurate. For `??` and `??=`, the type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. For example, `enabled || false` can be autofixed for an optional boolean, but `count || 0` can turn `-0` into `0`.
+The fix assumes the declared types are accurate. For `??` and `??=`, the type must allow `undefined` and exclude `null`. For `||` and `||=`, the rule also checks that the fallback preserves other falsy values. Arrays, tuples, and symbols are always truthy. For example, `enabled || false` can be autofixed for an optional boolean, but `count || 0` can turn `-0` into `0`.
 
 ```ts
 // ❌
@@ -58,7 +58,9 @@ console.log(install([{name: 'eslint', versionRange: ''}]));
 // ['eslint@']
 ```
 
-Fallbacks may be literals, negative number or BigInt literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
+Fallbacks may be literals, untagged template literals without expressions, or earlier bindings in the same parameter list or destructuring pattern. The rule recognizes signed numbers, negative BigInts, and literal values with TypeScript `as const` assertions.
+
+For fallback reads, regular expressions are excluded, every read must use the same operator (`??` or `||`) and fallback, and neither binding may be reassigned. Quoted and template strings are compared by decoded value.
 
 The rule skips plain parameters followed by a required parameter. It never autofixes a required TypeScript parameter because a default would make it optional.
 

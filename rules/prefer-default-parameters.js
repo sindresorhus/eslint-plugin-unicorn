@@ -13,6 +13,8 @@ import {
 	hasWriteAfterInitialization,
 	isParenthesized,
 	isSameIdentifier,
+	isSignedNumericLiteral,
+	isTypeScriptConstAssertion,
 	isTypeScriptSource,
 	isUniqueSymbolType,
 	isUnknownType,
@@ -25,16 +27,19 @@ const MESSAGE_ID_PARAMETER_FALLBACK = 'preferDefaultParameterOverFallback';
 const MESSAGE_ID_DESTRUCTURING_FALLBACK = 'preferDestructuringDefaultOverFallback';
 const MESSAGE_ID_SUGGEST_DECLARATION = 'moveDefaultToDeclaration';
 
-const isStaticDefaultValue = node => node.type === 'Literal'
-	|| getStaticStringValue(node) !== undefined
-	|| (
-		node.type === 'UnaryExpression'
-		&& node.operator === '-'
-		&& node.argument.type === 'Literal'
-		&& (typeof node.argument.value === 'number' || typeof node.argument.value === 'bigint')
-	);
+const getStaticDefaultValue = node => {
+	// Other assertions can refer to types that are out of scope at the declaration.
+	const literal = isTypeScriptConstAssertion(node) ? node.expression : node;
+	if (isSignedNumericLiteral(literal)) {
+		return literal.operator === '-' ? -literal.argument.value : literal.argument.value;
+	}
 
-const getStaticDefaultValue = node => node.type === 'UnaryExpression' ? -node.argument.value : getStaticStringValue(node) ?? node.value;
+	if (literal.type === 'Literal' && !literal.regex) {
+		return literal.value;
+	}
+
+	return getStaticStringValue(literal);
+};
 
 const isSameDefaultValue = (left, right) => {
 	if (left.type === 'Identifier' || right.type === 'Identifier') {
@@ -85,14 +90,20 @@ const canAutofixType = (type, expression, checker) => {
 		return false;
 	}
 
-	// NonNullable<unknown> excludes null and undefined, even for generic constraints.
-	const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
-	// The compatibility check already requires the same fallback for false, '' and 0n. Numeric zero can be -0, and branded primitives can hide falsy values.
-	const canKeepValue = usesLogicalOr(expression)
-		? member => (member.isLiteral() && member.value !== 0) || ['string', 'bigint', 'true', 'false'].includes(member.intrinsicName)
-		: member => checker.isTypeAssignableTo(member, nonNullishType);
+	if (!usesLogicalOr(expression)) {
+		// NonNullable<unknown> excludes null and undefined, even for generic constraints.
+		const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
+		return type.types.every(member => member.intrinsicName === 'undefined' || checker.isTypeAssignableTo(member, nonNullishType));
+	}
 
-	return type.types.every(member => member.intrinsicName === 'undefined' || canKeepValue(member));
+	// The compatibility check already requires the same fallback for false, '' and 0n. Numeric zero can be -0, and branded primitives can hide falsy values.
+	return type.types.every(member =>
+		['undefined', 'string', 'bigint', 'true', 'false', 'symbol'].includes(member.intrinsicName)
+		|| (member.isLiteral() && member.value !== 0)
+		|| isUniqueSymbolType(member)
+		|| checker.isArrayType(member)
+		|| checker.isTupleType(member),
+	);
 };
 
 const getObjectPattern = (binding, context, checker) => {
@@ -259,7 +270,8 @@ const create = context => {
 			return false;
 		}
 
-		if (isStaticDefaultValue(fallback)) {
+		// A reassignment creates a regular expression once, while a fallback read can create a new one on each iteration.
+		if (fallback.regex || getStaticDefaultValue(fallback) !== undefined) {
 			return true;
 		}
 

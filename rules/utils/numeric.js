@@ -11,6 +11,11 @@ export const isDecimalIntegerNode = node => isNumericLiteral(node) && isDecimalI
 
 export const isNumeric = node => isNumericLiteral(node) || isBigIntLiteral(node);
 
+// Unary plus throws for BigInt values.
+export const isSignedNumericLiteral = node => node.type === 'UnaryExpression'
+	&& ((node.operator === '-' && isNumeric(node.argument))
+		|| (node.operator === '+' && isNumericLiteral(node.argument)));
+
 export const isLegacyOctal = node => isNumericLiteral(node) && /^0\d+$/.test(node.raw);
 
 export function getStaticNumberValue(node) {

@@ -1,5 +1,5 @@
 import {getStringIfConstant, isSemicolonToken} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isNumericLiteral} from './ast/index.js';
+import {getStaticStringValue} from './ast/index.js';
 import {removeStatement} from './fix/index.js';
 import {
 	getEslintDisableDirectives,
@@ -9,7 +9,7 @@ import {
 	hasJavaScriptTypeAnnotations,
 	hasMultilineToken,
 	isNodeContainsLexicalThis,
-	isNumeric,
+	isSignedNumericLiteral,
 	isTypeScriptConstAssertion,
 	isTypeScriptFile,
 	reindentText,
@@ -32,10 +32,6 @@ const cannotHaveInitializer = property => Boolean(
 	|| property.definite
 	|| property.type === 'TSAbstractPropertyDefinition',
 );
-
-const isSignedNumericLiteral = node => node.type === 'UnaryExpression'
-	&& ((node.operator === '-' && isNumeric(node.argument))
-		|| (node.operator === '+' && isNumericLiteral(node.argument)));
 
 // Object-valued keys can invoke user code during coercion.
 const isLiteralPropertyKey = node => (node.type === 'Literal' && !node.regex)

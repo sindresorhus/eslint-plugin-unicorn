@@ -75,6 +75,56 @@ const typeAware = (code, filename = 'file.ts') => ({
 
 test({
 	valid: [
+		typeAware('const fn = (value?: boolean) => value || true as const;'),
+		typeAware('const fn = (value?: number | null) => value ?? 1 as const;'),
+		typeAware('const fn = (value?: readonly string[]) => value ?? [] as const;'),
+		typeAware('const fn = (value?: string) => value ?? "none" as string;'),
+		typeAware('const fn = (value?: number) => [value ?? 1 as const, value ?? 2 as const];'),
+		typeAware('const fn = (fallback: string[] | false, value?: string[] | false) => value || fallback;'),
+		typeAware('const fn = (fallback: symbol, value?: symbol | null) => value || fallback;'),
+	],
+	invalid: [
+		{
+			...typeAware('const fn = (value?: "on" | "off") => value ?? "on" as const;'),
+			output: 'const fn = (value: "on" | "off" = "on" as const) => value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = (value?: string) => value ?? `none` as const;'),
+			output: 'const fn = (value: string = `none` as const) => value;',
+			errors: [{messageId: 'preferDefaultParameterOverFallback'}],
+		},
+		{
+			...typeAware('const fn = ({count}: {count?: number}) => count ?? <const>+1;'),
+			output: 'const fn = ({count = <const>+1}: {count?: number}) => count;',
+			errors: [{messageId: 'preferDestructuringDefaultOverFallback'}],
+		},
+		{
+			...typeAware('function fn(value?: bigint) { value ??= -1n as const; return value; }'),
+			output: 'function fn(value: bigint = -1n as const) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(value?: RegExp) { value ??= /a/; return value; }'),
+			output: 'function fn(value: RegExp = /a/) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('const fn = (value?: string) => value ?? "none" /* keep */ as const;'),
+			errors: [{messageId: 'preferDefaultParameterOverFallback', suggestions: []}],
+		},
+		{
+			...typeAware('const fn = (value?: number) => [value ?? +1 as const, value ?? 1];'),
+			errors: [{
+				messageId: 'preferDefaultParameterOverFallback',
+				suggestions: [{messageId: 'moveDefaultToDeclaration', output: 'const fn = (value: number = +1 as const) => [value, value];'}],
+			}],
+		},
+	],
+});
+
+test({
+	valid: [
 		typeAware('function fn(value?: number) { type Size = number; "use strict"; return value ?? 1; }'),
 		typeAware('function fn(value?: number) { const enum Size { Small } "use strict"; return value ?? 1; }'),
 		typeAware('function fn(value?: number) { "first"; "use strict" as const; value ??= 1; return value; }'),
@@ -108,6 +158,10 @@ test({
 		{
 			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
 			output: 'const fn = ({label = "none"}: {label?: string}) => label;',
+		},
+		{
+			...typeAware('function fn(fallback: string[], {items}: {items?: string[]}) { return items || fallback; }'),
+			output: 'function fn(fallback: string[], {items = fallback}: {items?: string[]}) { return items; }',
 		},
 		{
 			...typeAware('export {}; declare const options: {phase?: "request" | "connect"}; const {phase: timeoutPhase} = options; use(timeoutPhase ?? `request`);'),
@@ -424,6 +478,10 @@ test({
 			...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value ?? fallback; }`),
 			output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`,
 		})),
+		...['string[]', 'readonly [number, number]', 'symbol', 'readonly number[] | symbol'].map(type => ({
+			...typeAware(`function fn(fallback: ${type}, value?: ${type}) { return value || fallback; }`),
+			output: `function fn(fallback: ${type}, value: ${type} = fallback) { return value; }`,
+		})),
 		...['string', 'object', '{}'].map(constraint => ({
 			...typeAware(`function fn<Value extends ${constraint}>(name: Value, repo?: Value) { return repo ?? name; }`),
 			output: `function fn<Value extends ${constraint}>(name: Value, repo: Value = name) { return repo; }`,
@@ -479,6 +537,11 @@ test({
 		{
 			...typeAware('function fn(fallback: string[], value?: string[]) { value ??= fallback; return value; }'),
 			output: 'function fn(fallback: string[], value: string[] = fallback) { return value; }',
+			errors: [{messageId: 'preferDefaultParameters'}],
+		},
+		{
+			...typeAware('function fn(fallback: readonly string[], value?: readonly string[]) { value ||= fallback; return value; }'),
+			output: 'function fn(fallback: readonly string[], value: readonly string[] = fallback) { return value; }',
 			errors: [{messageId: 'preferDefaultParameters'}],
 		},
 		{
@@ -604,6 +667,9 @@ test({
 		'const fn = (name, repo) => { for (name of []) {} return repo ?? name; };',
 		'const fn = (name, repo) => { function reset() { ({name} = {name: "changed"}); } return repo ?? name; };',
 		'const fn = repo => [repo ?? -0, repo ?? 0];',
+		'const fn = repo => [repo ?? -0, repo ?? +0];',
+		'const fn = repo => repo ?? +1n;',
+		'const fn = repo => repo ?? +"1";',
 		'const fn = repo => [repo ?? -1, repo ?? -2];',
 		'const fn = repo => [repo ?? -1, repo ?? -1n];',
 		'const fn = repo => repo ?? -"1";',
@@ -612,6 +678,7 @@ test({
 	],
 	invalid: [
 		{code: 'const fn = repo => [repo ?? -1, repo ?? -0x1];', output: 'const fn = (repo = -1) => [repo, repo];'},
+		{code: 'const fn = repo => [repo ?? +1, repo ?? 0x1];', output: 'const fn = (repo = +1) => [repo, repo];'},
 		{code: 'const fn = repo => [repo || -1n, repo || -0x1n];', output: 'const fn = (repo = -1n) => [repo, repo];'},
 		{code: 'const fn = repo => [repo ?? -0n, repo ?? 0n];', output: 'const fn = (repo = -0n) => [repo, repo];'},
 		{code: 'const {repo} = options; console.log(repo ?? -1);', output: 'const {repo = -1} = options; console.log(repo);'},
@@ -898,7 +965,12 @@ nodeTest('any types cannot change inferred call signatures or return types', t =
 
 nodeTest('fixes and suggestions type-check and autofixes preserve declarations', t => {
 	const codes = [
+		'const fn = (value?: "on" | "off") => value ?? "on" as const;',
+		'const fn = ({count}: {count?: number}) => count ?? <const>+1;',
+		'function fn(value?: bigint) { value ??= -1n as const; return value; }',
+		'function fn(fallback: readonly number[] | symbol, value?: readonly number[] | symbol) { return value || fallback; }',
 		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token ?? fallback; }',
+		'declare const key: unique symbol; function fn(fallback: typeof key, token?: typeof key): typeof key { return token || fallback; }',
 		'const key = "count"; const fn = ({[key]: count}: {count?: number}) => count ?? 3;',
 		'function fn(repo?: number) { return repo ?? -1; }',
 		'function fn(repo?: number) { repo ??= 0; return repo; }',
