@@ -2239,6 +2239,7 @@ for (const parser of ['vue', 'svelte']) {
 }
 
 const createTypeScriptProgram = (code, {filename = '/prefer-default-parameters.ts', ...compilerOptions} = {}) => {
+	filename = filename.replaceAll('\\', '/');
 	const options = {
 		strict: true,
 		declaration: true,
@@ -2282,7 +2283,7 @@ const lintWithTypeInformation = code => new Linter().verifyAndFix(code, getTypeA
 
 nodeTest('autofixes preserve possibly missing array elements with noUncheckedIndexedAccess', t => {
 	const code = 'function fn([first, second]: string[][]) { return second || first; }';
-	const options = {filename: path.resolve('file.ts').replaceAll('\\', '/'), noUncheckedIndexedAccess: true};
+	const options = {filename: path.resolve('file.ts'), noUncheckedIndexedAccess: true};
 	const messages = getTypeAwareMessages({
 		code,
 		filename: options.filename,
