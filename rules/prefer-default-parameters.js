@@ -446,6 +446,11 @@ const isSimpleReference = (node, sourceCode) => {
 
 const isSimpleValue = (node, sourceCode) => {
 	const value = unwrapTypeScriptExpression(node);
+	// Earlier arrays and objects stay in place, so their contents can reference local bindings.
+	if (value.type === 'ArrayExpression' || value.type === 'ObjectExpression') {
+		return getFirstNonTrivialOperand(getEvaluatedChildNodes(value, sourceCode.visitorKeys), sourceCode) === undefined;
+	}
+
 	return isLiteralValue(value) || isFunction(value) || isSimpleReference(value, sourceCode);
 };
 
