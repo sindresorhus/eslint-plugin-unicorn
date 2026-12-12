@@ -16,7 +16,9 @@ This rule prefers default parameters and destructuring defaults over fallback ex
 
 ## Autofix
 
-In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters, explicitly typed destructuring parameters, and local `const` and `let` destructuring declarations. Any further assignment prevents an autofix.
+In TypeScript files with type information and `strictNullChecks`, the rule can autofix a single fallback read or an initial parameter assignment followed by one read in the same function. It supports explicitly typed optional parameters, destructured parameters with explicit or contextual types, and local `const` and `let` destructuring declarations. Any further assignment prevents an autofix.
+
+If TypeScript infers a parameter's type from a default value, the rule only offers a suggestion. Adding a destructuring default could make a required property optional.
 
 Destructuring fixes support statically named object properties and ordinary array elements, including nested patterns. Both `[value]` and `{0: value}` require an array with a uniform element type. For tuples, the rule only offers suggestions because `.shift()` can move a value of a different type into the same position. When destructuring a union, a default on a discriminant can prevent TypeScript from narrowing the other properties.
 
@@ -38,6 +40,16 @@ const format = ({label}: {label?: string}) => label ?? 'none';
 
 // ✅
 const format = ({label = 'none'}: {label?: string}) => label;
+```
+
+```ts
+declare const items: {label?: string}[];
+
+// ❌
+items.map(({label}) => label ?? 'none');
+
+// ✅
+items.map(({label = 'none'}) => label);
 ```
 
 ```ts

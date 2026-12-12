@@ -297,7 +297,7 @@ const create = context => {
 				!isTypeScriptSource(binding, context)
 				|| checker.getNonNullableType(bindingType) !== expressionType
 				|| !canAutofixType(constraint ?? bindingType, logicalOr, checker)
-				|| !canAutofixBinding(binding, declaredType, checker)
+				|| !canAutofixBinding(variable, declaredType, checker)
 			) {
 				return 'suggest';
 			}
@@ -306,7 +306,8 @@ const create = context => {
 		}) ?? 'suggest';
 	};
 
-	const canAutofixBinding = (binding, declaredType, checker) => {
+	const canAutofixBinding = (variable, declaredType, checker) => {
+		const binding = variable.defs[0].name;
 		const {parent} = binding;
 		if (isFunction(parent)) {
 			// A default would make a required parameter optional, even if its type already includes undefined.
@@ -344,8 +345,8 @@ const create = context => {
 			return declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent));
 		}
 
-		// Adding a default can make an inferred parameter property optional.
-		return Boolean(pattern.typeAnnotation);
+		// A callback can get its parameter type from context. If an enclosing initializer supplies the type instead, adding a default can make a required property optional.
+		return Boolean(pattern.typeAnnotation) || variable.references.every(reference => !reference.init);
 	};
 
 	const getDefaultCandidate = (variable, node) => {

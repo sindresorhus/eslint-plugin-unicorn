@@ -192,12 +192,33 @@ test({
 	],
 });
 
+const callbackDefaults = [
+	{
+		code: 'function fn(items: {label?: string}[]) { return items.map(({label}) => label ?? "none"); }',
+		output: 'function fn(items: {label?: string}[]) { return items.map(({label = "none"}) => label); }',
+	},
+	{
+		code: 'function fn(items: {options: {enabled?: boolean}}[]) { return items.filter(({options: {enabled}}) => enabled ?? true); }',
+		output: 'function fn(items: {options: {enabled?: boolean}}[]) { return items.filter(({options: {enabled = true}}) => enabled); }',
+	},
+	{
+		code: 'function fn(rows: (string | undefined)[][]) { return rows.map(([label]) => label || ""); }',
+		output: 'function fn(rows: (string | undefined)[][]) { return rows.map(([label = ""]) => label); }',
+	},
+	{
+		code: 'const fn = (({name, label}) => label ?? name) satisfies (item: {name: string; label: string | undefined}) => string;',
+		output: 'const fn = (({name, label = name}) => label) satisfies (item: {name: string; label: string | undefined}) => string;',
+	},
+];
+
 test({
 	valid: [
 		typeAware('function fn(input: {count?: number}) { let {count} = input; count = undefined; return count ?? 0; }'),
+		typeAware('function fn(items: {label?: string | null}[]) { return items.map(({label}) => label ?? "none"); }'),
 		typeAware('function fn(input: {name: string; label?: string}) { let {name, label} = input; name = "changed"; return label ?? name; }'),
 	],
 	invalid: [
+		...callbackDefaults.map(({code, output}) => ({...typeAware(code), output})),
 		{
 			...typeAware('const fn = ({label}: {label?: string}) => label ?? "none";'),
 			output: 'const fn = ({label = "none"}: {label?: string}) => label;',
@@ -299,6 +320,10 @@ test({
 	valid: [],
 	invalid: [
 		{code: 'const fn = ({label} = {label: "a" as string | undefined}) => label ?? "b";', output: 'const fn = ({label = "b"} = {label: "a" as string | undefined}) => label;'},
+		{
+			code: 'const fn = ({settings: {label} = {label: "a" as string | undefined}}) => label ?? "b";',
+			output: 'const fn = ({settings: {label = "b"} = {label: "a" as string | undefined}}) => label;',
+		},
 		{code: 'const fn = ({value}: {value?: 0 | 1}) => value || 0;', output: 'const fn = ({value = 0}: {value?: 0 | 1}) => value;'},
 		{code: 'const fn = ({"0": value}: [number?]) => value ?? 1;', output: 'const fn = ({"0": value = 1}: [number?]) => value;'},
 		{code: 'const key = 0; const fn = ({[key]: value}: [number?]) => value ?? 1;', output: 'const key = 0; const fn = ({[key]: value = 1}: [number?]) => value;'},
@@ -639,6 +664,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn(items: {label?: string}[]) { return items.map(function ({label}) { label ??= "none"; return label; }); }',
+		output: 'function fn(items: {label?: string}[]) { return items.map(function ({label = "none"}) { return label; }); }',
+	},
 	{
 		code: 'const key = 1; function fn({[key]: count}: readonly (number | undefined)[]) { count ??= 0; return count; }',
 		output: 'const key = 1; function fn({[key]: count = 0}: readonly (number | undefined)[]) { return count; }',
@@ -1149,6 +1178,7 @@ nodeTest('examples with incompatible defaults compile before linting', t => {
 
 nodeTest('autofixes preserve TypeScript declarations and leave no reports', t => {
 	const codes = [
+		...callbackDefaults.map(({code}) => code),
 		...destructuredParameterAssignments.map(({code}) => code),
 		'function fn(value?: number, ...items: [string?]) { value ??= 1; return [value, ...items]; }',
 		'function fn(input: {name: string; label?: string}) { let {name, label} = input; return label ?? name; }',
