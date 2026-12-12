@@ -214,12 +214,28 @@ const destructuringDefaults = [
 		output: 'function fn(names: string[]) { const [first = "none"] = names; return first; }',
 	},
 	{
+		code: 'function fn(text: string) { const [, label] = text.split(","); return label ?? "none"; }',
+		output: 'function fn(text: string) { const [, label = "none"] = text.split(","); return label; }',
+	},
+	{
 		code: 'function fn({0: label}: readonly string[]) { return label || ""; }',
 		output: 'function fn({0: label = ""}: readonly string[]) { return label; }',
 	},
 	{
 		code: 'function fn(counts: Record<string, number>) { const {total} = counts; return total ?? 0; }',
 		output: 'function fn(counts: Record<string, number>) { const {total = 0} = counts; return total; }',
+	},
+	{
+		code: 'function fn(response: {status: number}) { const {status} = response; return status ?? 0; }',
+		output: 'function fn(response: {status: number}) { const {status = 0} = response; return status; }',
+	},
+	{
+		code: 'function fn(input: {options: {label: string}}) { const {label} = input.options; return label || ""; }',
+		output: 'function fn(input: {options: {label: string}}) { const {label = ""} = input.options; return label; }',
+	},
+	{
+		code: 'function fn(flag: boolean) { const {count}: {count: number | undefined} = {count: flag ? 1 : undefined}; return count ?? 0; }',
+		output: 'function fn(flag: boolean) { const {count = 0}: {count: number | undefined} = {count: flag ? 1 : undefined}; return count; }',
 	},
 	{
 		code: 'function fn({enabled}: Record<string, boolean>) { return enabled ?? true; }',
@@ -340,6 +356,14 @@ test({
 	invalid: [
 		{code: 'const fn = ({label} = {label: "a" as string | undefined}) => label ?? "b";', output: 'const fn = ({label = "b"} = {label: "a" as string | undefined}) => label;'},
 		{code: 'function fn() { const {count} = {count: 1}; return count ?? 0; }', output: 'function fn() { const {count = 0} = {count: 1}; return count; }'},
+		{
+			code: 'function fn(flag: boolean) { const {count} = {count: flag ? 1 : undefined}; return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const {count = 0} = {count: flag ? 1 : undefined}; return count; }',
+		},
+		{
+			code: 'function fn(flag: boolean) { const [count] = Array.of(flag ? 1 : undefined); return count ?? 0; }',
+			output: 'function fn(flag: boolean) { const [count = 0] = Array.of(flag ? 1 : undefined); return count; }',
+		},
 		{
 			code: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item] = items; return item ?? ""; }',
 			output: 'type Base = {id: number}; type Detail = {id: number; name: string}; function fn(items: (string | Base | Detail)[]) { const [item = ""] = items; return item; }',
@@ -706,6 +730,10 @@ test({
 });
 
 const destructuredParameterAssignments = [
+	{
+		code: 'function fn({enabled}: {enabled: boolean}) { enabled ||= false; return enabled; }',
+		output: 'function fn({enabled = false}: {enabled: boolean}) { return enabled; }',
+	},
 	{
 		code: 'function fn([count]: number[]) { count ??= 1; return count; }',
 		output: 'function fn([count = 1]: number[]) { return count; }',

@@ -91,7 +91,7 @@ const hasSingleReadAfterAssignment = (references, assignment, scope) => {
 
 const canAutofixType = (type, defaultValue, logicalOr, checker) => {
 	if (!type.isUnion() || type.types.every(member => member.intrinsicName !== 'undefined')) {
-		// Unchecked indexes can be missing. Stick to primitive types and literal defaults because a default can reduce a union and another indexed binding can also be missing.
+		// Array elements and dictionary entries can be missing even without noUncheckedIndexedAccess. Stick to primitive types and literal defaults because a default can reduce a union and another indexed binding can also be missing.
 		// Without strict null checks, null is assignable to each of these types.
 		return defaultValue.type !== 'Identifier'
 			&& [checker.getStringType(), checker.getNumberType(), checker.getBooleanType(), checker.getBigIntType()].includes(type)
@@ -118,7 +118,18 @@ const canAutofixType = (type, defaultValue, logicalOr, checker) => {
 	);
 };
 
-const getDestructuringPattern = (binding, bindingType, context, checker) => {
+// A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
+const hasIndependentInitializerType = (initializer, sourceCode) => {
+	const reference = initializer.type === 'CallExpression' ? initializer.callee : initializer;
+	if (reference.type !== 'Identifier' && reference.type !== 'MemberExpression') {
+		return false;
+	}
+
+	return initializer.type !== 'CallExpression'
+		|| sourceCode.parserServices.getTypeAtLocation(reference).getCallSignatures().every(signature => !signature.typeParameters?.length);
+};
+
+const getDestructuringPattern = (binding, context, checker) => {
 	const {sourceCode} = context;
 	let pattern;
 	let {parent} = binding;
@@ -130,11 +141,6 @@ const getDestructuringPattern = (binding, bindingType, context, checker) => {
 		if (parent.type === 'Property') {
 			const name = getStaticPropertyName(parent, context, sourceCode.getScope(parent));
 			if (name === undefined || (!isArray && /^\d+$/.test(name))) {
-				return;
-			}
-
-			// Array elements and index signatures can be missing even without noUncheckedIndexedAccess. A default on a required property can narrow its inferred type.
-			if (parent === binding.parent && type.getProperty(name) && !checker.isTypeAssignableTo(checker.getUndefinedType(), bindingType)) {
 				return;
 			}
 
@@ -347,13 +353,17 @@ const create = context => {
 			return Boolean(signature) && signature.getReturnType() !== checker.getBooleanType();
 		}
 
-		const pattern = getDestructuringPattern(binding, declaredType, context, checker);
+		const pattern = getDestructuringPattern(binding, context, checker);
 		if (!pattern) {
 			return false;
 		}
 
 		if (pattern.parent.type === 'VariableDeclarator') {
-			const declaration = pattern.parent.parent;
+			const {init, parent: declaration} = pattern.parent;
+			if (!pattern.typeAnnotation && init && !hasIndependentInitializerType(init, sourceCode)) {
+				return false;
+			}
+
 			// Other files can read a script's global bindings without applying the fallback.
 			return declaration.parent.type !== 'Program' || Boolean(sourceCode.parserServices.getSymbolAtLocation?.(declaration.parent));
 		}
