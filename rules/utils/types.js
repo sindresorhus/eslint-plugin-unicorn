@@ -122,8 +122,9 @@ const isNullishType = type => nullishTypeNames.has(type.intrinsicName ?? '');
 @param {Program | null | undefined} program
 */
 function hasStrictNullChecks(program) {
-	const options = program?.getCompilerOptions();
-	return options?.strictNullChecks ?? options?.strict ?? false;
+	// Ask the checker because the default for `strict` changed in TypeScript 6.
+	const checker = program?.getTypeChecker();
+	return checker !== undefined && !checker.isTypeAssignableTo(checker.getNullType(), checker.getStringType());
 }
 
 /**
