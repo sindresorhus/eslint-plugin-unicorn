@@ -17,6 +17,8 @@ const markdownFile = {
 	plugins: {markdown},
 };
 
+const yamlFile = {...languages.yaml, code: '{}'};
+
 ruleTest({
 	valid: [
 		'pull_request_template.md',
@@ -27,7 +29,9 @@ ruleTest({
 		'docs/PULL_REQUEST_TEMPLATE/bug.md',
 		'.github/PULL_REQUEST_TEMPLATE/bug.md',
 		'.github/Pull_Request_Template/bug.md',
-		'.github/ISSUE_TEMPLATE/bug.md',
+		'.github/ISSUE_TEMPLATE/bug_report.md',
+		'.github/ISSUE_TEMPLATE/feature_request.md',
+		'.github/ISSUE_TEMPLATE/Custom_Template.md',
 		'docs/SUPPORT.md',
 		'.github/accessibility.md',
 		'native/CMakeLists.txt',
@@ -75,9 +79,18 @@ ruleTest({
 			filename: 'src/PULL_REQUEST_TEMPLATE/bug.md',
 			errors: [{message: 'Directory name `PULL_REQUEST_TEMPLATE` is not in kebab case. Rename it to `pull-request-template`.'}],
 		},
+		...[
+			'docs/ISSUE_TEMPLATE/bug_report.md',
+			'.github/ISSUE_TEMPLATE/nested/bug_report.md',
+			'.github/issue_template/bug_report.md',
+			'.github/ISSUE_TEMPLATE/bug_report.txt',
+		].map(filename => ({
+			filename,
+			errors: [{message: `Filename is not in kebab case. Rename it to \`bug-report${path.extname(filename)}\`.`}],
+		})),
 		{
-			filename: '.github/ISSUE_TEMPLATE/BadName.md',
-			errors: [{message: 'Filename is not in kebab case. Rename it to `bad-name.md`.'}],
+			filename: '.github/ISSUE_TEMPLATE/Custom_Template.MD',
+			errors: [{message: 'File extension `.MD` is not in lowercase. Rename it to `Custom_Template.md`.'}],
 		},
 		{
 			filename: '.gitlab/issue_templates/BadName.md',
@@ -121,7 +134,7 @@ ruleTest({
 ruleTest({
 	valid: [
 		...[
-			'.github/ISSUE_TEMPLATE/Bug.md',
+			'.github/ISSUE_TEMPLATE/bug.md',
 			'.gitlab/merge_request_templates/Change.md',
 			'.bitbucket/pull_request_template.md',
 			'.gitea/ISSUE_TEMPLATE/Bug.md',
@@ -145,11 +158,6 @@ ruleTest({
 	].map(testCase => ({...markdownFile, ...testCase, name: testCase.filename})),
 	invalid: [
 		{
-			filename: '.github/ISSUE_TEMPLATE/bug.md',
-			options: [{case: 'pascalCase'}],
-			errors: [{message: 'Filename is not in pascal case. Rename it to `Bug.md`.'}],
-		},
-		{
 			filename: '.Github/ISSUE_TEMPLATE/Bug.md',
 			options: [{case: 'pascalCase'}],
 			errors: [{message: 'Directory name `ISSUE_TEMPLATE` is not in pascal case. Rename it to `IssueTemplate`.'}],
@@ -170,6 +178,8 @@ ruleTest({
 		...[
 			'.github/DISCUSSION_TEMPLATE/announcements.yml',
 			'.github/funding.yml',
+			'.github/ISSUE_TEMPLATE/01_support_request.yml',
+			'.github/ISSUE_TEMPLATE/DocumentationFeedback.yaml',
 			'.github/VULNERABILITY_REPORT.yml',
 			'.github/VULNERABILITY_REPORT.yaml',
 			'.forgejo/pull_request_template.yaml',
@@ -177,27 +187,20 @@ ruleTest({
 			'charts/widget/Chart.yaml',
 			'charts/widget/Chart.lock',
 			'CITATION.cff',
-		].map(filename => ({
-			...languages.yaml,
-			code: 'value: true',
-			filename,
-			name: filename,
-		})),
+		].map(filename => ({...yamlFile, filename, name: filename})),
 		...[
 			'.bitbucket/teams.yaml',
 			'.forgejo/ISSUE_TEMPLATE/config.yml',
 			'.gitea/issue_template/config.yaml',
 			'.github/ISSUE_TEMPLATE/config.yml',
 		].map(filename => ({
-			...languages.yaml,
-			code: '{}',
+			...yamlFile,
 			filename,
 			name: filename,
 			options: [{case: 'pascalCase'}],
 		})),
 		{
-			...languages.yaml,
-			code: '{}',
+			...yamlFile,
 			filename: 'docs/issue_template/config.yaml',
 			name: 'docs/issue_template/config.yaml below a configured root',
 			options: [{case: 'pascalCase', directoryRoots: ['docs']}],
@@ -260,22 +263,19 @@ ruleTest({
 			'.gitlab/ISSUE_TEMPLATE/config.yml',
 			'ISSUE_TEMPLATE/config.yml',
 		].map(filename => ({
-			...languages.yaml,
-			code: '{}',
+			...yamlFile,
 			filename,
 			options: [{case: 'pascalCase'}],
 			errors: [{message: 'Filename is not in pascal case. Rename it to `Config.yml`.'}],
 		})),
 		{
-			...languages.yaml,
-			code: '{}',
+			...yamlFile,
 			filename: '.bitbucket/Nested/teams.yaml',
 			options: [{case: 'pascalCase'}],
 			errors: [{message: 'Filename is not in pascal case. Rename it to `Teams.yaml`.'}],
 		},
 		{
-			...languages.yaml,
-			code: '{}',
+			...yamlFile,
 			filename: '.github/ISSUE_TEMPLATE/config.YML',
 			options: [{case: 'pascalCase'}],
 			errors: [{message: 'File extension `.YML` is not in lowercase. Rename it to `config.yml`.'}],

@@ -119,6 +119,10 @@ function isReservedFilename(basename, directoryPath) {
 		return false;
 	}
 
+	if (directoryPath === '.github/ISSUE_TEMPLATE' && ['.md', '.yml', '.yaml'].includes(path.posix.extname(basename))) {
+		return true;
+	}
+
 	const filePath = path.posix.join(directoryPath, basename);
 	return reservedFilePaths.has(filePath) || caseInsensitiveReservedFilePaths.has(filePath.toLowerCase());
 }
