@@ -79,12 +79,6 @@ const reservedFilePaths = new Set([
 	'.forgejo/CODEOWNERS',
 	'.gitea/CODEOWNERS',
 	'.gitea/default_merge_message/DEFAULT_TEMPLATE.md',
-	'.github/ISSUE_TEMPLATE/bug_report.md',
-	'.github/ISSUE_TEMPLATE/bug_report.yml',
-	'.github/ISSUE_TEMPLATE/bug_report.yaml',
-	'.github/ISSUE_TEMPLATE/feature_request.md',
-	'.github/ISSUE_TEMPLATE/feature_request.yml',
-	'.github/ISSUE_TEMPLATE/feature_request.yaml',
 	'.github/VULNERABILITY_REPORT.yml',
 	'.github/VULNERABILITY_REPORT.yaml',
 	'.gitlab/CODEOWNERS',
@@ -123,6 +117,10 @@ function isReservedFilename(basename, directoryPath) {
 
 	if (directoryPath === undefined) {
 		return false;
+	}
+
+	if (directoryPath === '.github/ISSUE_TEMPLATE' && ['.md', '.yml', '.yaml'].includes(path.posix.extname(basename))) {
+		return true;
 	}
 
 	const filePath = path.posix.join(directoryPath, basename);

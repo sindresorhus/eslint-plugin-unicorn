@@ -29,9 +29,9 @@ ruleTest({
 		'docs/PULL_REQUEST_TEMPLATE/bug.md',
 		'.github/PULL_REQUEST_TEMPLATE/bug.md',
 		'.github/Pull_Request_Template/bug.md',
-		'.github/ISSUE_TEMPLATE/bug.md',
 		'.github/ISSUE_TEMPLATE/bug_report.md',
 		'.github/ISSUE_TEMPLATE/feature_request.md',
+		'.github/ISSUE_TEMPLATE/Custom_Template.md',
 		'docs/SUPPORT.md',
 		'.github/accessibility.md',
 		'native/CMakeLists.txt',
@@ -82,15 +82,15 @@ ruleTest({
 		...[
 			'docs/ISSUE_TEMPLATE/bug_report.md',
 			'.github/ISSUE_TEMPLATE/nested/bug_report.md',
-			'.github/ISSUE_TEMPLATE/Bug_Report.md',
+			'.github/issue_template/bug_report.md',
 			'.github/ISSUE_TEMPLATE/bug_report.txt',
 		].map(filename => ({
 			filename,
 			errors: [{message: `Filename is not in kebab case. Rename it to \`bug-report${path.extname(filename)}\`.`}],
 		})),
 		{
-			filename: '.github/ISSUE_TEMPLATE/BadName.md',
-			errors: [{message: 'Filename is not in kebab case. Rename it to `bad-name.md`.'}],
+			filename: '.github/ISSUE_TEMPLATE/Custom_Template.MD',
+			errors: [{message: 'File extension `.MD` is not in lowercase. Rename it to `Custom_Template.md`.'}],
 		},
 		{
 			filename: '.gitlab/issue_templates/BadName.md',
@@ -134,7 +134,7 @@ ruleTest({
 ruleTest({
 	valid: [
 		...[
-			'.github/ISSUE_TEMPLATE/Bug.md',
+			'.github/ISSUE_TEMPLATE/bug.md',
 			'.gitlab/merge_request_templates/Change.md',
 			'.bitbucket/pull_request_template.md',
 			'.gitea/ISSUE_TEMPLATE/Bug.md',
@@ -158,11 +158,6 @@ ruleTest({
 	].map(testCase => ({...markdownFile, ...testCase, name: testCase.filename})),
 	invalid: [
 		{
-			filename: '.github/ISSUE_TEMPLATE/bug.md',
-			options: [{case: 'pascalCase'}],
-			errors: [{message: 'Filename is not in pascal case. Rename it to `Bug.md`.'}],
-		},
-		{
 			filename: '.Github/ISSUE_TEMPLATE/Bug.md',
 			options: [{case: 'pascalCase'}],
 			errors: [{message: 'Directory name `ISSUE_TEMPLATE` is not in pascal case. Rename it to `IssueTemplate`.'}],
@@ -183,10 +178,8 @@ ruleTest({
 		...[
 			'.github/DISCUSSION_TEMPLATE/announcements.yml',
 			'.github/funding.yml',
-			'.github/ISSUE_TEMPLATE/bug_report.yml',
-			'.github/ISSUE_TEMPLATE/bug_report.yaml',
-			'.github/ISSUE_TEMPLATE/feature_request.yml',
-			'.github/ISSUE_TEMPLATE/feature_request.yaml',
+			'.github/ISSUE_TEMPLATE/01_support_request.yml',
+			'.github/ISSUE_TEMPLATE/DocumentationFeedback.yaml',
 			'.github/VULNERABILITY_REPORT.yml',
 			'.github/VULNERABILITY_REPORT.yaml',
 			'.forgejo/pull_request_template.yaml',

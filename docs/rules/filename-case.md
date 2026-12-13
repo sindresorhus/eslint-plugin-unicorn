@@ -283,7 +283,7 @@ Repository exceptions match [specific paths](../../rules/filename-case.js) relat
 
 - `pull_request_template.md`, `pull_request_template.txt`, and `pull_request_template/` in the root or `docs/`, plus `.github/` for GitHub and `.azuredevops/` or `.vsts/` for Azure Repos. These hosts allow different casing and require the underscores. Bitbucket Cloud uses `.bitbucket/pull_request_template.md`.
 - Template directories such as `ISSUE_TEMPLATE/` and `.gitlab/issue_templates/`, chooser configs named `config.yml` or `config.yaml`, and Gitea and Forgejo merge message templates.
-- GitHub issue templates named `bug_report` or `feature_request` with a `.md`, `.yml`, or `.yaml` extension in `.github/ISSUE_TEMPLATE/`.
+- All `.md`, `.yml`, and `.yaml` files directly inside `.github/ISSUE_TEMPLATE/`. Renaming a template can break links that use the `template` query parameter.
 - `CODEOWNERS`, Bitbucket's `.bitbucket/teams.yaml`, and GitHub community files such as `SUPPORT.md`, `CITATION.cff`, `VULNERABILITY_REPORT.yml`, and `VULNERABILITY_REPORT.yaml`.
 - Root metadata directories `.bitbucket/`, `.forgejo/`, `.gitea/`, `.github/`, and `.gitlab/`.
 
