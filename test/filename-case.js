@@ -82,6 +82,7 @@ ruleTest({
 		...[
 			'docs/ISSUE_TEMPLATE/bug_report.md',
 			'.github/ISSUE_TEMPLATE/nested/bug_report.md',
+			'.github/ISSUE_TEMPLATE/Bug_Report.md',
 			'.github/ISSUE_TEMPLATE/bug_report.txt',
 		].map(filename => ({
 			filename,
