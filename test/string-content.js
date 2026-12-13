@@ -276,6 +276,13 @@ ruleTest({
 			errors: Array.from({length: 3}, () => createError('no', 'yes')[0]),
 		},
 		{
+			code: 'type Id = `${string}${number}no${string}`;',
+			output: 'type Id = `${string}${number}yes${string}`;',
+			languageOptions: {parser: parsers.typescript},
+			options: [{patterns: {'^$': 'default', no: 'yes'}}],
+			errors: createError('no', 'yes'),
+		},
+		{
 			code: 'const foo = `no\r\n${foo}no`',
 			output: 'const foo = `yes\r\n${foo}yes`',
 			options: [{patterns: noToYesPattern}],

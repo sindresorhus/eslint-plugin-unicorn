@@ -120,7 +120,7 @@ function getStringValue(node, context) {
 	}
 
 	const raw = getTemplateElementRaw(node, context);
-	if (raw !== '' || node.parent.expressions.length === 0) {
+	if (raw !== '' || node.parent.quasis.length === 1) {
 		return raw;
 	}
 }
