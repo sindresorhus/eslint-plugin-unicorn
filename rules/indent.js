@@ -109,6 +109,7 @@ const config = {
 		type: 'layout',
 		docs: {
 			description: 'Enforce consistent indentation in JSON and CSS.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		fixable: 'whitespace',

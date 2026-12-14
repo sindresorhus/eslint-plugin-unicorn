@@ -34,6 +34,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow `javascript:` URLs in Markdown.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		schema: [],

@@ -254,6 +254,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow unused object properties.',
+			// Class properties and reflective property access are hard to predict.
 			recommended: false,
 		},
 		messages,

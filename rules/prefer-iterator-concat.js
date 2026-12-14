@@ -187,6 +187,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer `Iterator.concat(…)` over temporary spread arrays.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		fixable: 'code',

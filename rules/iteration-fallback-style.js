@@ -286,6 +286,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a consistent style for optional loop sources.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		fixable: 'code',

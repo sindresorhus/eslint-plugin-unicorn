@@ -77,6 +77,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Require identifiers to match a specified regular expression.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		schema,

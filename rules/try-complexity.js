@@ -146,6 +146,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Limit the complexity of `try` blocks.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		schema,

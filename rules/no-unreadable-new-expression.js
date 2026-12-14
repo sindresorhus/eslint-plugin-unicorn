@@ -55,6 +55,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow unreadable `new` expressions.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		messages,

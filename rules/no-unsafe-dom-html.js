@@ -147,6 +147,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow unsafe DOM HTML APIs.',
+			// It cannot tell whether a value is safe, for example when the project uses Trusted Types.
 			recommended: false,
 		},
 		schema: [],

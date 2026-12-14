@@ -79,6 +79,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a case style for data keys.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		schema,

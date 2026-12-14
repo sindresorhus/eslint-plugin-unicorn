@@ -131,6 +131,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a consistent return style for multiline arrow function bodies.',
+			// Alternative to the core `arrow-body-style` rule; they must not be enabled together.
 			recommended: false,
 		},
 		fixable: 'code',

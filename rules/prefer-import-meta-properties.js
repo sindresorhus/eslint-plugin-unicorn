@@ -305,6 +305,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer `import.meta.{dirname,filename}` over legacy techniques for getting file paths.',
+			// Only applies to ES modules loaded from a `file:` URL on Node.js 20.11 and later.
 			recommended: false,
 		},
 		fixable: 'code',

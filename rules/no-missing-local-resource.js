@@ -439,6 +439,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow references to missing local resources.',
+			// eslint-disable-next-line internal/require-recommended-false-comment
 			recommended: false,
 		},
 		fixable: 'code',

@@ -113,6 +113,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow rewriting the message of a caught error before rethrowing it.',
+			// Opt-in because rewriting `message` can add context while preserving the thrown error's identity, type, and fields such as `code`.
 			recommended: false,
 		},
 		schema: [],
