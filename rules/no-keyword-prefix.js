@@ -201,7 +201,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow identifiers starting with `new` or `class`.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		schema,

@@ -82,7 +82,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Require configured YAML frontmatter fields.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// Requires configuring the fields to require, and a Markdown language with YAML frontmatter enabled.
 			recommended: false,
 		},
 		schema,

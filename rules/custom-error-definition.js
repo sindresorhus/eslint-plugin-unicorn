@@ -909,7 +909,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Enforce correct `Error` subclassing.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'code',

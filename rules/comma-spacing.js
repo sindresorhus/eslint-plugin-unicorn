@@ -62,7 +62,7 @@ const config = {
 		type: 'layout',
 		docs: {
 			description: 'Enforce consistent spacing before and after commas in JSON and SOML.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'whitespace',

@@ -187,7 +187,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer `Iterator.concat(…)` over temporary spread arrays.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// TODO: Recommend once `Iterator.concat()` is available in the targeted Node.js version.
 			recommended: false,
 		},
 		fixable: 'code',

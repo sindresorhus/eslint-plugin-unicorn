@@ -484,7 +484,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow invalid `accept` values on file inputs.',
-			// eslint-disable-next-line internal/require-recommended-false-comment
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'code',
