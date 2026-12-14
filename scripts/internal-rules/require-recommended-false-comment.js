@@ -23,7 +23,7 @@ const config = {
 	},
 	meta: {
 		messages: {
-			[messageId]: 'Add a comment above `recommended: false` explaining why the rule is not enabled by default.',
+			[messageId]: 'Add a comment above `recommended: false` explaining why the rule is not enabled by default. Include a URL to the related issue or PR if there is one.',
 		},
 	},
 };

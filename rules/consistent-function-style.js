@@ -342,7 +342,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce function syntax by role.',
-			// Reports nothing until the roles to enforce are configured.
+			// Inert until configured by the end user.
 			recommended: false,
 		},
 		hasSuggestions: true,
