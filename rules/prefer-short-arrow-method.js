@@ -137,7 +137,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer arrow function properties over methods with a single return.',
-			// Can mix arrow properties and method shorthand within the same object.
+			// The default `always` mode can leave an object mixing arrow properties and method shorthand: https://github.com/sindresorhus/eslint-plugin-unicorn/pull/3118
 			recommended: false,
 		},
 		fixable: 'code',

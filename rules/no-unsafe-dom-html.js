@@ -147,7 +147,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow unsafe DOM HTML APIs.',
-			// It cannot tell whether a value is safe, for example when the project uses Trusted Types.
+			// `.innerHTML` is not dangerous with Trusted Types, which the rule cannot detect: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1405
 			recommended: false,
 		},
 		schema: [],

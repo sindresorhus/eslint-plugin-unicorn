@@ -82,7 +82,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Require configured YAML frontmatter fields.',
-			// Requires configuring the fields to require, and a Markdown language with YAML frontmatter enabled.
+			// Reports nothing until the required `fields` are configured.
 			recommended: false,
 		},
 		schema,

@@ -77,7 +77,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Require identifiers to match a specified regular expression.',
-			// Requires a project-specific identifier pattern.
+			// The default pattern matches every identifier, so it reports nothing until configured.
 			recommended: false,
 		},
 		schema,
