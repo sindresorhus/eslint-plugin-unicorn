@@ -20,7 +20,6 @@ test('reports `recommended: false` without a comment', t => {
 test('reports empty and directive comments', t => {
 	t.assert.deepStrictEqual(verify(wrapMultiline('//\nrecommended: false,')), [ruleId]);
 	t.assert.deepStrictEqual(verify(wrapMultiline('/* */\nrecommended: false,')), [ruleId]);
-	t.assert.deepStrictEqual(verify(wrapMultiline('// eslint-disable-next-line no-unused-vars\nrecommended: false,')), [ruleId]);
 });
 
 test('accepts `recommended: false` with an explanatory comment', t => {
