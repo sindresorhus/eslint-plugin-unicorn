@@ -131,7 +131,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a consistent return style for multiline arrow function bodies.',
-			// TODO: Explain why this rule is not recommended.
+			// Alternative to core `arrow-body-style`; enabling both conflicts: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3391
 			recommended: false,
 		},
 		fixable: 'code',
