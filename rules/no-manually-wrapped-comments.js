@@ -382,7 +382,7 @@ const config = {
 		type: 'layout',
 		docs: {
 			description: 'Disallow manually wrapped comments.',
-			// TODO: Enable in the recommended preset after more real-world use; currently opt-in because comment prose heuristics can be noisy.
+			// TODO: Revisit in June 2027 and enable in the `recommended` preset if stable; opt-in until then because comment prose heuristics can be noisy.
 			recommended: false,
 		},
 		fixable: 'whitespace',
