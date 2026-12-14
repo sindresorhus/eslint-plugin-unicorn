@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 
 const messageId = path.basename(fileURLToPath(import.meta.url), '.js');
 
-const isNotExplanation = ({value}) => value.trim() === '' || value.trimStart().startsWith('eslint-');
+const isNotExplanation = ({value}) => value.trim() === '';
 
 const config = {
 	create(context) {
