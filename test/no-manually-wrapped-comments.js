@@ -314,6 +314,9 @@ test.snapshot({
 			const value = 1;
 		`,
 		'/* node:coverage ignore next\n2 */\nrun();',
+		'/* We can ignore\ncoverage for this branch. */\nrun();',
+		'// We can ignore\n// file coverage for this module.\nrun();',
+		'// This case falls\n// through to the next one.',
 		'/* Editor settings: -*- mode: javascript -*-\nThis line explains the settings. */',
 		'/* c8\nignore next */\nrun();',
 		'// c8\n// ignore next 3\nrun();',
