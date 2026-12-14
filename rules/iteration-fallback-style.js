@@ -286,7 +286,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a consistent style for optional loop sources.',
-			// TODO: Explain why this rule is not recommended.
+			// Both `?? []` fallbacks and guards are valid, so this is a style preference: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/3592
 			recommended: false,
 		},
 		fixable: 'code',
