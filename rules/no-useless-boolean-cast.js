@@ -114,7 +114,7 @@ function getTypeCheckedEdit(callback, argument, canChangePredicate, context) {
 		// TypeScript requires the intrinsic `boolean` type to infer a predicate. Assignability alone is insufficient.
 		const isBooleanArgument = argumentType === checker.getBooleanType();
 		const canRemoveCast = signatures.every(signature => checker.getTypePredicateOfSignature(signature)
-			? isBooleanArgument
+			? isBooleanArgument && !canChangePredicate
 			: checker.isTypeAssignableTo(argumentType, checker.getReturnTypeOfSignature(signature)));
 		if (!canRemoveCast) {
 			return 'keep';

@@ -51,12 +51,12 @@ nodeTest('coercion rules preserve a checked JavaScript predicate during autofix'
 	t.assert.deepStrictEqual(messages.map(message => message.suggestions.length), [1, 1]);
 });
 
-const typeAware = code => ({
+const typeAware = (code, filename = 'file.ts') => ({
 	code,
-	filename: 'file.ts',
+	filename,
 	languageOptions: {
 		parser: typescriptEslintParser,
-		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
+		parserOptions: {projectService: {allowDefaultProject: ['*.ts', '*.js']}},
 	},
 });
 
@@ -139,6 +139,13 @@ nodeTest('fixing a predicate preserves the selected filter overload', t => {
 	t.assert.deepStrictEqual(messages, []);
 });
 
+const checkedJavaScriptPredicate = outdent`
+	// @ts-check
+	/** @type {(0 | 1)[]} */
+	const bits = [0, 1];
+	/** @type {1[]} */
+	const ones = bits.filter(value => !!value);
+`;
 const guardedPredicate = 'const bits: (0 | 1 | 2)[] = [0, 1, 2]; const ones: 1[] = bits.filter(value => {if (value === 0) {throw new Error();} return !!(value !== 2);});';
 const guardedPropertyPredicate = outdent`
 	type Item = {kind: 'a'; flag: true} | {kind: 'b'; flag: false} | {kind: 'mixed'; flag: boolean};
@@ -224,6 +231,8 @@ test.snapshot({
 		typeAware('new Uint8Array([0, 1]).findIndex(value => !!value);'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!value);'),
 		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
+		typeAware(guardedPredicate),
+		typeAware(checkedJavaScriptPredicate, 'file.js'),
 		typeAware('[0]?.some(() => Boolean<(value: number) => number>(value => value));'),
 	],
 	invalid: [
@@ -240,7 +249,6 @@ test.snapshot({
 			languageOptions: {parser: parsers.typescript},
 		},
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!(value === 1));'),
-		typeAware(guardedPredicate),
 		{
 			code: guardedPredicate,
 			languageOptions: {parser: parsers.typescript},
@@ -318,13 +326,7 @@ test.snapshot({
 			code: 'items.some(item => !!((log(item), /* keep */ item.name) as string));',
 			languageOptions: {parser: parsers.typescript},
 		},
-		outdent`
-			// @ts-check
-			/** @type {(0 | 1)[]} */
-			const bits = [0, 1];
-			/** @type {1[]} */
-			const ones = bits.filter(value => !!value);
-		`,
+		checkedJavaScriptPredicate,
 		'records.find(function (record) {return !!this.normalize(record.name);}, options);',
 	],
 });
