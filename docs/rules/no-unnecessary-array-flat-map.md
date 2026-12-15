@@ -11,7 +11,7 @@
 
 [`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens callback results by one level. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. Conditional returns like `condition ? [item] : []` can use `.filter()` or `.filter().map()`.
 
-Method replacements only check simple arrow callbacks.
+The rule suggests replacing `.flatMap()` only for simple arrow callbacks. For `array?.flatMap(…)`, it keeps the call and checks for unnecessary array wrappers.
 
 The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. It skips async callbacks, generators, explicit return types, and JSDoc-typed return expressions.
 

@@ -52,9 +52,13 @@ test({
 		typescript('([1, 2][Symbol.iterator]()!).map(value => value).flatMap(value => [value * 2]);'),
 		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
+		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
 		'new Map([["key", 1]]).values().filter(Boolean).flatMap(value => [value * 2]).toArray();',
 		'function* values() { yield 1; } values().flatMap(value => { return [value * 2]; }).toArray();',
+		'function* values() { yield 1; } [...values?.()?.flatMap(value => [value * 2])];',
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
+		'array?.flatMap(value => value.active ? [value] : []);',
+		typeAware('declare const values: number[][] | undefined; values?.flatMap(value => value.length ? [value] : []);'),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
 		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
@@ -70,6 +74,26 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: 'array?.flatMap(() => [1]);',
+			output: 'array?.flatMap(() => 1);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			code: 'numbers?.flatMap(value => value > 1 ? [value * 2] : []);',
+			output: 'numbers?.flatMap(value => value > 1 ? value * 2 : []);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			...typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: 'declare const numbers: number[] | undefined; numbers?.flatMap(value => value);',
+				}],
+			}],
+		},
 		{
 			code: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => [value + index]); }',
 			output: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => value + index); }',
@@ -445,7 +469,6 @@ test.snapshot({
 		'array.flatMap(async () => [1]);',
 		'array.flatMap(function * () { return [1]; });',
 		'array.flatMap?.(() => [1]);',
-		'array?.flatMap(() => [1]);',
 		'array["flatMap"](() => [1]);',
 		'array.flatMap(() => [1], thisArgument);',
 		'new Set().flatMap(() => [1]);',

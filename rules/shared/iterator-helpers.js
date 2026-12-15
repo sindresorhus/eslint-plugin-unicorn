@@ -261,11 +261,7 @@ export function isIteratorExpression(expression, context, visitedNodes = new Set
 		|| isIteratorMethodCall(node)
 		|| isLazyIteratorHelperCall(node, context, visitedNodes)
 		|| (Boolean(immutableValue) && isIteratorExpression(immutableValue, context, visitedNodes))
-		|| (
-			node.type === 'CallExpression'
-			&& !node.optional
-			&& isSynchronousGeneratorFunction(node.callee, context, visitedNodes)
-		)
+		|| (node.type === 'CallExpression' && isSynchronousGeneratorFunction(node.callee, context, visitedNodes))
 		|| isKnownIteratorTypeExpression(expression, context)
 	);
 }

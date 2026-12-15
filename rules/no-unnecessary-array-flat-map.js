@@ -157,7 +157,7 @@ function getReturnedArrayElement(node, context, isTypeScript) {
 }
 
 function getMethodReplacement(callback, context, {isTypeScript, needsTypeReview}) {
-	if (!isSimpleSingleParameterArrowCallback(callback)) {
+	if (callback.parent.callee.optional || !isSimpleSingleParameterArrowCallback(callback)) {
 		return;
 	}
 
@@ -348,7 +348,6 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		method: 'flatMap',
 		argumentsLength: 1,
 		optionalCall: false,
-		optionalMember: false,
 		computed: false,
 	})) {
 		return false;
