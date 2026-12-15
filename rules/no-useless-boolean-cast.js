@@ -105,6 +105,7 @@ function getTypeCheckedEdit(callback, argument, canChangePredicate, context) {
 	const {parserServices} = context.sourceCode;
 	return withTypeInformation(callback.parent, context, ({checker}) => {
 		const typeScriptCallback = parserServices.esTreeNodeToTSNodeMap.get(callback);
+		// Check the selected overload because TypeScript can infer a predicate even for callbacks passed to `some()`.
 		const signatures = checker.getContextualType(typeScriptCallback)?.getCallSignatures();
 		if (!signatures?.length) {
 			return;

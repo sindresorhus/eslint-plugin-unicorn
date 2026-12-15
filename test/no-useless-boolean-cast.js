@@ -271,6 +271,9 @@ test.snapshot({
 			const possiblyNumber = items.findLast(value => Boolean(value === 1));
 		`),
 		typeAware('declare const rows: readonly ({id: 0} | {id: 1})[]; rows.filter(({id}) => !!id);'),
+		typeAware('declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item);'),
+		typeAware('declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;});'),
+		typeAware('declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value));'),
 	],
 });
 

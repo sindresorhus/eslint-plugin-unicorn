@@ -477,6 +477,25 @@ Output:
 
 `;
 
+exports[`no-useless-boolean-cast > invalid(16): declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item); 1`] = `
+
+Filename: file.ts
+
+  1 | declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item);
+
+`;
+
+exports[`no-useless-boolean-cast > invalid(16): declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item); 2`] = `
+
+Message:
+> 1 | declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item);
+    |                                                                                             ^^^^^^ \`!!\` is unnecessary in \`Array#findIndex()\` callbacks.
+
+Output:
+  1 | declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => item);
+
+`;
+
 exports[`no-useless-boolean-cast > invalid(17): array.some(value => {\n\treturn Boolean(value.active);\n}); 1`] = `
 
   1 | array.some(value => {
@@ -500,6 +519,25 @@ Output:
 
 `;
 
+exports[`no-useless-boolean-cast > invalid(17): declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;}); 1`] = `
+
+Filename: file.ts
+
+  1 | declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;});
+
+`;
+
+exports[`no-useless-boolean-cast > invalid(17): declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;}); 2`] = `
+
+Message:
+> 1 | declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;});
+    |                                                                                                                ^^^^^^ \`!!\` is unnecessary in \`Array#findLastIndex()\` callbacks.
+
+Output:
+  1 | declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return item;});
+
+`;
+
 exports[`no-useless-boolean-cast > invalid(18): array.some(function (value) {\n\treturn Boolean(value.active);\n}); 1`] = `
 
   1 | array.some(function (value) {
@@ -520,6 +558,25 @@ Output:
   1 | array.some(function (value) {
   2 | 	return value.active;
   3 | });
+
+`;
+
+exports[`no-useless-boolean-cast > invalid(18): declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value)); 1`] = `
+
+Filename: file.ts
+
+  1 | declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value));
+
+`;
+
+exports[`no-useless-boolean-cast > invalid(18): declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value)); 2`] = `
+
+Message:
+> 1 | declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value));
+    |                                                                                                                     ^^^^^^^^^^^^^^^^^ \`!!\` is unnecessary in \`Array#filter()\` callbacks.
+
+Output:
+  1 | declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => isString(value));
 
 `;
 
