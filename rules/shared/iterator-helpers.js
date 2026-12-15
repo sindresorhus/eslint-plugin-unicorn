@@ -23,12 +23,12 @@ const iteratorHelperMethods = [
 	'take',
 ];
 
-const iteratorStaticMethods = [
+const iteratorStaticMethods = new Set([
 	'concat',
 	'from',
 	'zip',
 	'zipKeyed',
-];
+]);
 
 const iteratorTypeNames = new Set([
 	'ArrayIterator',
@@ -96,7 +96,7 @@ const isGlobalIteratorReference = (node, context) => {
 const isGlobalIteratorMethodCall = (node, context) =>
 	isMethodCall(node)
 	&& isGlobalIteratorReference(node.callee.object, context)
-	&& iteratorStaticMethods.includes(getPropertyName(node.callee, context.sourceCode.getScope(node)));
+	&& iteratorStaticMethods.has(getPropertyName(node.callee, context.sourceCode.getScope(node)));
 
 const isIteratorMethodCall = node =>
 	isMethodCall(node, {
