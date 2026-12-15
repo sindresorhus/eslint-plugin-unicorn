@@ -86,10 +86,13 @@ nodeTest('JSDoc return tags do not authorize TypeScript predicate autofixes', t 
 	}
 });
 
-nodeTest('fixing a predicate preserves narrowing through a non-null assertion', t => {
-	const {code, filename, languageOptions} = typeAware(
-		'declare const flags: (boolean | undefined)[]; const kept: true[] = flags.filter(value => !!value!);',
-	);
+nodeTest('coercion rules preserve narrowing through non-null assertions', t => {
+	const {code, filename, languageOptions} = typeAware(outdent`
+		declare const bits: (0 | 1 | undefined)[];
+		const ones: 1[] = bits.filter(bit => !!bit!);
+		declare const flags: (boolean | undefined)[];
+		const kept: true[] = flags.filter(flag => !!flag!);
+	`);
 	const linter = new Linter();
 	const {output, messages} = linter.verifyAndFix(
 		code,
@@ -97,7 +100,7 @@ nodeTest('fixing a predicate preserves narrowing through a non-null assertion', 
 		{filename},
 	);
 
-	t.assert.strictEqual(output, code.replace('!!value!', 'value!'));
+	t.assert.strictEqual(output, code.replace('!!flag!', 'flag!'));
 	t.assert.deepStrictEqual(messages, []);
 });
 
