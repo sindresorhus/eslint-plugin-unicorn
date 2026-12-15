@@ -111,20 +111,16 @@ function getTypeCheckedEdit(callback, argument, canChangePredicate, context) {
 		}
 
 		const argumentType = parserServices.getTypeAtLocation(argument);
-		const booleanType = checker.getBooleanType();
-		let edit = canChangePredicate && argumentType === booleanType ? 'suggest' : 'fix';
-		for (const signature of signatures) {
-			if (checker.getTypePredicateOfSignature(signature)) {
-				// Predicate inference can depend on both the intrinsic boolean type and the control flow before the return.
-				if (argumentType !== booleanType || !getFunctionReturnExpression(callback)) {
-					edit = 'suggest';
-				}
-			} else if (!checker.isTypeAssignableTo(argumentType, checker.getReturnTypeOfSignature(signature))) {
-				return 'keep';
-			}
+		// TypeScript requires the intrinsic `boolean` type to infer a predicate. Assignability alone is insufficient.
+		const isBooleanArgument = argumentType === checker.getBooleanType();
+		const canRemoveCast = signatures.every(signature => checker.getTypePredicateOfSignature(signature)
+			? isBooleanArgument
+			: checker.isTypeAssignableTo(argumentType, checker.getReturnTypeOfSignature(signature)));
+		if (!canRemoveCast) {
+			return 'keep';
 		}
 
-		return edit;
+		return canChangePredicate && isBooleanArgument ? 'suggest' : 'fix';
 	});
 }
 

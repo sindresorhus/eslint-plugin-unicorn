@@ -216,8 +216,14 @@ test.snapshot({
 			languageOptions: {parser: parsers.typescript},
 		},
 		typeAware('const bits: (0 | 1 | null)[] = [0, 1]; bits.filter(value => !!value);'),
+		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);'),
+		typeAware('declare const rows: readonly ({id: 0} | {id: 1})[]; rows.filter(row => !!row.id);'),
+		typeAware('const bits: (0 | 1)[] = [0, 1]; if (bits.every(value => !!value)) { const ones: 1[] = bits; }'),
+		typeAware('declare const items: ({name: string} | false)[]; const first = items.find(item => !!item);'),
+		typeAware('declare const items: ({name: string} | false)[]; const last = items.findLast(function (item) {return !!item;});'),
 		typeAware('new Uint8Array([0, 1]).findIndex(value => !!value);'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!value);'),
+		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
 		typeAware('[0]?.some(() => Boolean<(value: number) => number>(value => value));'),
 	],
 	invalid: [
@@ -225,8 +231,6 @@ test.snapshot({
 		'items.findIndex(item => {return!!item.label;});',
 		'items.some(item => !!({label: item.label}));',
 		'items.some(item => !/* keep */!item.label);',
-		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);'),
-		typeAware('const bits: (0 | 1)[] = [0, 1]; if (bits.every(value => !!value)) { const ones: 1[] = bits; }'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.some(value => !!value);'),
 		typeAware('const words: string[] = [""]; words.filter(word => !!word);'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!(value === 1));'),
@@ -235,7 +239,6 @@ test.snapshot({
 			code: 'const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);',
 			languageOptions: {parser: parsers.typescript},
 		},
-		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!(value === 1));'),
 		typeAware(guardedPredicate),
 		{
@@ -259,6 +262,7 @@ test.snapshot({
 			const preserved: 1 | undefined = items.findLast(value => !!(value === 1));
 			const possiblyNumber = items.findLast(value => Boolean(value === 1));
 		`),
+		typeAware('declare const rows: readonly ({id: 0} | {id: 1})[]; rows.filter(({id}) => !!id);'),
 	],
 });
 
@@ -276,6 +280,9 @@ test.snapshot({
 		typeAware('function keep<T extends string | null>(items: T[]) {return items.some(item => !!item);}'),
 		typeAware('function keep<T extends string | undefined>(items: {name: T | number}[]) {return items.some(item => !!item.name);}'),
 		typeAware('function keep<T, U extends string | null>(items: (T | U)[]) {return items.some(item => !!item);}'),
+		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {console.log(value); return !!value;});}'),
+		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.filter(value => !!value);}'),
+		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.["filter"](value => !!value);}'),
 		'items[method](item => !!item.name);',
 		'items[`some${suffix}`](item => !!item.name);', // eslint-disable-line no-template-curly-in-string
 		'items[tag`some`](item => !!item.name);',
@@ -303,12 +310,9 @@ test.snapshot({
 			code: 'items.filter((item): item is "one" => !!(item === "one"));',
 			languageOptions: {parser: parsers.typescript},
 		},
-		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {console.log(value); return !!value;});}'),
 		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {if (value === 0) {return false;} return !!value;});}'),
-		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.filter(value => !!value);}'),
 		'records["filter"](record => !!record.name);',
 		'records[`some`](record => !!record.name);',
-		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.["filter"](value => !!value);}'),
 		['items.some(item => {', '  return!!item.name;', '});'].join('\r\n'),
 		{
 			code: 'items.some(item => !!((log(item), /* keep */ item.name) as string));',
