@@ -229,6 +229,7 @@ test.snapshot({
 		typeAware('declare const items: ({name: string} | false)[]; const first = items.find(item => !!item);'),
 		typeAware('declare const items: ({name: string} | false)[]; const last = items.findLast(function (item) {return !!item;});'),
 		typeAware('new Uint8Array([0, 1]).findIndex(value => !!value);'),
+		typeAware('const match: 1 | undefined = new Uint8Array([0, 1]).findLast(value => !!(value && value === 1));'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!value);'),
 		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
 		typeAware(guardedPredicate),
