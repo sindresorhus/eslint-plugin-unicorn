@@ -3,6 +3,7 @@ import {isMethodCall, isNonArrowFunction} from '../ast/index.js';
 import {
 	hasWriteAfterInitialization,
 	getConstVariableInitializer,
+	getStaticValueForControlFlow,
 	isArray,
 	isGlobalIdentifier,
 	isTypeScriptExpressionWrapper,
@@ -75,6 +76,16 @@ export const unwrapExpression = node => {
 	return node;
 };
 
+const getIteratorPropertyName = (node, context) => {
+	if (!node.computed) {
+		return getPropertyName(node) ?? undefined;
+	}
+
+	// Evaluate a constant in its declaration scope, where its references cannot be shadowed by the caller.
+	const key = getConstVariableInitializer(node.property, context) ?? node.property;
+	return getStaticValueForControlFlow(key, context)?.value;
+};
+
 const isGlobalIteratorReference = (node, context) => {
 	node = unwrapExpression(node);
 
@@ -90,13 +101,13 @@ const isGlobalIteratorReference = (node, context) => {
 
 	return object.name === 'globalThis'
 		&& isGlobalIdentifier(object, context)
-		&& getPropertyName(node, context.sourceCode.getScope(node)) === 'Iterator';
+		&& getIteratorPropertyName(node, context) === 'Iterator';
 };
 
 const isGlobalIteratorMethodCall = (node, context) =>
 	isMethodCall(node)
 	&& isGlobalIteratorReference(node.callee.object, context)
-	&& iteratorStaticMethods.has(getPropertyName(node.callee, context.sourceCode.getScope(node)));
+	&& iteratorStaticMethods.has(getIteratorPropertyName(node.callee, context));
 
 const isIteratorMethodCall = node =>
 	isMethodCall(node, {
@@ -107,6 +118,7 @@ const isIteratorMethodCall = node =>
 	|| isMethodCall(node, {
 		method: 'matchAll',
 		maximumArguments: 1,
+		allowSpreadElement: true,
 		computed: false,
 	});
 

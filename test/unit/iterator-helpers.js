@@ -45,6 +45,7 @@ for (const [expected, cases] of [
 		'const array = []; inspect(array);',
 		'inspect(getIterator().from(items));',
 		'inspect(globalThis.Other.from(items));',
+		'const name = "Array"; const key = name; { const name = "Iterator"; inspect(globalThis[key].from(items)); }',
 		'const Iterator = {from: items => items}; inspect(Iterator["from"](items));',
 		'inspect(globalThis[unknown].from(items));',
 		'inspect(Iterator[unknown](items));',
