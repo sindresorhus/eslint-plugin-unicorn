@@ -1,9 +1,10 @@
-import {findVariable} from '@eslint-community/eslint-utils';
+import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
 import {isMethodCall, isNonArrowFunction} from '../ast/index.js';
 import {
 	hasWriteAfterInitialization,
 	getConstVariableInitializer,
 	isArray,
+	isGlobalIdentifier,
 	isTypeScriptExpressionWrapper,
 } from '../utils/index.js';
 import {createTypeCheckers} from '../utils/type-helpers.js';
@@ -78,32 +79,24 @@ const isGlobalIteratorReference = (node, context) => {
 	node = unwrapExpression(node);
 
 	if (node.type === 'Identifier') {
-		return node.name === 'Iterator' && context.sourceCode.isGlobalReference(node);
+		return node.name === 'Iterator' && isGlobalIdentifier(node, context);
 	}
 
-	if (
-		node.type !== 'MemberExpression'
-		|| node.optional
-		|| node.computed
-		|| node.property.type !== 'Identifier'
-		|| node.property.name !== 'Iterator'
-	) {
+	if (node.type !== 'MemberExpression') {
 		return false;
 	}
 
 	const object = unwrapExpression(node.object);
 
-	return object.type === 'Identifier'
-		&& object.name === 'globalThis'
-		&& context.sourceCode.isGlobalReference(object);
+	return object.name === 'globalThis'
+		&& isGlobalIdentifier(object, context)
+		&& getPropertyName(node, context.sourceCode.getScope(node)) === 'Iterator';
 };
 
 const isGlobalIteratorMethodCall = (node, context) =>
-	isMethodCall(node, {
-		methods: iteratorStaticMethods,
-		computed: false,
-	})
-	&& isGlobalIteratorReference(node.callee.object, context);
+	isMethodCall(node)
+	&& isGlobalIteratorReference(node.callee.object, context)
+	&& iteratorStaticMethods.includes(getPropertyName(node.callee, context.sourceCode.getScope(node)));
 
 const isIteratorMethodCall = node =>
 	isMethodCall(node, {

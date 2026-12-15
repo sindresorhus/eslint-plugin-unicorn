@@ -53,6 +53,14 @@ test({
 		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
 		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
+		{
+			code: '[...Iterator.from([1])?.flatMap(value => [value * 2])];',
+			languageOptions: {ecmaVersion: 2024, globals: {Iterator: 'off'}},
+		},
+		'[...globalThis?.Iterator.from([1])?.flatMap(value => [value * 2])];',
+		'[...Iterator["from"]([1])?.flatMap(value => [value * 2])];',
+		'[..."abc"["matchAll"](/a/g)?.flatMap(match => [match.index + 1])];',
+		'const result = [...source[method](items)?.flatMap(value => [value * 2])];',
 		'new Map([["key", 1]]).values().filter(Boolean).flatMap(value => [value * 2]).toArray();',
 		'function* values() { yield 1; } values().flatMap(value => { return [value * 2]; }).toArray();',
 		'function* values() { yield 1; } [...values?.()?.flatMap(value => [value * 2])];',
@@ -84,16 +92,19 @@ test({
 			output: 'numbers?.flatMap(value => value > 1 ? value * 2 : []);',
 			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
 		},
-		{
-			...typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
+		...[
+			'declare const numbers: number[] | undefined; numbers',
+			'declare const source: {load(size: number): number[] | undefined}; source["load"](1)',
+		].map(prefix => ({
+			...typeAware(`${prefix}?.flatMap(value => [value]);`),
 			errors: [{
 				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
 				suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
-					output: 'declare const numbers: number[] | undefined; numbers?.flatMap(value => value);',
+					output: `${prefix}?.flatMap(value => value);`,
 				}],
 			}],
-		},
+		})),
 		{
 			code: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => [value + index]); }',
 			output: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => value + index); }',

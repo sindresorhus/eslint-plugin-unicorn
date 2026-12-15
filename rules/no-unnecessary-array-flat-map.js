@@ -300,12 +300,6 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 		return false;
 	}
 
-	const computedCall = isMethodCall(node, {computed: true});
-	// A zero-argument computed call could be `[Symbol.iterator]()`, even when its key cannot be resolved.
-	if (computedCall && node.arguments.length === 0) {
-		return true;
-	}
-
 	visitedNodes.add(node);
 	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
 		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
@@ -314,6 +308,7 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 		);
 	}
 
+	const computedCall = isMethodCall(node, {computed: true});
 	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
 	if (isIteratorHelperMethodCall(node, computedName)) {
 		const {object} = node.callee;
@@ -321,7 +316,8 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 			|| hasPossibleIteratorSource(object, context, visitedNodes);
 	}
 
-	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+	// Other computed calls could be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
+	return computedCall || hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
 function chainEndsWithIteratorToArray(node) {

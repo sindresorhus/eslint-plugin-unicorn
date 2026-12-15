@@ -12,6 +12,8 @@ for (const [expected, cases] of [
 		'const iterator = items.values(); const alias = iterator; inspect(alias);',
 		'const iterator = items.values().map(callback); const filtered = iterator.filter(predicate); inspect(filtered);',
 		'const iterator = Iterator.from(items); inspect(iterator);',
+		'inspect(globalThis[`Iterator`].from(items));',
+		'const method = "from"; inspect(Iterator?.[method](items));',
 		'function * generate() { yield 1; } inspect(generate());',
 		'function * generate() { yield 1; } inspect(generate?.());',
 		'function * generate() { yield 1; } const iterator = generate(); inspect(iterator);',
@@ -43,6 +45,9 @@ for (const [expected, cases] of [
 		'const array = []; inspect(array);',
 		'inspect(getIterator().from(items));',
 		'inspect(globalThis.Other.from(items));',
+		'const Iterator = {from: items => items}; inspect(Iterator["from"](items));',
+		'inspect(globalThis[unknown].from(items));',
+		'inspect(Iterator[unknown](items));',
 	]],
 ]) {
 	for (const code of cases) {
