@@ -61,6 +61,8 @@ test({
 		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
 		'const from = Iterator.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
 		'const from = globalThis.Iterator?.from ?? Array.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
+		'function collect(method) { const from = Iterator[method] ?? Array.from; return [...from([1])?.flatMap(value => [value * 2])]; } collect("from");',
+		'const Collection = globalThis.Iterator ?? Array; [...Collection.from([1])?.flatMap(value => [value * 2])];',
 		{
 			name: 'long factory alias chains preserve iterator wrappers without overflowing the stack',
 			code: [
@@ -146,6 +148,7 @@ test({
 			['array?.flatMap(() => [1]).values().toArray();', 'array?.flatMap(() => 1).values().toArray();'],
 			['Array["from"](items).flatMap(() => [1]);', 'Array["from"](items).flatMap(() => 1);'],
 			['const from = Array.from; from(items)?.flatMap(() => [1]);', 'const from = Array.from; from(items)?.flatMap(() => 1);'],
+			['const Collection = Array; Collection.from(items)?.flatMap(() => [1]);', 'const Collection = Array; Collection.from(items)?.flatMap(() => 1);'],
 			['const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => [1]);', 'const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => 1);'],
 			['array["slice"]()?.flatMap(() => [1]);', 'array["slice"]()?.flatMap(() => 1);'],
 			['(array?.slice)()?.flatMap(() => [1]);', '(array?.slice)()?.flatMap(() => 1);'],
@@ -702,8 +705,28 @@ test({
 			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'map'}}],
 		},
 		{
+			code: 'function select(array) { return(array.flatMap)(value => value ? [value] : []); }',
+			output: 'function select(array) { return(array.filter)(value => value); }',
+			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+		},
+		{
+			code: 'function select(array) { return(array.flatMap)(value => value ? [value.id] : []); }',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/filter-map-suggestion',
+					output: 'function select(array) { return(array.filter)(value => value).map(value => value.id); }',
+				}],
+			}],
+		},
+		{
+			code: 'array /* keep */ .flatMap((value) => /* keep */ value.active ? [value] : []);',
+			output: 'array /* keep */ .filter((value) => /* keep */ value.active);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+		},
+		{
 			code: '({array: values}.array.flatMap)(value => value ? [value] : []);',
-			output: '({array: values}.array).filter(value => value);',
+			output: '({array: values}.array.filter)(value => value);',
 			errors: 1,
 		},
 		{
@@ -711,13 +734,13 @@ test({
 			errors: [{
 				messageId: 'no-unnecessary-array-flat-map', suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/filter-map-suggestion',
-					output: '({array: values}.array).filter(value => value).map(value => value + 1);',
+					output: '({array: values}.array.filter)(value => value).map(value => value + 1);',
 				}],
 			}],
 		},
 		{
 			code: 'const result = ({array: values}.array.flatMap)(value => value ? [value] : []);',
-			output: 'const result = {array: values}.array.filter(value => value);',
+			output: 'const result = ({array: values}.array.filter)(value => value);',
 			errors: 1,
 		},
 	],

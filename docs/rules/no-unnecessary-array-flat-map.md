@@ -17,7 +17,7 @@ The rule removes `[item]` wrappers from inline returns, including conditional an
 
 The rule skips async callbacks, generators, callbacks with explicit return types, and JSDoc-typed return expressions. It also skips callbacks that reference their own name because a recursive call may need the array.
 
-Iterator `flatMap()` requires iterable results. The rule skips known iterators. It checks both branches when a conditional or short-circuit expression selects the receiver or its factory, as in `globalThis.Iterator?.from ?? Array.from`. It may miss iterators returned by custom functions or created through an alias of the `Iterator` constructor.
+Iterator `flatMap()` requires the callback to return an iterator or an iterable object. The rule skips known iterators. It follows `const` aliases and checks both branches when a conditional or short-circuit expression selects the receiver, factory, or constructor, as in `globalThis.Iterator ?? Array`. It may miss iterators returned by custom functions.
 
 The rule skips receivers with a known incompatible type, including one in a union. If the receiver type is unknown, it also skips calls after methods like `filter()` on incompatible receivers, calls with unresolved method names like `source[method](items)`, and chains ending in `.toArray()`. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
 

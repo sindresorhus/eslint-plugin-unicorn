@@ -2,9 +2,11 @@ import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
 import {
 	getIteratorPropertyName,
+	isGlobalIteratorReference,
 	isIteratorFactory,
 	isIteratorFactoryMethod,
 	isIteratorHelperMethod,
+	isIteratorStaticMethod,
 	isIteratorType,
 	unwrapExpression,
 } from './shared/iterator-helpers.js';
@@ -27,7 +29,6 @@ import {
 	isTemplateLiteralType,
 	isTypeScriptFile,
 	isUniqueSymbolType,
-	getMemberExpressionObjectText,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {
@@ -158,40 +159,6 @@ function getReturningFunction(node, context, isTypeScript) {
 	}
 }
 
-function getArrowParameterText(callback, context) {
-	const parameterText = context.sourceCode.getText(callback.params[0]);
-	return callback.params[0].typeAnnotation ? `(${parameterText})` : parameterText;
-}
-
-function getFilterMapSuggestion(flatMapCallExpression, callback, element, context) {
-	if (
-		hasTypeArguments(flatMapCallExpression)
-		|| callback.params[0].typeAnnotation
-		|| wouldRemoveComments(context, flatMapCallExpression, [
-			flatMapCallExpression.callee.object,
-			callback.body.test,
-			element,
-		])
-		|| hasSideEffect(callback.body.test, context.sourceCode)
-		|| hasSideEffect(element, context.sourceCode)
-	) {
-		return;
-	}
-
-	const arrayText = getMemberExpressionObjectText(flatMapCallExpression.callee.object, context, flatMapCallExpression);
-	const parameterText = getArrowParameterText(callback, context);
-	const testText = getConciseArrowBodyText(callback.body.test, context);
-	const elementText = getConciseArrowBodyText(element, context);
-
-	return {
-		messageId: SUGGESTION_ID_FILTER_MAP,
-		fix: fixer => fixer.replaceText(
-			flatMapCallExpression,
-			`${arrayText}.filter(${parameterText} => ${testText}).map(${parameterText} => ${elementText})`,
-		),
-	};
-}
-
 function getProblemForSingleItemFlatMap(flatMapCallExpression, arrayExpression, context) {
 	const filterCallExpression = flatMapCallExpression.callee.object;
 	const [element] = arrayExpression.elements;
@@ -220,52 +187,43 @@ function getProblemForSingleItemFlatMap(flatMapCallExpression, arrayExpression, 
 }
 
 function getProblemForConditionalFlatMap(flatMapCallExpression, callback, element, context) {
-	const method = isSameIdentifier(element, callback.params[0]) ? 'filter' : 'filter().map';
+	const [parameter] = callback.params;
+	const {test} = callback.body;
+	const needsMap = !isSameIdentifier(element, parameter);
 	const problem = {
 		node: flatMapCallExpression.callee.property,
 		messageId: MESSAGE_ID,
-		data: {method},
+		data: {method: needsMap ? 'filter().map' : 'filter'},
 	};
 
-	if (method === 'filter') {
-		if (
-			hasTypeArguments(flatMapCallExpression)
-			|| hasSideEffect(callback.body.test, context.sourceCode)
-			|| wouldRemoveComments(context, flatMapCallExpression, [
-				flatMapCallExpression.callee.object,
-				callback.params[0],
-				callback.body.test,
-			])
-		) {
-			return problem;
-		}
-
-		const arrayText = getMemberExpressionObjectText(flatMapCallExpression.callee.object, context, flatMapCallExpression);
-		const parameterText = getArrowParameterText(callback, context);
-		const testText = getConciseArrowBodyText(callback.body.test, context);
-
-		return {
-			...problem,
-			fix: fixer => fixer.replaceText(
-				flatMapCallExpression,
-				`${arrayText}.filter(${parameterText} => ${testText})`,
-			),
-		};
+	if (
+		hasTypeArguments(flatMapCallExpression)
+		|| hasSideEffect(test, context.sourceCode)
+		|| (needsMap && (parameter.typeAnnotation || hasSideEffect(element, context.sourceCode)))
+		|| wouldRemoveComments(context, callback.body, [test, element])
+	) {
+		return problem;
 	}
 
-	const suggestion = getFilterMapSuggestion(flatMapCallExpression, callback, element, context);
-	return suggestion
-		? {
-			...problem,
-			suggest: [suggestion],
+	const fix = function * (fixer) {
+		yield fixer.replaceText(flatMapCallExpression.callee.property, 'filter');
+		yield fixer.replaceText(callback.body, getConciseArrowBodyText(test, context));
+		if (needsMap) {
+			const parameterText = context.sourceCode.getText(parameter);
+			const elementText = getConciseArrowBodyText(element, context);
+			yield fixer.insertTextAfter(flatMapCallExpression, `.map(${parameterText} => ${elementText})`);
 		}
-		: problem;
+	};
+
+	return needsMap
+		? {...problem, suggest: [{messageId: SUGGESTION_ID_FILTER_MAP, fix}]}
+		: {...problem, fix};
 }
 
 // A spread can supply zero arguments.
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
-// Both the receiver and the function that creates it can come from a conditional or a fallback.
+// The receiver, factory, and constructor can each come from a conditional or a fallback.
 function * getPossibleValues(root, context, visitedNodes = new Set()) {
 	const pending = [root];
 	while (pending.length > 0) {
@@ -289,33 +247,35 @@ function * getPossibleValues(root, context, visitedNodes = new Set()) {
 	}
 }
 
-function hasIncompatibleSource(receiver, context, visitedNodes = new Set()) {
-	return getPossibleValues(receiver, context, visitedNodes).some(({expression, node}) => {
-		if (isIteratorType(expression, context, {treatMixedUnionAsTarget: true})) {
-			return true;
-		}
-
-		if (node.type !== 'CallExpression') {
+function hasIncompatibleCallee(call, context, visitedNodes) {
+	return getPossibleValues(call.callee, context).some(({node: callee, initializer}) => {
+		// Check the factory at the end of each alias chain instead of resolving the chain again at every step.
+		if (initializer) {
 			return false;
 		}
 
-		const callee = unwrapExpression(node.callee);
-		if (callee.type === 'MemberExpression') {
-			const method = getIteratorPropertyName(callee, context);
-			if (isIteratorHelperMethod(method, node.arguments.length)) {
-				return getReceiverType(callee.object, context) === nonTarget
-					|| hasIncompatibleSource(callee.object, context, visitedNodes);
-			}
-
-			// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-			if ((callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
-				return true;
-			}
+		if (callee.type !== 'MemberExpression') {
+			return isIteratorFactory(callee, context);
 		}
 
-		// Check the factory at the end of each alias chain instead of resolving the chain again at every step.
-		return getPossibleValues(callee, context).some(({node, initializer}) => !initializer && isIteratorFactory(node, context));
+		const method = getIteratorPropertyName(callee, context);
+		if (isIteratorHelperMethod(method, call.arguments.length)) {
+			return getReceiverType(callee.object, context) === nonTarget
+				|| hasIncompatibleSource(callee.object, context, visitedNodes);
+		}
+
+		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
+		return (callee.computed && typeof method !== 'string')
+			|| isIteratorFactoryMethod(method, getMinimumArgumentCount(call))
+			|| (isIteratorStaticMethod(method) && getPossibleValues(callee.object, context).some(({node}) => isGlobalIteratorReference(node, context)));
 	});
+}
+
+function hasIncompatibleSource(receiver, context, visitedNodes = new Set()) {
+	return getPossibleValues(receiver, context, visitedNodes).some(({expression, node}) =>
+		isIteratorType(expression, context, {treatMixedUnionAsTarget: true})
+		|| (node.type === 'CallExpression' && hasIncompatibleCallee(node, context, visitedNodes)),
+	);
 }
 
 function chainEndsWithIteratorToArray(node, context) {
@@ -363,7 +323,7 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		return false;
 	}
 
-	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
+	// Iterator flatMap requires an iterator or an iterable object, so removing the array wrapper can throw.
 	return receiverType === target
 		|| (!hasIncompatibleSource(receiver, context) && !chainEndsWithIteratorToArray(flatMapCallExpression, context));
 }

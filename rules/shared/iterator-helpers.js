@@ -86,7 +86,7 @@ export const getIteratorPropertyName = (node, context) => {
 	return getStaticValueForControlFlow(key, context)?.value;
 };
 
-const isGlobalIteratorReference = (node, context) => {
+export const isGlobalIteratorReference = (node, context) => {
 	node = unwrapExpression(node);
 
 	if (node.type === 'Identifier') {
@@ -103,6 +103,8 @@ const isGlobalIteratorReference = (node, context) => {
 		&& isGlobalIdentifier(object, context)
 		&& getIteratorPropertyName(node, context) === 'Iterator';
 };
+
+export const isIteratorStaticMethod = name => iteratorStaticMethods.has(name);
 
 export const isIteratorFactoryMethod = (name, argumentCount) => name === 'matchAll'
 	? argumentCount <= 1
@@ -204,7 +206,7 @@ export const isIteratorFactory = (node, context) => {
 	while (node) {
 		node = unwrapExpression(node);
 		if (node.type === 'MemberExpression') {
-			return isGlobalIteratorReference(node.object, context) && iteratorStaticMethods.has(getIteratorPropertyName(node, context));
+			return isGlobalIteratorReference(node.object, context) && isIteratorStaticMethod(getIteratorPropertyName(node, context));
 		}
 
 		if (isNonArrowFunction(node)) {
