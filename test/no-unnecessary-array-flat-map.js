@@ -72,7 +72,13 @@ test({
 		'function* values() { yield 1; } [...values?.()?.flatMap(value => [value * 2])];',
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
 		'array?.flatMap(value => value.active ? [value] : []);',
+		typescript('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
 		typeAware('declare const values: number[][] | undefined; values?.flatMap(value => value.length ? [value] : []);'),
+		typeAware(outdent`
+			interface Item {name: string}
+			const items: Item[] = [Object.assign([1, 2], {name: 'item'})];
+			items?.flatMap(item => item.name ? [item] : []);
+		`),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
 		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
@@ -117,6 +123,16 @@ test({
 			code: 'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => [1]); }',
 			output: 'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => 1); }',
 			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			...typescript('declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => [value]);'),
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
+					output: 'declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => value);',
+				}],
+			}],
 		},
 		{
 			...typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? [value * 2] : []);'),
