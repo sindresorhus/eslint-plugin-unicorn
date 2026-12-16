@@ -3,6 +3,7 @@ import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
 import {
 	getIteratorPropertyName,
 	isIteratorExpression,
+	isIteratorFactoryMethod,
 	isIteratorHelperMethodCall,
 	isIteratorType,
 } from './shared/iterator-helpers.js';
@@ -311,25 +312,28 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 
 	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
 		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
-		return branches.some(branch =>
-			isIteratorExpression(branch, context) || hasPossibleIteratorSource(branch, context, visitedNodes),
-		);
+		return branches.some(branch => hasPossibleIteratorSource(branch, context, visitedNodes));
 	}
 
-	const computedCall = isMethodCall(node, {computed: true});
-	const computedName = computedCall ? getIteratorPropertyName(node.callee, context) : undefined;
-	if (isIteratorHelperMethodCall(node, computedName)) {
-		const {object} = node.callee;
-		return (computedCall && isIteratorExpression(object, context))
-			|| hasPossibleIteratorSource(object, context, visitedNodes);
+	const initializer = getConstVariableInitializer(node, context);
+	if (initializer) {
+		return hasPossibleIteratorSource(initializer, context, visitedNodes);
 	}
 
-	// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-	if (computedCall) {
-		return node.arguments.length === 0 || typeof computedName !== 'string' || computedName === 'matchAll';
+	if (isMethodCall(node)) {
+		const method = getIteratorPropertyName(node.callee, context);
+		if (isIteratorHelperMethodCall(node, method)) {
+			return hasPossibleIteratorSource(node.callee.object, context, visitedNodes);
+		}
+
+		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved. A spread can supply zero arguments.
+		const minimumArgumentCount = node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
+		if ((node.callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, minimumArgumentCount)) {
+			return true;
+		}
 	}
 
-	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+	return isIteratorExpression(expression, context);
 }
 
 function chainEndsWithIteratorToArray(node, context) {
@@ -371,11 +375,7 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
 	if (
 		receiverType !== target
-		&& (
-			isIteratorExpression(receiver, context)
-			|| hasPossibleIteratorSource(receiver, context)
-			|| chainEndsWithIteratorToArray(flatMapCallExpression, context)
-		)
+		&& (hasPossibleIteratorSource(receiver, context) || chainEndsWithIteratorToArray(flatMapCallExpression, context))
 	) {
 		return false;
 	}

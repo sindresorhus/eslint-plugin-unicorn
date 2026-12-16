@@ -10,11 +10,11 @@ import {
 } from '../utils/index.js';
 import {createTypeCheckers} from '../utils/type-helpers.js';
 
-const iteratorMethods = [
+const iteratorMethods = new Set([
 	'entries',
 	'keys',
 	'values',
-];
+]);
 
 const iteratorHelperMethods = new Set([
 	'drop',
@@ -109,18 +109,13 @@ const isGlobalIteratorMethodCall = (node, context) =>
 	&& isGlobalIteratorReference(node.callee.object, context)
 	&& iteratorStaticMethods.has(getIteratorPropertyName(node.callee, context));
 
+export const isIteratorFactoryMethod = (name, argumentCount) => name === 'matchAll'
+	? argumentCount <= 1
+	: argumentCount === 0 && iteratorMethods.has(name);
+
 const isIteratorMethodCall = node =>
-	isMethodCall(node, {
-		methods: iteratorMethods,
-		argumentsLength: 0,
-		computed: false,
-	})
-	|| isMethodCall(node, {
-		method: 'matchAll',
-		maximumArguments: 1,
-		allowSpreadElement: true,
-		computed: false,
-	});
+	isMethodCall(node, {computed: false})
+	&& isIteratorFactoryMethod(getPropertyName(node.callee), node.arguments.length);
 
 export const isIteratorHelperMethodCall = (node, computedName) =>
 	isMethodCall(node, {minimumArguments: 1})
