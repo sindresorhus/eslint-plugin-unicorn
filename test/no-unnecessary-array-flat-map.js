@@ -63,6 +63,9 @@ test({
 		'const from = globalThis.Iterator?.from ?? Array.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
 		'function collect(method) { const from = Iterator[method] ?? Array.from; return [...from([1])?.flatMap(value => [value * 2])]; } collect("from");',
 		'const Collection = globalThis.Iterator ?? Array; [...Collection.from([1])?.flatMap(value => [value * 2])];',
+		'let items; [...(items ??= [1].values())?.flatMap(value => [value * 2])];',
+		'let items; [...(items = Iterator.from([1]))?.flatMap(value => [value * 2])];',
+		'[...(0, Iterator.from)([1])?.flatMap(value => [value * 2])];',
 		{
 			name: 'long factory alias chains preserve iterator wrappers without overflowing the stack',
 			code: [
@@ -102,6 +105,9 @@ test({
 		typescript('declare const items: number[] | IteratorObject<number> | undefined; if (!Array.isArray(items)) { items?.flatMap(() => [1]); }'),
 		typescript('type Items = number[] | ArrayIterator<number>; declare const items: Items; if (!Array.isArray(items)) { items.map(Number)?.flatMap(value => [value * 2]); }'),
 		'array?.flatMap(value => value.active ? [value] : []);',
+		'array?.flatMap(() => [new Array(1, 2)]);',
+		'array?.flatMap(() => [condition ? new Map() : []]);',
+		typeAware('declare const maps: Map<string, number>[]; maps.flatMap(map => map.has("a") ? [map] : []);'),
 		'const source = {filter() { return {flatMap(callback) { return callback(1).join(); }}; }}; source?.filter(Boolean)?.flatMap(value => [value + 1]);',
 		'const source = {filter() { return this; }, flatMap(callback) { return callback(1).join(); }}; (source.filter?.(Boolean))?.flatMap(() => [1]);',
 		'const source = {map() { return this; }, flatMap(callback) { return callback(1).join(); }}; source["map"](Number, thisArgument)?.flatMap(value => [value + 1]);',
@@ -139,6 +145,8 @@ test({
 		},
 		...[
 			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
+			['array?.flatMap(entries => [new Map(entries)]);', 'array?.flatMap(entries => new Map(entries));'],
+			['const set = new Set(items); array.flatMap(() => [set]);', 'const set = new Set(items); array.flatMap(() => set);'],
 			['array?.flatMap(function double(value) { return [value * 2]; });', 'array?.flatMap(function double(value) { return value * 2; });'],
 			['numbers?.flatMap(value => value > 1 ? [value * 2] : []);', 'numbers?.flatMap(value => value > 1 ? value * 2 : []);'],
 			['array.filter(Boolean)?.flatMap(value => [{value}]);', 'array.filter(Boolean)?.flatMap(value => ({value}));'],
@@ -148,6 +156,7 @@ test({
 			['array?.flatMap(() => [1]).values().toArray();', 'array?.flatMap(() => 1).values().toArray();'],
 			['Array["from"](items).flatMap(() => [1]);', 'Array["from"](items).flatMap(() => 1);'],
 			['const from = Array.from; from(items)?.flatMap(() => [1]);', 'const from = Array.from; from(items)?.flatMap(() => 1);'],
+			['(Iterator.from, Array.from)(items)?.flatMap(() => [1]);', '(Iterator.from, Array.from)(items)?.flatMap(() => 1);'],
 			['const Collection = Array; Collection.from(items)?.flatMap(() => [1]);', 'const Collection = Array; Collection.from(items)?.flatMap(() => 1);'],
 			['const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => [1]);', 'const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => 1);'],
 			['array["slice"]()?.flatMap(() => [1]);', 'array["slice"]()?.flatMap(() => 1);'],
@@ -160,6 +169,10 @@ test({
 			],
 		].map(([code, output]) => ({code, output, errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}]})),
 		...[
+			[
+				typeAware('declare const keys: string[]; keys.flatMap(key => key ? [new Map([[key, 1]])] : []);'),
+				'declare const keys: string[]; keys.flatMap(key => key ? new Map([[key, 1]]) : []);',
+			],
 			[
 				typescript('declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => [value]);'),
 				'declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => value);',

@@ -79,6 +79,8 @@ const {isTarget: isNonArrayValue} = createTypeCheckers({
 	checkClassHeritage: false,
 	allowNullishInMixedUnion: true,
 	targetTypeNames: new Set(),
+	// A built-in constructor creates a collection, but its structural type alone does not rule out an array.
+	targetConstructorNames: ['Map', 'Set', 'WeakMap', 'WeakSet'],
 	isTargetNode: node => nonArrayExpressionTypes.has(node.type),
 	isTargetTypeAnnotation: node => primitiveTypeAnnotations.has(node?.type),
 	isTargetType: type => type.isLiteral()
@@ -223,7 +225,7 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 // A spread can supply zero arguments.
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
-// The receiver, factory, and constructor can each come from a conditional or a fallback.
+// Follow possible results of the receiver, factory, and constructor expressions without tracking writes.
 function * getPossibleValues(root, context, visitedNodes = new Set()) {
 	const pending = [root];
 	while (pending.length > 0) {
@@ -234,23 +236,23 @@ function * getPossibleValues(root, context, visitedNodes = new Set()) {
 		}
 
 		visitedNodes.add(node);
-		const initializer = getConstVariableInitializer(node, context);
-		yield {expression, node, initializer};
+		const resolvedValue = node.type === 'SequenceExpression' ? node.expressions.at(-1) : getConstVariableInitializer(node, context);
+		yield {expression, node, resolvedValue};
 
-		if (node.type === 'ConditionalExpression') {
+		if (resolvedValue) {
+			pending.push(resolvedValue);
+		} else if (node.type === 'ConditionalExpression') {
 			pending.push(node.alternate, node.consequent);
-		} else if (node.type === 'LogicalExpression') {
+		} else if (node.type === 'LogicalExpression' || node.type === 'AssignmentExpression') {
 			pending.push(node.right, node.left);
-		} else if (initializer) {
-			pending.push(initializer);
 		}
 	}
 }
 
 function hasIncompatibleCallee(call, context, visitedNodes) {
-	return getPossibleValues(call.callee, context).some(({node: callee, initializer}) => {
+	return getPossibleValues(call.callee, context).some(({node: callee, resolvedValue}) => {
 		// Check the factory at the end of each alias chain instead of resolving the chain again at every step.
-		if (initializer) {
+		if (resolvedValue) {
 			return false;
 		}
 

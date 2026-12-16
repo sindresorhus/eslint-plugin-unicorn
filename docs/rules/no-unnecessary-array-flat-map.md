@@ -13,7 +13,7 @@
 
 The rule suggests replacing `.flatMap()` only for simple arrow callbacks. For `array?.flatMap(…)`, it keeps the call and checks for unnecessary array wrappers. It skips optional calls like `array.flatMap?.(…)`.
 
-The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. For example, it keeps `[item]` for the TypeScript type `{name: string}` because an array can also have a `name` property.
+The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. This includes collections created with `new Map()`, `new Set()`, `new WeakMap()`, or `new WeakSet()`. A TypeScript object type alone is insufficient because an array can have extra properties and methods.
 
 The rule skips async callbacks, generators, callbacks with explicit return types, and JSDoc-typed return expressions. It also skips callbacks that reference their own name because a recursive call may need the array.
 
