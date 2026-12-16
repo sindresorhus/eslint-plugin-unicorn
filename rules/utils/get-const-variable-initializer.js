@@ -1,5 +1,4 @@
 import {findVariable} from '@eslint-community/eslint-utils';
-import {hasWriteAfterInitialization} from './scope.js';
 
 /**
 @import {AstNode} from '../ast/ast-node.js';
@@ -43,25 +42,6 @@ export function getVariableInitializerFromDefinition(definition, kind) {
 	return getVariableDeclarator(definition, kind)?.init ?? undefined;
 }
 
-function getVariableWithSingleDefinition(node, context) {
-	if (node.type === 'Identifier') {
-		const variable = findVariable(context.sourceCode.getScope(node), node);
-		if (variable?.defs.length === 1) {
-			return variable;
-		}
-	}
-}
-
-/**
-Get the initializer of a directly bound variable, even if it is later reassigned.
-
-@param {AstNode} node
-@param {{sourceCode: Pick<SourceCode, 'getScope'>}} context
-*/
-export function getVariableInitializer(node, context) {
-	return getVariableInitializerFromDefinition(getVariableWithSingleDefinition(node, context)?.defs[0]);
-}
-
 /**
 Get the declarator of a `const` variable referenced by an identifier, including declarations without an initializer.
 
@@ -71,7 +51,16 @@ Destructured bindings (`const {foo} = bar`) return `undefined`, since the initia
 @param {{sourceCode: Pick<SourceCode, 'getScope'>}} context
 */
 export function getConstVariableDeclarator(node, context) {
-	return getVariableDeclarator(getVariableWithSingleDefinition(node, context)?.defs[0], 'const');
+	if (node.type !== 'Identifier') {
+		return;
+	}
+
+	const variable = findVariable(context.sourceCode.getScope(node), node);
+	if (!variable || variable.defs.length !== 1) {
+		return;
+	}
+
+	return getVariableDeclarator(variable.defs[0], 'const');
 }
 
 /**
@@ -82,18 +71,4 @@ Get the initializer of a `const` variable referenced by an identifier, or `undef
 */
 export default function getConstVariableInitializer(node, context) {
 	return getConstVariableDeclarator(node, context)?.init ?? undefined;
-}
-
-/**
-Get the initializer of a directly bound `let` variable with no subsequent writes.
-
-@param {AstNode} node
-@param {{sourceCode: Pick<SourceCode, 'getScope'>}} context
-*/
-export function getUnmodifiedLetInitializer(node, context) {
-	const variable = getVariableWithSingleDefinition(node, context);
-	const initializer = getVariableInitializerFromDefinition(variable?.defs[0], 'let');
-	if (initializer && !hasWriteAfterInitialization(variable)) {
-		return initializer;
-	}
 }

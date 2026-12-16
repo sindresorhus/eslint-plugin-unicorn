@@ -1,26 +1,16 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
-import {
-	getIteratorPropertyName,
-	isGlobalIteratorReference,
-	isIteratorFactory,
-	isIteratorFactoryMethod,
-	isIteratorHelperMethod,
-	isIteratorOnlyHelper,
-	isIteratorStaticMethod,
-	isIteratorType,
-	unwrapExpression,
-} from './shared/iterator-helpers.js';
+import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
+	getConstVariableInitializer,
 	getEnclosingFunction,
 	getIndexedCollectionType,
 	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
-	getUnmodifiedLetInitializer,
-	getVariableInitializer,
+	getStaticValueForControlFlow,
 	hasCustomMethodSignatures,
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
@@ -31,6 +21,7 @@ import {
 	isTemplateLiteralType,
 	isTypeScriptFile,
 	isUniqueSymbolType,
+	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {
@@ -113,12 +104,7 @@ const typeCheckedReceiverOptions = {
 const getReceiverType = (node, context) => {
 	// Use the type at this call site, after narrowing and declaration merging.
 	const type = getIndexedCollectionType(node, context, typeCheckedReceiverOptions);
-	if (type !== unknown) {
-		return type;
-	}
-
-	const inferredType = getIndexedCollectionType(node, context, receiverTypeOptions);
-	return inferredType === unknown ? getIndexedCollectionType(getUnmodifiedLetInitializer(node, context), context, receiverTypeOptions) : inferredType;
+	return type === unknown ? getIndexedCollectionType(node, context, receiverTypeOptions) : type;
 };
 
 const isTypeScriptVueSfc = sourceCode => {
@@ -232,102 +218,52 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 		: {...problem, fix};
 }
 
-// A spread can supply zero arguments.
-const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
-
-function getResultExpression(node, context) {
-	if (node.type === 'SequenceExpression') {
-		return node.expressions.at(-1);
+function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
+	const node = unwrapChainAndTypeScriptExpression(expression);
+	if (!node || visitedNodes.has(node)) {
+		return false;
 	}
 
-	if (node.type === 'AssignmentExpression' && node.operator === '=') {
-		return node.right;
+	const computedCall = isMethodCall(node, {computed: true});
+	// A zero-argument computed call could be `[Symbol.iterator]()`, even when its key cannot be resolved.
+	if (computedCall && node.arguments.length === 0) {
+		return true;
 	}
 
-	// An initializer is a possible source even when the binding can be reassigned.
-	return getVariableInitializer(node, context);
-}
-
-// Follow possible results of the receiver, factory, and constructor expressions without tracking writes.
-function * getPossibleValues(root, context, visitedNodes = new Set()) {
-	const pending = [root];
-	while (pending.length > 0) {
-		const expression = pending.pop();
-		const node = unwrapExpression(expression);
-		if (visitedNodes.has(node)) {
-			continue;
-		}
-
-		visitedNodes.add(node);
-		const resolvedValue = getResultExpression(node, context);
-		yield {expression, node, resolvedValue};
-
-		if (resolvedValue) {
-			pending.push(resolvedValue);
-		} else if (node.type === 'ConditionalExpression') {
-			pending.push(node.alternate, node.consequent);
-		} else if (node.type === 'LogicalExpression' || node.type === 'AssignmentExpression') {
-			pending.push(node.right, node.left);
-		}
+	visitedNodes.add(node);
+	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
+		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
+		return branches.some(branch =>
+			isIteratorExpression(branch, context) || hasPossibleIteratorSource(branch, context, visitedNodes),
+		);
 	}
+
+	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
+	if (isIteratorHelperMethodCall(node, computedName)) {
+		const {object} = node.callee;
+		return isMethodCall(node, {methods: ['take', 'drop'], computed: false})
+			|| getReceiverType(object, context) === nonTarget
+			|| (computedCall && isIteratorExpression(object, context))
+			|| hasPossibleIteratorSource(object, context, visitedNodes);
+	}
+
+	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
-function hasIncompatibleCallee(call, context, visitedNodes) {
-	return getPossibleValues(call.callee, context).some(({node: callee, resolvedValue}) => {
-		// Check the factory at the end of each alias chain instead of resolving the chain again at every step.
-		if (resolvedValue) {
-			return false;
-		}
-
-		if (callee.type !== 'MemberExpression') {
-			return isIteratorFactory(callee, context);
-		}
-
-		const method = getIteratorPropertyName(callee, context);
-		if (isIteratorHelperMethod(method, call.arguments.length)) {
-			return isIteratorOnlyHelper(method)
-				|| getReceiverType(callee.object, context) === nonTarget
-				|| hasIncompatibleSource(callee.object, context, visitedNodes);
-		}
-
-		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-		return (callee.computed && typeof method !== 'string')
-			|| isIteratorFactoryMethod(method, getMinimumArgumentCount(call))
-			|| (isIteratorStaticMethod(method) && getPossibleValues(callee.object, context).some(({node}) => isGlobalIteratorReference(node, context)));
-	});
-}
-
-function hasIncompatibleSource(receiver, context, visitedNodes = new Set()) {
-	return getPossibleValues(receiver, context, visitedNodes).some(({expression, node}) =>
-		isIteratorType(expression, context, {treatMixedUnionAsTarget: true})
-		|| (node.type === 'CallExpression' && hasIncompatibleCallee(node, context, visitedNodes)),
-	);
-}
-
-function chainUsesIteratorMethod(node, context) {
+function chainUsesIteratorMethod(node) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
-		if (member.type !== 'MemberExpression' || member.object !== expression) {
+		if (member.type !== 'MemberExpression' || member.object !== expression || member.parent.callee !== member) {
 			return false;
 		}
 
-		const callee = getOutermostChainAndTypeScriptExpression(member);
-		node = callee.parent;
-		if (node.type !== 'CallExpression' || node.callee !== callee) {
-			return false;
-		}
-
-		const method = getIteratorPropertyName(member, context);
-		if (method === 'next' || method === 'toArray' || isIteratorOnlyHelper(method)) {
+		node = member.parent;
+		if (isMethodCall(node, {methods: ['next', 'take', 'drop', 'toArray'], computed: false})) {
 			return true;
 		}
 
-		if (member.computed && method === undefined) {
-			continue;
-		}
-
-		if (!isIteratorHelperMethod(method, node.arguments.length)) {
+		if (!isIteratorHelperMethodCall(node)) {
 			return false;
 		}
 	}
@@ -349,9 +285,12 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		return false;
 	}
 
-	// Iterator flatMap requires an iterator or an iterable object, so removing the array wrapper can throw.
-	return receiverType === target
-		|| (!hasIncompatibleSource(receiver, context) && !chainUsesIteratorMethod(flatMapCallExpression, context));
+	// Iterator flatMap requires an iterator or an iterable object, so removing its array wrapper can throw.
+	return receiverType === target || !(
+		isIteratorExpression(receiver, context)
+		|| hasPossibleIteratorSource(receiver, context)
+		|| chainUsesIteratorMethod(flatMapCallExpression)
+	);
 }
 
 // A recursive call can use the returned array before `flatMap` flattens it.

@@ -1,33 +1,33 @@
-import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
+import {findVariable} from '@eslint-community/eslint-utils';
 import {isMethodCall, isNonArrowFunction} from '../ast/index.js';
 import {
 	hasWriteAfterInitialization,
 	getConstVariableInitializer,
-	getStaticValueForControlFlow,
 	isArray,
-	isGlobalIdentifier,
 	isTypeScriptExpressionWrapper,
 } from '../utils/index.js';
 import {createTypeCheckers} from '../utils/type-helpers.js';
 
-const iteratorMethods = new Set([
+const iteratorMethods = [
 	'entries',
 	'keys',
 	'values',
-]);
+];
 
-const sharedArrayAndIteratorMethods = new Set([
+const iteratorHelperMethods = [
+	'drop',
 	'filter',
 	'flatMap',
 	'map',
-]);
+	'take',
+];
 
-const iteratorStaticMethods = new Set([
+const iteratorStaticMethods = [
 	'concat',
 	'from',
 	'zip',
 	'zipKeyed',
-]);
+];
 
 const iteratorTypeNames = new Set([
 	'ArrayIterator',
@@ -41,7 +41,7 @@ const iteratorTypeNames = new Set([
 	'StringIterator',
 ]);
 
-export const {
+const {
 	isTarget: isIteratorType,
 } = createTypeCheckers({
 	allowNullishInMixedUnion: true,
@@ -74,52 +74,62 @@ export const unwrapExpression = node => {
 	return node;
 };
 
-export const getIteratorPropertyName = (node, context) => {
-	if (!node.computed) {
-		return getPropertyName(node) ?? undefined;
-	}
-
-	// Evaluate a constant in its declaration scope, where its references cannot be shadowed by the caller.
-	const key = getConstVariableInitializer(node.property, context) ?? node.property;
-	return getStaticValueForControlFlow(key, context)?.value;
-};
-
-export const isGlobalIteratorReference = (node, context) => {
+const isGlobalIteratorReference = (node, context) => {
 	node = unwrapExpression(node);
 
 	if (node.type === 'Identifier') {
-		return node.name === 'Iterator' && isGlobalIdentifier(node, context);
+		return node.name === 'Iterator' && context.sourceCode.isGlobalReference(node);
 	}
 
-	if (node.type !== 'MemberExpression') {
+	if (
+		node.type !== 'MemberExpression'
+		|| node.optional
+		|| node.computed
+		|| node.property.type !== 'Identifier'
+		|| node.property.name !== 'Iterator'
+	) {
 		return false;
 	}
 
 	const object = unwrapExpression(node.object);
 
-	return object.name === 'globalThis'
-		&& isGlobalIdentifier(object, context)
-		&& getIteratorPropertyName(node, context) === 'Iterator';
+	return object.type === 'Identifier'
+		&& object.name === 'globalThis'
+		&& context.sourceCode.isGlobalReference(object);
 };
 
-export const isIteratorStaticMethod = name => iteratorStaticMethods.has(name);
-
-export const isIteratorFactoryMethod = (name, argumentCount) => name === 'matchAll'
-	? argumentCount <= 1
-	: argumentCount === 0 && iteratorMethods.has(name);
+const isGlobalIteratorMethodCall = (node, context) =>
+	isMethodCall(node, {
+		methods: iteratorStaticMethods,
+		computed: false,
+	})
+	&& isGlobalIteratorReference(node.callee.object, context);
 
 const isIteratorMethodCall = node =>
-	isMethodCall(node, {computed: false})
-	&& isIteratorFactoryMethod(getPropertyName(node.callee), node.arguments.length);
+	isMethodCall(node, {
+		methods: iteratorMethods,
+		argumentsLength: 0,
+		computed: false,
+	})
+	|| isMethodCall(node, {
+		method: 'matchAll',
+		maximumArguments: 1,
+		computed: false,
+	});
 
-export const isIteratorOnlyHelper = name => name === 'take' || name === 'drop';
-
-export const isIteratorHelperMethod = (name, argumentCount) =>
-	argumentCount > 0 && (isIteratorOnlyHelper(name) || sharedArrayAndIteratorMethods.has(name));
+export const isIteratorHelperMethodCall = (node, computedName) =>
+	isMethodCall(node, {
+		methods: iteratorHelperMethods,
+		minimumArguments: 1,
+		computed: false,
+	})
+	|| (
+		iteratorHelperMethods.includes(computedName)
+		&& isMethodCall(node, {minimumArguments: 1, computed: true})
+	);
 
 export const isLazyIteratorHelperCall = (node, context, visitedNodes) =>
-	isMethodCall(node, {computed: false})
-	&& isIteratorHelperMethod(getPropertyName(node.callee), node.arguments.length)
+	isIteratorHelperMethodCall(node)
 	&& isIteratorExpression(node.callee.object, context, visitedNodes);
 
 const nonIteratorNodeTypes = new Set([
@@ -202,23 +212,18 @@ const getImmutableValue = (node, context) => {
 	}
 };
 
-export const isIteratorFactory = (node, context) => {
-	const visitedNodes = new Set();
+const isSynchronousGeneratorFunction = (node, context, visitedNodes) => {
 	while (node) {
 		node = unwrapExpression(node);
-		if (node.type === 'MemberExpression') {
-			return isGlobalIteratorReference(node.object, context) && isIteratorStaticMethod(getIteratorPropertyName(node, context));
-		}
-
-		if (isNonArrowFunction(node)) {
-			return node.generator && !node.async;
-		}
-
 		if (visitedNodes.has(node)) {
 			return false;
 		}
 
 		visitedNodes.add(node);
+		if (isNonArrowFunction(node)) {
+			return node.generator && !node.async;
+		}
+
 		node = getImmutableValue(node, context);
 	}
 
@@ -252,10 +257,15 @@ export function isIteratorExpression(expression, context, visitedNodes = new Set
 	const immutableValue = getImmutableValue(node, context);
 
 	return (
-		(node.type === 'CallExpression' && isIteratorFactory(node.callee, context))
+		isGlobalIteratorMethodCall(node, context)
 		|| isIteratorMethodCall(node)
 		|| isLazyIteratorHelperCall(node, context, visitedNodes)
 		|| (Boolean(immutableValue) && isIteratorExpression(immutableValue, context, visitedNodes))
+		|| (
+			node.type === 'CallExpression'
+			&& !node.optional
+			&& isSynchronousGeneratorFunction(node.callee, context, visitedNodes)
+		)
 		|| isKnownIteratorTypeExpression(expression, context)
 	);
 }

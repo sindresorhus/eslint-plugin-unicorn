@@ -17,9 +17,9 @@ The rule removes `[item]` wrappers from inline returns, including conditional an
 
 The rule skips async callbacks, generators, callbacks with explicit return types, and JSDoc-typed return expressions. It also skips callbacks that reference their own name because a recursive call may need the array.
 
-Iterator `flatMap()` requires the callback to return an iterator or an iterable object. The rule skips known iterators. It checks variable initializers and both branches of conditional and short-circuit expressions like `globalThis.Iterator ?? Array`. It may miss iterators introduced by later assignments or returned by custom functions.
+Iterator `flatMap()` requires an iterator or an iterable object. The rule skips known iterators and checks for iterator methods like `.next()` and `.toArray()`. It may miss iterators created through aliases or custom functions.
 
-The rule skips receivers with a known incompatible type, including one in a union. If the receiver type is unknown, it also skips calls after methods like `filter()` on incompatible receivers, calls with unresolved method names like `source[method](items)`, and chains with iterator methods like `.take()`, `.drop()`, `.next()`, or `.toArray()`. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
+The rule skips receivers with a known incompatible type, including one in a union. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
 
 In TypeScript, including Vue and Svelte scripts, the rule keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
 

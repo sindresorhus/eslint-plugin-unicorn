@@ -78,8 +78,6 @@ export {
 export {
 	default as getConstVariableInitializer,
 	getConstVariableDeclarator,
-	getUnmodifiedLetInitializer,
-	getVariableInitializer,
 	getVariableInitializerFromDefinition,
 } from './get-const-variable-initializer.js';
 export {default as getFunctionFromIdentifier, getFunctionFromDefinition} from './get-function-from-identifier.js';
