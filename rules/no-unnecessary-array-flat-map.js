@@ -266,35 +266,35 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
 // Both the receiver and the function that creates it can come from a conditional or a fallback.
-function * getPossibleValues(expression, context, visitedNodes = new Set()) {
-	const node = unwrapExpression(expression);
-	if (visitedNodes.has(node)) {
-		return;
-	}
-
-	visitedNodes.add(node);
-	yield expression;
-
-	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
-		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
-		for (const branch of branches) {
-			yield * getPossibleValues(branch, context, visitedNodes);
+function * getPossibleValues(root, context, visitedNodes = new Set()) {
+	const pending = [root];
+	while (pending.length > 0) {
+		const expression = pending.pop();
+		const node = unwrapExpression(expression);
+		if (visitedNodes.has(node)) {
+			continue;
 		}
-	}
 
-	const initializer = getConstVariableInitializer(node, context);
-	if (initializer) {
-		yield * getPossibleValues(initializer, context, visitedNodes);
+		visitedNodes.add(node);
+		const initializer = getConstVariableInitializer(node, context);
+		yield {expression, node, initializer};
+
+		if (node.type === 'ConditionalExpression') {
+			pending.push(node.alternate, node.consequent);
+		} else if (node.type === 'LogicalExpression') {
+			pending.push(node.right, node.left);
+		} else if (initializer) {
+			pending.push(initializer);
+		}
 	}
 }
 
-function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
-	return getPossibleValues(expression, context, visitedNodes).some(value => {
-		if (isIteratorType(value, context, {treatMixedUnionAsTarget: true})) {
+function hasIncompatibleSource(receiver, context, visitedNodes = new Set()) {
+	return getPossibleValues(receiver, context, visitedNodes).some(({expression, node}) => {
+		if (isIteratorType(expression, context, {treatMixedUnionAsTarget: true})) {
 			return true;
 		}
 
-		const node = unwrapExpression(value);
 		if (node.type !== 'CallExpression') {
 			return false;
 		}
@@ -303,7 +303,8 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 		if (callee.type === 'MemberExpression') {
 			const method = getIteratorPropertyName(callee, context);
 			if (isIteratorHelperMethod(method, node.arguments.length)) {
-				return hasPossibleIteratorSource(callee.object, context, visitedNodes);
+				return getReceiverType(callee.object, context) === nonTarget
+					|| hasIncompatibleSource(callee.object, context, visitedNodes);
 			}
 
 			// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
@@ -312,7 +313,8 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 			}
 		}
 
-		return getPossibleValues(callee, context).some(factory => isIteratorFactory(factory, context));
+		// Check the factory at the end of each alias chain instead of resolving the chain again at every step.
+		return getPossibleValues(callee, context).some(({node, initializer}) => !initializer && isIteratorFactory(node, context));
 	});
 }
 
@@ -362,14 +364,8 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 	}
 
 	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
-	if (
-		receiverType !== target
-		&& (hasPossibleIteratorSource(receiver, context) || chainEndsWithIteratorToArray(flatMapCallExpression, context))
-	) {
-		return false;
-	}
-
-	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
+	return receiverType === target
+		|| (!hasIncompatibleSource(receiver, context) && !chainEndsWithIteratorToArray(flatMapCallExpression, context));
 }
 
 // A recursive call can use the returned array before `flatMap` flattens it.
