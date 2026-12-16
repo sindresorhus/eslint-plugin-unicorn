@@ -265,45 +265,55 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 // A spread can supply zero arguments.
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
-function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
+// Both the receiver and the function that creates it can come from a conditional or a fallback.
+function * getPossibleValues(expression, context, visitedNodes = new Set()) {
 	const node = unwrapExpression(expression);
 	if (visitedNodes.has(node)) {
-		return false;
+		return;
 	}
 
 	visitedNodes.add(node);
-	if (isIteratorType(expression, context, {treatMixedUnionAsTarget: true})) {
-		return true;
-	}
+	yield expression;
 
 	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
 		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
-		return branches.some(branch => hasPossibleIteratorSource(branch, context, visitedNodes));
+		for (const branch of branches) {
+			yield * getPossibleValues(branch, context, visitedNodes);
+		}
 	}
 
 	const initializer = getConstVariableInitializer(node, context);
 	if (initializer) {
-		return hasPossibleIteratorSource(initializer, context, visitedNodes);
+		yield * getPossibleValues(initializer, context, visitedNodes);
 	}
+}
 
-	if (node.type !== 'CallExpression') {
-		return false;
-	}
-
-	const callee = unwrapExpression(node.callee);
-	if (callee.type === 'MemberExpression') {
-		const method = getIteratorPropertyName(callee, context);
-		if (isIteratorHelperMethod(method, node.arguments.length)) {
-			return hasPossibleIteratorSource(callee.object, context, visitedNodes);
-		}
-
-		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-		if ((callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
+function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
+	return getPossibleValues(expression, context, visitedNodes).some(value => {
+		if (isIteratorType(value, context, {treatMixedUnionAsTarget: true})) {
 			return true;
 		}
-	}
 
-	return isIteratorFactory(callee, context);
+		const node = unwrapExpression(value);
+		if (node.type !== 'CallExpression') {
+			return false;
+		}
+
+		const callee = unwrapExpression(node.callee);
+		if (callee.type === 'MemberExpression') {
+			const method = getIteratorPropertyName(callee, context);
+			if (isIteratorHelperMethod(method, node.arguments.length)) {
+				return hasPossibleIteratorSource(callee.object, context, visitedNodes);
+			}
+
+			// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
+			if ((callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
+				return true;
+			}
+		}
+
+		return getPossibleValues(callee, context).some(factory => isIteratorFactory(factory, context));
+	});
 }
 
 function chainEndsWithIteratorToArray(node, context) {

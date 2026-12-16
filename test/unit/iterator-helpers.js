@@ -50,6 +50,7 @@ for (const [expected, cases] of [
 		'const name = "Array"; const key = name; { const name = "Iterator"; inspect(globalThis[key].from(items)); }',
 		'const Iterator = {from: items => items}; inspect(Iterator["from"](items));',
 		'const from = Array.from; inspect(from(items));',
+		'const from = globalThis.Iterator?.from ?? Array.from; inspect(from(items));',
 		'inspect(globalThis[unknown].from(items));',
 		'inspect(Iterator[unknown](items));',
 	]],

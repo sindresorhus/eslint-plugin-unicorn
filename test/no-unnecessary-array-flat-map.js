@@ -60,6 +60,10 @@ test({
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
 		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
 		'const from = Iterator.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
+		'const from = globalThis.Iterator?.from ?? Array.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
+		'/** @type {any} */ const from = globalThis.Iterator?.from ?? Array.from; from(items)?.flatMap(() => [1]);',
+		typescript('const from: (items: number[]) => IteratorObject<number> = Iterator.from; from([1])?.flatMap(value => [value * 2]);'),
+		'function* generate() { yield 1; } const create = condition ? Array.of : generate; [...create().flatMap(() => [1])];',
 		{
 			code: '[...Iterator.from([1])?.flatMap(value => [value * 2])];',
 			languageOptions: {ecmaVersion: 2024, globals: {Iterator: 'off'}},
@@ -130,6 +134,7 @@ test({
 			['array?.flatMap(() => [1]).values().toArray();', 'array?.flatMap(() => 1).values().toArray();'],
 			['Array["from"](items).flatMap(() => [1]);', 'Array["from"](items).flatMap(() => 1);'],
 			['const from = Array.from; from(items)?.flatMap(() => [1]);', 'const from = Array.from; from(items)?.flatMap(() => 1);'],
+			['const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => [1]);', 'const create = condition ? Array.from : Array.of; create(items)?.flatMap(() => 1);'],
 			['array["slice"]()?.flatMap(() => [1]);', 'array["slice"]()?.flatMap(() => 1);'],
 			['(array?.slice)()?.flatMap(() => [1]);', '(array?.slice)()?.flatMap(() => 1);'],
 			['Object["values"](record)?.flatMap(() => [1]);', 'Object["values"](record)?.flatMap(() => 1);'],
