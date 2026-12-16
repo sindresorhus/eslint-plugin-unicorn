@@ -1,4 +1,4 @@
-import {hasSideEffect} from '@eslint-community/eslint-utils';
+import {findVariable, hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
 import {
 	getIteratorPropertyName,
@@ -12,13 +12,13 @@ import {
 } from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
-	getConstVariableInitializer,
 	getEnclosingFunction,
 	getIndexedCollectionType,
 	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
+	getVariableInitializerFromDefinition,
 	hasCustomMethodSignatures,
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
@@ -225,6 +225,26 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 // A spread can supply zero arguments.
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
+const isIteratorOnlyHelper = method => method === 'take' || method === 'drop';
+
+function getResultExpression(node, {sourceCode}) {
+	if (node.type === 'SequenceExpression') {
+		return node.expressions.at(-1);
+	}
+
+	if (node.type === 'AssignmentExpression' && node.operator === '=') {
+		return node.right;
+	}
+
+	// An initializer is a possible source even when the binding can be reassigned.
+	if (node.type === 'Identifier') {
+		const variable = findVariable(sourceCode.getScope(node), node);
+		if (variable?.defs.length === 1) {
+			return getVariableInitializerFromDefinition(variable.defs[0]);
+		}
+	}
+}
+
 // Follow possible results of the receiver, factory, and constructor expressions without tracking writes.
 function * getPossibleValues(root, context, visitedNodes = new Set()) {
 	const pending = [root];
@@ -236,7 +256,7 @@ function * getPossibleValues(root, context, visitedNodes = new Set()) {
 		}
 
 		visitedNodes.add(node);
-		const resolvedValue = node.type === 'SequenceExpression' ? node.expressions.at(-1) : getConstVariableInitializer(node, context);
+		const resolvedValue = getResultExpression(node, context);
 		yield {expression, node, resolvedValue};
 
 		if (resolvedValue) {
@@ -262,7 +282,8 @@ function hasIncompatibleCallee(call, context, visitedNodes) {
 
 		const method = getIteratorPropertyName(callee, context);
 		if (isIteratorHelperMethod(method, call.arguments.length)) {
-			return getReceiverType(callee.object, context) === nonTarget
+			return isIteratorOnlyHelper(method)
+				|| getReceiverType(callee.object, context) === nonTarget
 				|| hasIncompatibleSource(callee.object, context, visitedNodes);
 		}
 
@@ -280,7 +301,7 @@ function hasIncompatibleSource(receiver, context, visitedNodes = new Set()) {
 	);
 }
 
-function chainEndsWithIteratorToArray(node, context) {
+function chainUsesIteratorMethod(node, context) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
@@ -295,8 +316,8 @@ function chainEndsWithIteratorToArray(node, context) {
 		}
 
 		const method = getIteratorPropertyName(member, context);
-		if (method === 'toArray') {
-			return getMinimumArgumentCount(node) === 0;
+		if (method === 'next' || method === 'toArray' || isIteratorOnlyHelper(method)) {
+			return true;
 		}
 
 		if (member.computed && method === undefined) {
@@ -327,7 +348,7 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 
 	// Iterator flatMap requires an iterator or an iterable object, so removing the array wrapper can throw.
 	return receiverType === target
-		|| (!hasIncompatibleSource(receiver, context) && !chainEndsWithIteratorToArray(flatMapCallExpression, context));
+		|| (!hasIncompatibleSource(receiver, context) && !chainUsesIteratorMethod(flatMapCallExpression, context));
 }
 
 // A recursive call can use the returned array before `flatMap` flattens it.
