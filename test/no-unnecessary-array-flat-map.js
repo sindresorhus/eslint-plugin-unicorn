@@ -41,7 +41,7 @@ const conditionalNarrowing = outdent`
 
 test({
 	valid: [
-		'Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; }).toArray();',
+		'[...Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; })];',
 		'const method = Symbol.iterator; const alias = method; { const method = "values"; [1, 2][alias]().flatMap(function (value) { return [value * 2]; }).toArray(); }',
 		'const values = condition ? Iterator.from([1]) : [2]; const result = [...values.flatMap((value, index) => [value + index])];',
 		'const values = condition ? Iterator.from([1]) : undefined; const result = [...(values ?? []).flatMap((value, index) => [value + index])];',
@@ -71,6 +71,8 @@ test({
 		'function* values() { yield 1; } values().flatMap(value => { return [value * 2]; }).toArray();',
 		'function* values() { yield 1; } [...values?.()?.flatMap(value => [value * 2])];',
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
+		typescript('declare const items: number[] | IteratorObject<number> | undefined; if (!Array.isArray(items)) { items?.flatMap(() => [1]); }'),
+		typescript('type Items = number[] | ArrayIterator<number>; declare const items: Items; if (!Array.isArray(items)) { items.map(Number)?.flatMap(value => [value * 2]); }'),
 		'array?.flatMap(value => value.active ? [value] : []);',
 		typescript('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
 		typeAware('declare const values: number[][] | undefined; values?.flatMap(value => value.length ? [value] : []);'),
@@ -94,67 +96,44 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
-		{
-			code: 'array?.flatMap(() => [1]);',
-			output: 'array?.flatMap(() => 1);',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			code: 'numbers?.flatMap(value => value > 1 ? [value * 2] : []);',
-			output: 'numbers?.flatMap(value => value > 1 ? value * 2 : []);',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			code: 'array?.flatMap(value => [value * 2])["map"](String).join(",");',
-			output: 'array?.flatMap(value => value * 2)["map"](String).join(",");',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			code: 'Array["from"](items).flatMap(() => [1]);',
-			output: 'Array["from"](items).flatMap(() => 1);',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			code: 'array[`slice`](1)?.flatMap(value => [value * 2]);',
-			output: 'array[`slice`](1)?.flatMap(value => value * 2);',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			code: 'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => [1]); }',
-			output: 'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => 1); }',
-			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
-		},
-		{
-			...typescript('declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => [value]);'),
-			errors: [{
-				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
-				suggestions: [{
-					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
-					output: 'declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => value);',
-				}],
-			}],
-		},
-		{
-			...typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? [value * 2] : []);'),
-			errors: [{
-				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
-				suggestions: [{
-					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
-					output: 'declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? value * 2 : []);',
-				}],
-			}],
-		},
 		...[
-			'declare const numbers: number[] | undefined; numbers',
-			'declare const source: Record<string, (size: number) => number[] | undefined>; declare const method: string; source[method](1)',
-		].map(prefix => ({
-			...typeAware(`${prefix}?.flatMap(value => [value]);`),
+			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
+			['numbers?.flatMap(value => value > 1 ? [value * 2] : []);', 'numbers?.flatMap(value => value > 1 ? value * 2 : []);'],
+			['array.filter(Boolean)?.flatMap(value => [{value}]);', 'array.filter(Boolean)?.flatMap(value => ({value}));'],
+			['array?.flatMap(value => [value * 2])["map"](String).join(",");', 'array?.flatMap(value => value * 2)["map"](String).join(",");'],
+			['Array["from"](items).flatMap(() => [1]);', 'Array["from"](items).flatMap(() => 1);'],
+			['array[`slice`](1)?.flatMap(value => [value * 2]);', 'array[`slice`](1)?.flatMap(value => value * 2);'],
+			[
+				'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => [1]); }',
+				'const name = "slice"; const key = name; { const name = "matchAll"; array[key](1).flatMap(() => 1); }',
+			],
+		].map(([code, output]) => ({code, output, errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}]})),
+		...[
+			[
+				typescript('declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => [value]);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => value);',
+			],
+			[
+				typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? [value * 2] : []);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? value * 2 : []);',
+			],
+			[
+				typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap(value => value);',
+			],
+			[
+				typeAware('declare const items: number[] | IteratorObject<number>; if (Array.isArray(items)) { items?.flatMap(() => [1]); }'),
+				'declare const items: number[] | IteratorObject<number>; if (Array.isArray(items)) { items?.flatMap(() => 1); }',
+			],
+			[
+				typeAware('declare const source: Record<string, (size: number) => number[] | undefined>; declare const method: string; source[method](1)?.flatMap(value => [value]);'),
+				'declare const source: Record<string, (size: number) => number[] | undefined>; declare const method: string; source[method](1)?.flatMap(value => value);',
+			],
+		].map(([testCase, output]) => ({
+			...testCase,
 			errors: [{
 				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
-				suggestions: [{
-					messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion',
-					output: `${prefix}?.flatMap(value => value);`,
-				}],
+				suggestions: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion', output}],
 			}],
 		})),
 		{

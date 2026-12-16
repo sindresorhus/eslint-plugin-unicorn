@@ -43,7 +43,7 @@ const iteratorTypeNames = new Set([
 	'StringIterator',
 ]);
 
-const {
+export const {
 	isTarget: isIteratorType,
 } = createTypeCheckers({
 	allowNullishInMixedUnion: true,

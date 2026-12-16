@@ -1,6 +1,11 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
-import {getIteratorPropertyName, isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
+import {
+	getIteratorPropertyName,
+	isIteratorExpression,
+	isIteratorHelperMethodCall,
+	isIteratorType,
+} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
@@ -300,6 +305,10 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 	}
 
 	visitedNodes.add(node);
+	if (isIteratorType(expression, context, {treatMixedUnionAsTarget: true})) {
+		return true;
+	}
+
 	if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
 		const branches = node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [node.left, node.right];
 		return branches.some(branch =>
