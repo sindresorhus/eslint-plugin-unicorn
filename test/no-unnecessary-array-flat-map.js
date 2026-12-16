@@ -112,6 +112,14 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: 'array?.flatMap(value => [value * 2] ? [1] : [2]);',
+			output: 'array?.flatMap(value => [value * 2] ? 1 : 2);',
+			errors: [
+				{messageId: 'no-unnecessary-array-flat-map/array-wrapper'},
+				{messageId: 'no-unnecessary-array-flat-map/array-wrapper'},
+			],
+		},
 		...[
 			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
 			['array?.flatMap(function double(value) { return [value * 2]; });', 'array?.flatMap(function double(value) { return value * 2; });'],
@@ -143,6 +151,10 @@ test({
 			[
 				typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
 				'declare const numbers: number[] | undefined; numbers?.flatMap(value => value);',
+			],
+			[
+				typeAware('declare const values: (number | number[])[] | undefined; values?.flatMap<number | number[]>(value => Array.isArray(value) ? [value] : value > 0 ? [value] : []);'),
+				'declare const values: (number | number[])[] | undefined; values?.flatMap<number | number[]>(value => Array.isArray(value) ? [value] : value > 0 ? value : []);',
 			],
 			[
 				typeAware('declare const items: number[] | IteratorObject<number>; if (Array.isArray(items)) { items?.flatMap(() => [1]); }'),
