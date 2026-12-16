@@ -76,7 +76,7 @@ export const unwrapExpression = node => {
 	return node;
 };
 
-const getIteratorPropertyName = (node, context) => {
+export const getIteratorPropertyName = (node, context) => {
 	if (!node.computed) {
 		return getPropertyName(node) ?? undefined;
 	}

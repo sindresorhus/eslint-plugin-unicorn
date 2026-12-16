@@ -74,13 +74,13 @@ const values = array.flatMap(() => Math.random() ? 1 : [2, 3]);
 ```
 
 ```ts
-declare const value: string;
+declare const numbers: number[] | undefined;
 
 // ❌
-array.flatMap(() => condition ? [value] : []);
+numbers?.flatMap(value => value > 1 ? [value * 2] : []);
 
 // ✅
-array.flatMap(() => condition ? value : []);
+numbers?.flatMap(value => value > 1 ? value * 2 : []);
 ```
 
 ## Related rules

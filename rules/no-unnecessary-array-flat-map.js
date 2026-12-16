@@ -1,6 +1,6 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
-import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
+import {getIteratorPropertyName, isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
@@ -9,7 +9,6 @@ import {
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
-	getStaticValueForControlFlow,
 	hasCustomMethodSignatures,
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
@@ -309,15 +308,19 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 	}
 
 	const computedCall = isMethodCall(node, {computed: true});
-	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
+	const computedName = computedCall ? getIteratorPropertyName(node.callee, context) : undefined;
 	if (isIteratorHelperMethodCall(node, computedName)) {
 		const {object} = node.callee;
 		return (computedCall && isIteratorExpression(object, context))
 			|| hasPossibleIteratorSource(object, context, visitedNodes);
 	}
 
-	// Other computed calls could be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-	return computedCall || hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
+	// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
+	if (computedCall) {
+		return node.arguments.length === 0 || typeof computedName !== 'string' || computedName === 'matchAll';
+	}
+
+	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
 function chainEndsWithIteratorToArray(node) {
