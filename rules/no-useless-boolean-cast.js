@@ -105,26 +105,23 @@ function getTypeCheckedEdit(callback, argument, canChangePredicate, context) {
 	const {parserServices} = context.sourceCode;
 	return withTypeInformation(callback.parent, context, ({checker}) => {
 		const typeScriptCallback = parserServices.esTreeNodeToTSNodeMap.get(callback);
+		// Check the selected overload because TypeScript can infer a predicate even for callbacks passed to `some()`.
 		const signatures = checker.getContextualType(typeScriptCallback)?.getCallSignatures();
 		if (!signatures?.length) {
 			return;
 		}
 
 		const argumentType = parserServices.getTypeAtLocation(argument);
-		const booleanType = checker.getBooleanType();
-		let edit = canChangePredicate && argumentType === booleanType ? 'suggest' : 'fix';
-		for (const signature of signatures) {
-			if (checker.getTypePredicateOfSignature(signature)) {
-				// Predicate inference can depend on both the intrinsic boolean type and the control flow before the return.
-				if (argumentType !== booleanType || !getFunctionReturnExpression(callback)) {
-					edit = 'suggest';
-				}
-			} else if (!checker.isTypeAssignableTo(argumentType, checker.getReturnTypeOfSignature(signature))) {
-				return 'keep';
-			}
+		// TypeScript requires the intrinsic `boolean` type to infer a predicate. Assignability alone is insufficient.
+		const isBooleanArgument = argumentType === checker.getBooleanType();
+		const canRemoveCast = signatures.every(signature => checker.getTypePredicateOfSignature(signature)
+			? isBooleanArgument && !canChangePredicate
+			: checker.isTypeAssignableTo(argumentType, checker.getReturnTypeOfSignature(signature)));
+		if (!canRemoveCast) {
+			return 'keep';
 		}
 
-		return edit;
+		return canChangePredicate && isBooleanArgument ? 'suggest' : 'fix';
 	});
 }
 

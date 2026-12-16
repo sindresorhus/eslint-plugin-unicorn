@@ -11,9 +11,11 @@
 
 Array predicates already test truthiness. The rule checks `Boolean()` and `!!` in inline first-argument callbacks on arrays and typed arrays.
 
-It keeps `Boolean()` calls with type arguments, casts of optional-chain results, and casts with JSDoc `@type` or `@satisfies` on the cast or callback. With [type information](https://typescript-eslint.io/getting-started/typed-linting/), it skips custom signatures and operands that may be `null`, `undefined`, or `void`.
+It keeps `Boolean()` calls with type arguments, casts of optional-chain results, and casts with JSDoc `@type` or `@satisfies` on the cast or callback.
 
-Explicit return annotations, including `@returns` in JavaScript, require a known boolean operand. The rule suggests edits when narrowing might change. In typed code without type information, removing a cast from a non-boolean `find` or `findIndex` return requires a known standard array.
+With [type information](https://typescript-eslint.io/getting-started/typed-linting/), it skips custom signatures, possibly nullish or `void` operands, and casts needed for narrowing. For example, `bits.filter(value => !!value)` narrows `(0 | 1)[]` to `1[]`.
+
+Explicit return annotations, including `@returns` in JavaScript, require a known boolean operand. Without type information, typed `find` and `findIndex` callbacks also require one unless the receiver is a known standard array.
 
 ## Examples
 
