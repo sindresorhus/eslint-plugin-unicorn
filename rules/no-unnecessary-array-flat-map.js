@@ -2,10 +2,11 @@ import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
 import {
 	getIteratorPropertyName,
-	isIteratorExpression,
+	isIteratorFactory,
 	isIteratorFactoryMethod,
 	isIteratorHelperMethod,
 	isIteratorType,
+	unwrapExpression,
 } from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
@@ -26,7 +27,6 @@ import {
 	isTypeScriptFile,
 	isUniqueSymbolType,
 	getMemberExpressionObjectText,
-	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
 import {
@@ -303,8 +303,8 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callba
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
 function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
-	const node = unwrapChainAndTypeScriptExpression(expression);
-	if (!node || visitedNodes.has(node)) {
+	const node = unwrapExpression(expression);
+	if (visitedNodes.has(node)) {
 		return false;
 	}
 
@@ -323,27 +323,37 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 		return hasPossibleIteratorSource(initializer, context, visitedNodes);
 	}
 
-	if (isMethodCall(node)) {
-		const method = getIteratorPropertyName(node.callee, context);
+	if (node.type !== 'CallExpression') {
+		return false;
+	}
+
+	const callee = unwrapExpression(node.callee);
+	if (callee.type === 'MemberExpression') {
+		const method = getIteratorPropertyName(callee, context);
 		if (isIteratorHelperMethod(method, node.arguments.length)) {
-			return hasPossibleIteratorSource(node.callee.object, context, visitedNodes);
+			return hasPossibleIteratorSource(callee.object, context, visitedNodes);
 		}
 
 		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
-		if ((node.callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
+		if ((callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
 			return true;
 		}
 	}
 
-	return isIteratorExpression(expression, context);
+	return isIteratorFactory(callee, context);
 }
 
 function chainEndsWithIteratorToArray(node, context) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
-		node = member.parent;
-		if (!isMethodCall(node) || node.callee !== member || member.object !== expression) {
+		if (member.type !== 'MemberExpression' || member.object !== expression) {
+			return false;
+		}
+
+		const callee = getOutermostChainAndTypeScriptExpression(member);
+		node = callee.parent;
+		if (node.type !== 'CallExpression' || node.callee !== callee) {
 			return false;
 		}
 
