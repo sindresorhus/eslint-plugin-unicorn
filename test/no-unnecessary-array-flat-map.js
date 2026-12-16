@@ -59,6 +59,7 @@ test({
 		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
 		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
+		'const from = Iterator.from; [...from([1, 2])?.flatMap(value => [value * 2])];',
 		{
 			code: '[...Iterator.from([1])?.flatMap(value => [value * 2])];',
 			languageOptions: {ecmaVersion: 2024, globals: {Iterator: 'off'}},
@@ -87,6 +88,8 @@ test({
 		typescript('declare const items: number[] | IteratorObject<number> | undefined; if (!Array.isArray(items)) { items?.flatMap(() => [1]); }'),
 		typescript('type Items = number[] | ArrayIterator<number>; declare const items: Items; if (!Array.isArray(items)) { items.map(Number)?.flatMap(value => [value * 2]); }'),
 		'array?.flatMap(value => value.active ? [value] : []);',
+		'[1]?.flatMap(function expand(value) { return value ? [...expand(value - 1), value] : [0]; });',
+		'array.flatMap(function expand(value) { if (value.children) { return value.children.map(child => expand(child).join()); } return [value.id * 2]; });',
 		typescript('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
 		typeAware('declare const values: number[][] | undefined; values?.flatMap(value => value.length ? [value] : []);'),
 		typeAware(outdent`
@@ -111,12 +114,14 @@ test({
 	invalid: [
 		...[
 			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
+			['array?.flatMap(function double(value) { return [value * 2]; });', 'array?.flatMap(function double(value) { return value * 2; });'],
 			['numbers?.flatMap(value => value > 1 ? [value * 2] : []);', 'numbers?.flatMap(value => value > 1 ? value * 2 : []);'],
 			['array.filter(Boolean)?.flatMap(value => [{value}]);', 'array.filter(Boolean)?.flatMap(value => ({value}));'],
 			['array?.flatMap(value => [value * 2])["map"](String).join(",");', 'array?.flatMap(value => value * 2)["map"](String).join(",");'],
 			['array?.flatMap(() => [1])[method](String).join(",");', 'array?.flatMap(() => 1)[method](String).join(",");'],
 			['array?.flatMap(() => [1]).values().toArray();', 'array?.flatMap(() => 1).values().toArray();'],
 			['Array["from"](items).flatMap(() => [1]);', 'Array["from"](items).flatMap(() => 1);'],
+			['const from = Array.from; from(items)?.flatMap(() => [1]);', 'const from = Array.from; from(items)?.flatMap(() => 1);'],
 			['array["slice"]()?.flatMap(() => [1]);', 'array["slice"]()?.flatMap(() => 1);'],
 			['(array?.slice)()?.flatMap(() => [1]);', '(array?.slice)()?.flatMap(() => 1);'],
 			['Object["values"](record)?.flatMap(() => [1]);', 'Object["values"](record)?.flatMap(() => 1);'],

@@ -15,7 +15,7 @@ The rule suggests replacing `.flatMap()` only for simple arrow callbacks. For `a
 
 The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. For example, it keeps `[item]` for the TypeScript type `{name: string}` because an array can also have a `name` property.
 
-The rule skips async callbacks, generators, explicit return types, and JSDoc-typed return expressions.
+The rule skips async callbacks, generators, callbacks with explicit return types, and JSDoc-typed return expressions. It also skips callbacks that reference their own name because a recursive call may need the array.
 
 Iterator `flatMap()` requires iterable results. The rule skips known iterators, even in conditional or short-circuit branches. When the receiver type is unknown, it also skips calls with unresolved method names like `source[method](items)` and chains ending in `.toArray()`. It may miss iterators returned by custom methods.
 

@@ -11,6 +11,7 @@ import {
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
+	getEnclosingFunction,
 	getIndexedCollectionType,
 	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
@@ -154,7 +155,7 @@ function getReturnedArrayElement(node, context, isTypeScript) {
 
 		const {parent} = returnedExpression;
 		if (parent.type !== 'ConditionalExpression' || parent.test === returnedExpression) {
-			return {element: node.elements[0], returnedExpression};
+			return {element: node.elements[0], parent};
 		}
 
 		returnedExpression = parent;
@@ -417,19 +418,19 @@ function getProblem(flatMapCallExpression, context, typeOptions) {
 	return getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context);
 }
 
+// A recursive call can use the returned array before `flatMap` flattens it.
+const hasSelfReference = (callback, {sourceCode}) =>
+	Boolean(callback.id)
+	&& sourceCode.getDeclaredVariables(callback).some(variable => variable.identifiers.includes(callback.id) && variable.references.length > 0);
+
 function getArrayWrapperProblem(node, context, typeOptions) {
 	const result = getReturnedArrayElement(node, context, typeOptions.isTypeScript);
 	if (!result) {
 		return;
 	}
 
-	const {element, returnedExpression} = result;
-	let callback = returnedExpression.parent;
-	if (callback.type === 'ReturnStatement') {
-		while (callback && !isFunction(callback)) {
-			callback = callback.parent;
-		}
-	}
+	const {element, parent} = result;
+	const callback = parent.type === 'ReturnStatement' ? getEnclosingFunction(parent) : parent;
 
 	if (
 		!callback
@@ -438,6 +439,7 @@ function getArrayWrapperProblem(node, context, typeOptions) {
 		|| callback.generator
 		|| callback.parent.type !== 'CallExpression'
 		|| callback.parent.arguments[0] !== callback
+		|| hasSelfReference(callback, context)
 		|| hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)
 		|| !isSupportedFlatMapCall(callback.parent, context)
 		|| getMethodReplacement(callback, context, typeOptions)

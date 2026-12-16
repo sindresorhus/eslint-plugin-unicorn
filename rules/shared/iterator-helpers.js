@@ -199,28 +199,28 @@ const getImmutableValue = (node, context) => {
 	}
 };
 
-const isSynchronousGeneratorFunction = (node, context) => {
+export const isIteratorFactory = (node, context) => {
 	const visitedNodes = new Set();
 	while (node) {
 		node = unwrapExpression(node);
+		if (node.type === 'MemberExpression') {
+			return isGlobalIteratorReference(node.object, context) && iteratorStaticMethods.has(getIteratorPropertyName(node, context));
+		}
+
+		if (isNonArrowFunction(node)) {
+			return node.generator && !node.async;
+		}
+
 		if (visitedNodes.has(node)) {
 			return false;
 		}
 
 		visitedNodes.add(node);
-		if (isNonArrowFunction(node)) {
-			return node.generator && !node.async;
-		}
-
 		node = getImmutableValue(node, context);
 	}
 
 	return false;
 };
-
-export const isIteratorFactory = (callee, context) => callee.type === 'MemberExpression'
-	? isGlobalIteratorReference(callee.object, context) && iteratorStaticMethods.has(getIteratorPropertyName(callee, context))
-	: isSynchronousGeneratorFunction(callee, context);
 
 const isKnownIteratorTypeExpression = (node, context) => {
 	if (isArray(node, context)) {
@@ -249,7 +249,7 @@ export function isIteratorExpression(expression, context, visitedNodes = new Set
 	const immutableValue = getImmutableValue(node, context);
 
 	return (
-		(node.type === 'CallExpression' && isIteratorFactory(unwrapExpression(node.callee), context))
+		(node.type === 'CallExpression' && isIteratorFactory(node.callee, context))
 		|| isIteratorMethodCall(node)
 		|| isLazyIteratorHelperCall(node, context, visitedNodes)
 		|| (Boolean(immutableValue) && isIteratorExpression(immutableValue, context, visitedNodes))
