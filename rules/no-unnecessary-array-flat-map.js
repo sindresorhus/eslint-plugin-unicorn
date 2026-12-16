@@ -323,7 +323,7 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
-function chainEndsWithIteratorToArray(node) {
+function chainEndsWithIteratorToArray(node, context) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
@@ -332,11 +332,12 @@ function chainEndsWithIteratorToArray(node) {
 		}
 
 		node = member.parent;
-		if (isMethodCall(node, {method: 'toArray', argumentsLength: 0, computed: false})) {
+		const method = getIteratorPropertyName(member, context);
+		if (method === 'toArray' && isMethodCall(node, {argumentsLength: 0})) {
 			return true;
 		}
 
-		if (!isIteratorHelperMethodCall(node)) {
+		if (!isIteratorHelperMethodCall(node, method)) {
 			return false;
 		}
 	}
@@ -364,7 +365,7 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		&& (
 			isIteratorExpression(receiver, context)
 			|| hasPossibleIteratorSource(receiver, context)
-			|| chainEndsWithIteratorToArray(flatMapCallExpression)
+			|| chainEndsWithIteratorToArray(flatMapCallExpression, context)
 		)
 	) {
 		return false;

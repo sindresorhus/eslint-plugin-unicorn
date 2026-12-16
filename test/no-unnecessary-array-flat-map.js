@@ -49,6 +49,8 @@ test({
 		'[1, 2][Symbol.iterator]().flatMap(function (value) { return [value * 2]; }).toArray();',
 		'const method = Symbol.iterator; const iterator = [1, 2][method](); iterator.flatMap(value => [value * 2]);',
 		'iterator.flatMap(function (value) { return [value * 2]; }).filter(Boolean).map(value => value).toArray();',
+		'iterator?.flatMap(value => [value * 2])["map"](Number).toArray();',
+		'iterator?.flatMap(value => [value * 2])[`toArray`]();',
 		typescript('([1, 2][Symbol.iterator]()!).map(value => value).flatMap(value => [value * 2]);'),
 		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
@@ -94,6 +96,11 @@ test({
 		{
 			code: 'numbers?.flatMap(value => value > 1 ? [value * 2] : []);',
 			output: 'numbers?.flatMap(value => value > 1 ? value * 2 : []);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
+		},
+		{
+			code: 'array?.flatMap(value => [value * 2])["map"](String).join(",");',
+			output: 'array?.flatMap(value => value * 2)["map"](String).join(",");',
 			errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}],
 		},
 		{

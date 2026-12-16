@@ -16,13 +16,13 @@ const iteratorMethods = [
 	'values',
 ];
 
-const iteratorHelperMethods = [
+const iteratorHelperMethods = new Set([
 	'drop',
 	'filter',
 	'flatMap',
 	'map',
 	'take',
-];
+]);
 
 const iteratorStaticMethods = new Set([
 	'concat',
@@ -123,15 +123,8 @@ const isIteratorMethodCall = node =>
 	});
 
 export const isIteratorHelperMethodCall = (node, computedName) =>
-	isMethodCall(node, {
-		methods: iteratorHelperMethods,
-		minimumArguments: 1,
-		computed: false,
-	})
-	|| (
-		iteratorHelperMethods.includes(computedName)
-		&& isMethodCall(node, {minimumArguments: 1, computed: true})
-	);
+	isMethodCall(node, {minimumArguments: 1})
+	&& iteratorHelperMethods.has(node.callee.computed ? computedName : getPropertyName(node.callee));
 
 export const isLazyIteratorHelperCall = (node, context, visitedNodes) =>
 	isIteratorHelperMethodCall(node)
