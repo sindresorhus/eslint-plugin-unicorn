@@ -752,7 +752,6 @@ test({
 		},
 		{
 			code: 'array.flatMap(value => value.active ? [(/* keep */ value)] : []);',
-			output: null,
 			errors: 1,
 		},
 		{
