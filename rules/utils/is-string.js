@@ -1,4 +1,3 @@
-import {findVariable} from '@eslint-community/eslint-utils';
 import {
 	getStaticStringValue,
 	isMemberExpression,
@@ -9,7 +8,7 @@ import {isFunctionCall, isStaticProperties} from './type-check.js';
 import {isIndexedCollection} from './is-array.js';
 import {isRegExp} from './is-reg-exp.js';
 import {getStaticValueForControlFlow} from './get-static-value.js';
-import {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
+import {getUnmodifiedLetInitializer} from './get-const-variable-initializer.js';
 import {
 	createBuiltinTypeCheckers,
 	createTypeCheckers,
@@ -17,7 +16,6 @@ import {
 	target,
 	unknown,
 } from './type-helpers.js';
-import {hasWriteAfterInitialization} from './scope.js';
 
 // `String(…)`
 const isStringCall = node => isFunctionCall(node, 'String');
@@ -92,22 +90,6 @@ const isStringTypeAnnotation = node => {
 
 const getStaticType = value =>
 	typeof value === 'string' ? target : unknown;
-
-const getUnmodifiedLetInitializer = (node, context) => {
-	if (node.type !== 'Identifier') {
-		return;
-	}
-
-	const variable = findVariable(context.sourceCode.getScope(node), node);
-	if (!variable || variable.defs.length !== 1) {
-		return;
-	}
-
-	const initializer = getVariableInitializerFromDefinition(variable.defs[0], 'let');
-	if (initializer && !hasWriteAfterInitialization(variable)) {
-		return initializer;
-	}
-};
 
 const isStringNode = (node, context, isTarget) => {
 	if (

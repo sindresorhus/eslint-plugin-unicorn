@@ -16,12 +16,10 @@ const iteratorMethods = new Set([
 	'values',
 ]);
 
-const iteratorHelperMethods = new Set([
-	'drop',
+const sharedArrayAndIteratorMethods = new Set([
 	'filter',
 	'flatMap',
 	'map',
-	'take',
 ]);
 
 const iteratorStaticMethods = new Set([
@@ -114,7 +112,10 @@ const isIteratorMethodCall = node =>
 	isMethodCall(node, {computed: false})
 	&& isIteratorFactoryMethod(getPropertyName(node.callee), node.arguments.length);
 
-export const isIteratorHelperMethod = (name, argumentCount) => argumentCount > 0 && iteratorHelperMethods.has(name);
+export const isIteratorOnlyHelper = name => name === 'take' || name === 'drop';
+
+export const isIteratorHelperMethod = (name, argumentCount) =>
+	argumentCount > 0 && (isIteratorOnlyHelper(name) || sharedArrayAndIteratorMethods.has(name));
 
 export const isLazyIteratorHelperCall = (node, context, visitedNodes) =>
 	isMethodCall(node, {computed: false})

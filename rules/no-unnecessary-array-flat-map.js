@@ -1,4 +1,4 @@
-import {findVariable, hasSideEffect} from '@eslint-community/eslint-utils';
+import {hasSideEffect} from '@eslint-community/eslint-utils';
 import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
 import {
 	getIteratorPropertyName,
@@ -6,6 +6,7 @@ import {
 	isIteratorFactory,
 	isIteratorFactoryMethod,
 	isIteratorHelperMethod,
+	isIteratorOnlyHelper,
 	isIteratorStaticMethod,
 	isIteratorType,
 	unwrapExpression,
@@ -18,7 +19,8 @@ import {
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
-	getVariableInitializerFromDefinition,
+	getUnmodifiedLetInitializer,
+	getVariableInitializer,
 	hasCustomMethodSignatures,
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
@@ -111,7 +113,12 @@ const typeCheckedReceiverOptions = {
 const getReceiverType = (node, context) => {
 	// Use the type at this call site, after narrowing and declaration merging.
 	const type = getIndexedCollectionType(node, context, typeCheckedReceiverOptions);
-	return type === unknown ? getIndexedCollectionType(node, context, receiverTypeOptions) : type;
+	if (type !== unknown) {
+		return type;
+	}
+
+	const inferredType = getIndexedCollectionType(node, context, receiverTypeOptions);
+	return inferredType === unknown ? getIndexedCollectionType(getUnmodifiedLetInitializer(node, context), context, receiverTypeOptions) : inferredType;
 };
 
 const isTypeScriptVueSfc = sourceCode => {
@@ -174,7 +181,7 @@ function getProblemForSingleItemFlatMap(flatMapCallExpression, arrayExpression, 
 		!isFilterCallExpression(filterCallExpression)
 		|| hasTypeArguments(filterCallExpression)
 		|| hasTypeArguments(flatMapCallExpression)
-		|| wouldRemoveComments(context, arrayExpression, [element])
+		|| wouldRemoveComments(context, arrayExpression, [getParenthesizedRange(element, context)])
 	) {
 		return problem;
 	}
@@ -202,7 +209,10 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 		hasTypeArguments(flatMapCallExpression)
 		|| hasSideEffect(test, context.sourceCode)
 		|| (needsMap && (parameter.typeAnnotation || hasSideEffect(element, context.sourceCode)))
-		|| wouldRemoveComments(context, callback.body, [test, element])
+		|| wouldRemoveComments(context, callback.body, [
+			getParenthesizedRange(test, context),
+			needsMap ? getParenthesizedRange(element, context) : element,
+		])
 	) {
 		return problem;
 	}
@@ -225,9 +235,7 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 // A spread can supply zero arguments.
 const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
 
-const isIteratorOnlyHelper = method => method === 'take' || method === 'drop';
-
-function getResultExpression(node, {sourceCode}) {
+function getResultExpression(node, context) {
 	if (node.type === 'SequenceExpression') {
 		return node.expressions.at(-1);
 	}
@@ -237,12 +245,7 @@ function getResultExpression(node, {sourceCode}) {
 	}
 
 	// An initializer is a possible source even when the binding can be reassigned.
-	if (node.type === 'Identifier') {
-		const variable = findVariable(sourceCode.getScope(node), node);
-		if (variable?.defs.length === 1) {
-			return getVariableInitializerFromDefinition(variable.defs[0]);
-		}
-	}
+	return getVariableInitializer(node, context);
 }
 
 // Follow possible results of the receiver, factory, and constructor expressions without tracking writes.

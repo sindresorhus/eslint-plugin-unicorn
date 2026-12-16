@@ -110,6 +110,7 @@ test({
 		typescript('declare const items: number[] | IteratorObject<number> | undefined; if (!Array.isArray(items)) { items?.flatMap(() => [1]); }'),
 		typescript('type Items = number[] | ArrayIterator<number>; declare const items: Items; if (!Array.isArray(items)) { items.map(Number)?.flatMap(value => [value * 2]); }'),
 		'array?.flatMap(value => value.active ? [value] : []);',
+		'let items = {flatMap(callback) { return callback(1).join(); }}; items?.flatMap(value => [value * 2]);',
 		'array?.flatMap(() => [new Array(1, 2)]);',
 		'array?.flatMap(() => [condition ? new Map() : []]);',
 		typeAware('declare const maps: Map<string, number>[]; maps.flatMap(map => map.has("a") ? [map] : []);'),
@@ -150,6 +151,7 @@ test({
 		},
 		...[
 			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
+			['let items = {}; items = [1]; items?.flatMap(() => [1]);', 'let items = {}; items = [1]; items?.flatMap(() => 1);'],
 			['array?.flatMap(entries => [new Map(entries)]);', 'array?.flatMap(entries => new Map(entries));'],
 			['const set = new Set(items); array.flatMap(() => [set]);', 'const set = new Set(items); array.flatMap(() => set);'],
 			['array?.flatMap(function double(value) { return [value * 2]; });', 'array?.flatMap(function double(value) { return value * 2; });'],
@@ -735,6 +737,31 @@ test({
 				suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/filter-map-suggestion',
 					output: 'function select(array) { return(array.filter)(value => value).map(value => value.id); }',
+				}],
+			}],
+		},
+		{
+			code: 'array.filter(Boolean).flatMap(value => [(/* keep */ value)]);',
+			output: 'array.filter(Boolean).map(value => (/* keep */ value));',
+			errors: 1,
+		},
+		{
+			code: 'array.flatMap(value => (/* keep */ value.active) ? [value] : []);',
+			output: 'array.filter(value => (/* keep */ value.active));',
+			errors: 1,
+		},
+		{
+			code: 'array.flatMap(value => value.active ? [(/* keep */ value)] : []);',
+			output: null,
+			errors: 1,
+		},
+		{
+			code: 'array.flatMap(value => value.active ? [(value.id /* keep */)] : []);',
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map',
+				suggestions: [{
+					messageId: 'no-unnecessary-array-flat-map/filter-map-suggestion',
+					output: 'array.filter(value => value.active).map(value => (value.id /* keep */));',
 				}],
 			}],
 		},
