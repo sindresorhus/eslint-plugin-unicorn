@@ -4,7 +4,7 @@ import {
 	getIteratorPropertyName,
 	isIteratorExpression,
 	isIteratorFactoryMethod,
-	isIteratorHelperMethodCall,
+	isIteratorHelperMethod,
 	isIteratorType,
 } from './shared/iterator-helpers.js';
 import {
@@ -299,6 +299,9 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callba
 		: problem;
 }
 
+// A spread can supply zero arguments.
+const getMinimumArgumentCount = node => node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
+
 function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
 	const node = unwrapChainAndTypeScriptExpression(expression);
 	if (!node || visitedNodes.has(node)) {
@@ -322,13 +325,12 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 
 	if (isMethodCall(node)) {
 		const method = getIteratorPropertyName(node.callee, context);
-		if (isIteratorHelperMethodCall(node, method)) {
+		if (isIteratorHelperMethod(method, node.arguments.length)) {
 			return hasPossibleIteratorSource(node.callee.object, context, visitedNodes);
 		}
 
-		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved. A spread can supply zero arguments.
-		const minimumArgumentCount = node.arguments.filter(argument => argument.type !== 'SpreadElement').length;
-		if ((node.callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, minimumArgumentCount)) {
+		// Computed calls can be iterator factories like `[Symbol.iterator]()` or `["matchAll"](pattern)`, even when the key cannot be resolved.
+		if ((node.callee.computed && typeof method !== 'string') || isIteratorFactoryMethod(method, getMinimumArgumentCount(node))) {
 			return true;
 		}
 	}
@@ -340,17 +342,21 @@ function chainEndsWithIteratorToArray(node, context) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
-		if (member.type !== 'MemberExpression' || member.object !== expression || member.parent.callee !== member) {
+		node = member.parent;
+		if (!isMethodCall(node) || node.callee !== member || member.object !== expression) {
 			return false;
 		}
 
-		node = member.parent;
 		const method = getIteratorPropertyName(member, context);
-		if (method === 'toArray' && isMethodCall(node, {argumentsLength: 0})) {
-			return true;
+		if (method === 'toArray') {
+			return getMinimumArgumentCount(node) === 0;
 		}
 
-		if (!isIteratorHelperMethodCall(node, method)) {
+		if (member.computed && method === undefined) {
+			continue;
+		}
+
+		if (!isIteratorHelperMethod(method, node.arguments.length)) {
 			return false;
 		}
 	}
