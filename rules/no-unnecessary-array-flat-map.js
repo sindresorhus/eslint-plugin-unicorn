@@ -1,9 +1,10 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
-import {isEmptyArrayExpression, isFunction, isMethodCall} from './ast/index.js';
+import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
 import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
 	getConstVariableInitializer,
+	getEnclosingFunction,
 	getIndexedCollectionType,
 	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
@@ -20,7 +21,6 @@ import {
 	isTemplateLiteralType,
 	isTypeScriptFile,
 	isUniqueSymbolType,
-	getMemberExpressionObjectText,
 	unwrapChainAndTypeScriptExpression,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -72,6 +72,8 @@ const {isTarget: isNonArrayValue} = createTypeCheckers({
 	checkClassHeritage: false,
 	allowNullishInMixedUnion: true,
 	targetTypeNames: new Set(),
+	// A built-in constructor creates a collection, but its structural type alone does not rule out an array.
+	targetConstructorNames: ['Map', 'Set', 'WeakMap', 'WeakSet'],
 	isTargetNode: node => nonArrayExpressionTypes.has(node.type),
 	isTargetTypeAnnotation: node => primitiveTypeAnnotations.has(node?.type),
 	isTargetType: type => type.isLiteral()
@@ -120,114 +122,41 @@ const isTypeScriptVueSfc = sourceCode => {
 
 const isSimpleSingleParameterArrowCallback = node =>
 	node.type === 'ArrowFunctionExpression'
-	&& !node.async
 	&& !node.typeParameters
 	&& node.params.length === 1
 	&& node.params[0].type === 'Identifier'
-	&& !node.params[0].optional
-	&& node.body.type !== 'BlockStatement';
+	&& !node.params[0].optional;
 
 const hasExplicitCallbackType = (callback, context, isTypeScript) =>
 	Boolean(callback.returnType)
 	|| (!isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context)));
 
-function getReturnedArrayElement(node, context, isTypeScript) {
-	if (
-		node.type !== 'ArrayExpression'
-		|| node.elements.length !== 1
-		|| !node.elements[0]
-		|| node.elements[0].type === 'SpreadElement'
-	) {
-		return;
-	}
-
-	let returnedExpression = node;
+function getReturningFunction(node, context, isTypeScript) {
 	while (true) {
-		if (!isTypeScript && hasJSDocumentExpressionType(returnedExpression, context)) {
+		if (!isTypeScript && hasJSDocumentExpressionType(node, context)) {
 			return;
 		}
 
-		const {parent} = returnedExpression;
-		if (parent.type !== 'ConditionalExpression' || parent.test === returnedExpression) {
-			return {element: node.elements[0], returnedExpression};
+		const {parent} = node;
+		if (parent.type === 'ReturnStatement') {
+			return getEnclosingFunction(parent);
 		}
 
-		returnedExpression = parent;
+		if (parent.type === 'ArrowFunctionExpression' && parent.body === node) {
+			return parent;
+		}
+
+		if (parent.type !== 'ConditionalExpression' || parent.test === node) {
+			return;
+		}
+
+		node = parent;
 	}
 }
 
-function getMethodReplacement(callback, context, {isTypeScript, needsTypeReview}) {
-	if (!isSimpleSingleParameterArrowCallback(callback)) {
-		return;
-	}
-
-	const directElement = getReturnedArrayElement(callback.body, context, isTypeScript)?.element;
-	if (directElement) {
-		return {
-			type: 'map',
-			element: directElement,
-			arrayExpression: callback.body,
-		};
-	}
-
-	if (needsTypeReview || callback.body.type !== 'ConditionalExpression') {
-		return;
-	}
-
-	const {test, consequent, alternate} = callback.body;
-	const element = getReturnedArrayElement(consequent, context, isTypeScript)?.element;
-	if (!element || !isEmptyArrayExpression(alternate)) {
-		return;
-	}
-
-	return {
-		type: 'conditional',
-		test,
-		element,
-		arrayExpression: consequent,
-	};
-}
-
-function getArrowParameterText(callback, context) {
-	const parameterText = context.sourceCode.getText(callback.params[0]);
-	return callback.params[0].typeAnnotation ? `(${parameterText})` : parameterText;
-}
-
-function getFilterMapSuggestion(flatMapCallExpression, callback, callbackResult, context) {
-	if (
-		hasTypeArguments(flatMapCallExpression)
-		|| callback.params[0].typeAnnotation
-		|| wouldRemoveComments(context, flatMapCallExpression, [
-			flatMapCallExpression.callee.object,
-			callbackResult.test,
-			callbackResult.element,
-		])
-		|| hasSideEffect(callbackResult.test, context.sourceCode)
-		|| hasSideEffect(callbackResult.element, context.sourceCode)
-	) {
-		return;
-	}
-
-	const arrayText = getMemberExpressionObjectText(flatMapCallExpression.callee.object, context, flatMapCallExpression);
-	const parameterText = getArrowParameterText(callback, context);
-	const testText = getConciseArrowBodyText(callbackResult.test, context);
-	const elementText = getConciseArrowBodyText(callbackResult.element, context);
-
-	return {
-		messageId: SUGGESTION_ID_FILTER_MAP,
-		fix: fixer => fixer.replaceText(
-			flatMapCallExpression,
-			`${arrayText}.filter(${parameterText} => ${testText}).map(${parameterText} => ${elementText})`,
-		),
-	};
-}
-
-function getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, context) {
+function getProblemForSingleItemFlatMap(flatMapCallExpression, arrayExpression, context) {
 	const filterCallExpression = flatMapCallExpression.callee.object;
-	if (!isFilterCallExpression(filterCallExpression)) {
-		return;
-	}
-
+	const [element] = arrayExpression.elements;
 	const problem = {
 		node: flatMapCallExpression.callee.property,
 		messageId: MESSAGE_ID,
@@ -235,9 +164,10 @@ function getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, conte
 	};
 
 	if (
-		hasTypeArguments(filterCallExpression)
+		!isFilterCallExpression(filterCallExpression)
+		|| hasTypeArguments(filterCallExpression)
 		|| hasTypeArguments(flatMapCallExpression)
-		|| wouldRemoveComments(context, callbackResult.arrayExpression, [callbackResult.element])
+		|| wouldRemoveComments(context, arrayExpression, [getParenthesizedRange(element, context)])
 	) {
 		return problem;
 	}
@@ -246,52 +176,46 @@ function getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, conte
 		...problem,
 		* fix(fixer) {
 			yield fixer.replaceText(flatMapCallExpression.callee.property, 'map');
-			yield fixer.replaceText(callbackResult.arrayExpression, getConciseArrowBodyText(callbackResult.element, context));
+			yield fixer.replaceText(arrayExpression, getConciseArrowBodyText(element, context));
 		},
 	};
 }
 
-function getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context) {
-	const method = isSameIdentifier(callbackResult.element, callback.params[0]) ? 'filter' : 'filter().map';
+function getProblemForConditionalFlatMap(flatMapCallExpression, callback, element, context) {
+	const [parameter] = callback.params;
+	const {test} = callback.body;
+	const needsMap = !isSameIdentifier(element, parameter);
 	const problem = {
 		node: flatMapCallExpression.callee.property,
 		messageId: MESSAGE_ID,
-		data: {method},
+		data: {method: needsMap ? 'filter().map' : 'filter'},
 	};
 
-	if (method === 'filter') {
-		if (
-			hasTypeArguments(flatMapCallExpression)
-			|| hasSideEffect(callbackResult.test, context.sourceCode)
-			|| wouldRemoveComments(context, flatMapCallExpression, [
-				flatMapCallExpression.callee.object,
-				callback.params[0],
-				callbackResult.test,
-			])
-		) {
-			return problem;
-		}
-
-		const arrayText = getMemberExpressionObjectText(flatMapCallExpression.callee.object, context, flatMapCallExpression);
-		const parameterText = getArrowParameterText(callback, context);
-		const testText = getConciseArrowBodyText(callbackResult.test, context);
-
-		return {
-			...problem,
-			fix: fixer => fixer.replaceText(
-				flatMapCallExpression,
-				`${arrayText}.filter(${parameterText} => ${testText})`,
-			),
-		};
+	if (
+		hasTypeArguments(flatMapCallExpression)
+		|| hasSideEffect(test, context.sourceCode)
+		|| (needsMap && (parameter.typeAnnotation || hasSideEffect(element, context.sourceCode)))
+		|| wouldRemoveComments(context, callback.body, [
+			getParenthesizedRange(test, context),
+			needsMap ? getParenthesizedRange(element, context) : element,
+		])
+	) {
+		return problem;
 	}
 
-	const suggestion = getFilterMapSuggestion(flatMapCallExpression, callback, callbackResult, context);
-	return suggestion
-		? {
-			...problem,
-			suggest: [suggestion],
+	const fix = function * (fixer) {
+		yield fixer.replaceText(flatMapCallExpression.callee.property, 'filter');
+		yield fixer.replaceText(callback.body, getConciseArrowBodyText(test, context));
+		if (needsMap) {
+			const parameterText = context.sourceCode.getText(parameter);
+			const elementText = getConciseArrowBodyText(element, context);
+			yield fixer.insertTextAfter(flatMapCallExpression, `.map(${parameterText} => ${elementText})`);
 		}
-		: problem;
+	};
+
+	return needsMap
+		? {...problem, suggest: [{messageId: SUGGESTION_ID_FILTER_MAP, fix}]}
+		: {...problem, fix};
 }
 
 function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
@@ -317,14 +241,16 @@ function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()
 	const computedName = computedCall ? getStaticValueForControlFlow(node.callee.property, context)?.value : undefined;
 	if (isIteratorHelperMethodCall(node, computedName)) {
 		const {object} = node.callee;
-		return (computedCall && isIteratorExpression(object, context))
+		return isMethodCall(node, {methods: ['take', 'drop'], computed: false})
+			|| getReceiverType(object, context) === nonTarget
+			|| (computedCall && isIteratorExpression(object, context))
 			|| hasPossibleIteratorSource(object, context, visitedNodes);
 	}
 
 	return hasPossibleIteratorSource(getConstVariableInitializer(node, context), context, visitedNodes);
 }
 
-function chainEndsWithIteratorToArray(node) {
+function chainUsesIteratorMethod(node) {
 	while (true) {
 		const expression = getOutermostChainAndTypeScriptExpression(node);
 		const member = expression.parent;
@@ -333,7 +259,7 @@ function chainEndsWithIteratorToArray(node) {
 		}
 
 		node = member.parent;
-		if (isMethodCall(node, {method: 'toArray', argumentsLength: 0, computed: false})) {
+		if (isMethodCall(node, {methods: ['next', 'take', 'drop', 'toArray'], computed: false})) {
 			return true;
 		}
 
@@ -348,7 +274,6 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		method: 'flatMap',
 		argumentsLength: 1,
 		optionalCall: false,
-		optionalMember: false,
 		computed: false,
 	})) {
 		return false;
@@ -360,68 +285,64 @@ function isSupportedFlatMapCall(flatMapCallExpression, context) {
 		return false;
 	}
 
-	// Iterator flatMap requires an iterable result, so removing its array wrapper can throw.
-	if (
-		receiverType !== target
-		&& (
-			isIteratorExpression(receiver, context)
-			|| hasPossibleIteratorSource(receiver, context)
-			|| chainEndsWithIteratorToArray(flatMapCallExpression)
-		)
-	) {
-		return false;
-	}
-
-	return !(isFilterCallExpression(receiver) && getReceiverType(receiver.callee.object, context) === nonTarget);
+	// Iterator flatMap requires an iterator or an iterable object, so removing its array wrapper can throw.
+	return receiverType === target || !(
+		isIteratorExpression(receiver, context)
+		|| hasPossibleIteratorSource(receiver, context)
+		|| chainUsesIteratorMethod(flatMapCallExpression)
+	);
 }
 
-function getProblem(flatMapCallExpression, context, typeOptions) {
-	const [callback] = flatMapCallExpression.arguments;
-	const callbackResult = getMethodReplacement(callback, context, typeOptions);
-	if (!callbackResult || hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)) {
+// A recursive call can use the returned array before `flatMap` flattens it.
+const hasSelfReference = (callback, {sourceCode}) =>
+	Boolean(callback.id)
+	&& sourceCode.getDeclaredVariables(callback).some(variable => variable.identifiers.includes(callback.id) && variable.references.length > 0);
+
+function getProblem(node, context, {isTypeScript, needsTypeReview}) {
+	const [element] = node.elements;
+	if (node.elements.length !== 1 || !element || element.type === 'SpreadElement') {
 		return;
 	}
 
-	if (callbackResult.type === 'map') {
-		return getProblemForFilterFlatMap(flatMapCallExpression, callbackResult, context) ?? {
-			node: flatMapCallExpression.callee.property,
-			messageId: MESSAGE_ID,
-			data: {method: 'map'},
-		};
-	}
-
-	return getProblemForConditionalFlatMap(flatMapCallExpression, callback, callbackResult, context);
-}
-
-function getArrayWrapperProblem(node, context, typeOptions) {
-	const result = getReturnedArrayElement(node, context, typeOptions.isTypeScript);
-	if (!result) {
-		return;
-	}
-
-	const {element, returnedExpression} = result;
-	let callback = returnedExpression.parent;
-	if (callback.type === 'ReturnStatement') {
-		while (callback && !isFunction(callback)) {
-			callback = callback.parent;
-		}
-	}
-
+	const callback = getReturningFunction(node, context, isTypeScript);
 	if (
 		!callback
-		|| !isFunction(callback)
 		|| callback.async
 		|| callback.generator
 		|| callback.parent.type !== 'CallExpression'
 		|| callback.parent.arguments[0] !== callback
-		|| hasExplicitCallbackType(callback, context, typeOptions.isTypeScript)
+		|| hasSelfReference(callback, context)
+		|| hasExplicitCallbackType(callback, context, isTypeScript)
 		|| !isSupportedFlatMapCall(callback.parent, context)
-		|| getMethodReplacement(callback, context, typeOptions)
-		|| !isNonArrayValue(element, context)
 	) {
 		return;
 	}
 
+	const flatMapCallExpression = callback.parent;
+	if (!flatMapCallExpression.callee.optional && isSimpleSingleParameterArrowCallback(callback)) {
+		if (callback.body === node) {
+			return getProblemForSingleItemFlatMap(flatMapCallExpression, node, context);
+		}
+
+		if (
+			!needsTypeReview
+			&& callback.body.type === 'ConditionalExpression'
+			&& callback.body.consequent === node
+			&& isEmptyArrayExpression(callback.body.alternate)
+		) {
+			return getProblemForConditionalFlatMap(flatMapCallExpression, callback, element, context);
+		}
+	}
+
+	if (!isNonArrayValue(element, context)) {
+		return;
+	}
+
+	return getArrayWrapperProblem(node, context, needsTypeReview);
+}
+
+function getArrayWrapperProblem(node, context, needsTypeReview) {
+	const [element] = node.elements;
 	const fix = function * (fixer, {abort}) {
 		const {sourceCode} = context;
 		if (wouldRemoveComments(context, node, [getParenthesizedRange(element, context)])) {
@@ -443,7 +364,7 @@ function getArrayWrapperProblem(node, context, typeOptions) {
 	return {
 		node,
 		messageId: MESSAGE_ID_ARRAY_WRAPPER,
-		...(typeOptions.needsTypeReview ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
+		...(needsTypeReview ? {suggest: [{messageId: SUGGESTION_ID_ARRAY_WRAPPER, fix}]} : {fix}),
 	};
 }
 
@@ -456,10 +377,7 @@ const create = context => {
 		|| isTypeScriptVueSfc(context.sourceCode)
 		|| hasTypeScriptSvelteScript(context);
 	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
-	context.on('CallExpression', callExpression =>
-		isSupportedFlatMapCall(callExpression, context) ? getProblem(callExpression, context, typeOptions) : undefined,
-	);
-	context.on('ArrayExpression', node => getArrayWrapperProblem(node, context, typeOptions));
+	context.on('ArrayExpression', node => getProblem(node, context, typeOptions));
 };
 
 /**
