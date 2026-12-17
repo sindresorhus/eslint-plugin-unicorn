@@ -484,6 +484,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow invalid `accept` values on file inputs.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'code',

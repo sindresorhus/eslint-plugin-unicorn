@@ -439,6 +439,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow references to missing local resources.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'code',

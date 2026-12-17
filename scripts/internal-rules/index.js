@@ -7,6 +7,7 @@ import preferContextOn from './prefer-context-on.js';
 import noRestrictedPropertyAccess from './no-restricted-property-access.js';
 import noSourceCodeParameter from './no-source-code-parameter.js';
 import noFixYieldStar from './no-fix-yield-star.js';
+import requireRecommendedFalseComment from './require-recommended-false-comment.js';
 
 const pluginName = 'internal';
 const PROJECT_ROOT = new URL('../../', import.meta.url);
@@ -35,6 +36,7 @@ const rules = [
 	{id: 'no-source-code-parameter', directories: UTILITIES_DIRECTORIES, rule: noSourceCodeParameter},
 	{id: 'prefer-context-on', directories: RULES_DIRECTORIES, rule: preferContextOn},
 	{id: 'no-fix-yield-star', directories: RULES_DIRECTORIES, rule: noFixYieldStar},
+	{id: 'require-recommended-false-comment', directories: RULES_DIRECTORIES, rule: requireRecommendedFalseComment},
 ];
 
 const createFilePredicate = directories => {

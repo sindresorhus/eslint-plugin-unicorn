@@ -109,6 +109,7 @@ const config = {
 		type: 'layout',
 		docs: {
 			description: 'Enforce consistent indentation in JSON and CSS.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'whitespace',

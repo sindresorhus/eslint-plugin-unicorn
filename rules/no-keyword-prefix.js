@@ -201,6 +201,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow identifiers starting with `new` or `class`.',
+			// Niche style nitpick. The maintainer asked for it to be off by default when it was added: https://github.com/sindresorhus/eslint-plugin-unicorn/pull/282
 			recommended: false,
 		},
 		schema,

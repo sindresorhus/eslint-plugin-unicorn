@@ -580,6 +580,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Use destructured variables over properties.',
+			// Removed from `recommended` because it was annoying in practice: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1230#issuecomment-828366222
 			recommended: false,
 		},
 		hasSuggestions: true,
