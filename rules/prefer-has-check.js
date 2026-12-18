@@ -11,6 +11,8 @@ import {
 	getTypeSymbol,
 	getVariableInitializerFromDefinition,
 	needsSemicolon,
+	hasStrictNullChecks,
+	isAssignableToNonNullishType,
 	isBooleanContext,
 	isDefaultLibrarySymbol,
 	isGlobalIdentifier,
@@ -404,31 +406,6 @@ const getConstrainedType = (type, checker) => {
 	return type.getConstraint() ?? checker.getBaseConstraintOfType(type);
 };
 
-const isDefinitelyNotType = (type, checker, typeNames) => {
-	if (isUnknownType(type)) {
-		return false;
-	}
-
-	const constrainedType = getConstrainedType(type, checker);
-	if (constrainedType && constrainedType !== type) {
-		return isDefinitelyNotType(constrainedType, checker, typeNames);
-	}
-
-	if (type.isTypeParameter?.()) {
-		return false;
-	}
-
-	if (type.isUnion()) {
-		return type.types.every(type => isDefinitelyNotType(type, checker, typeNames));
-	}
-
-	if (type.isIntersection()) {
-		return type.types.every(type => isDefinitelyNotType(type, checker, typeNames));
-	}
-
-	return !typeNames.has(type.intrinsicName);
-};
-
 const isObjectKeywordType = (type, checker) => checker.typeToString(type) === 'object';
 
 const hasTruthyCallOrConstructSignature = type =>
@@ -613,10 +590,10 @@ const hasSafeMapValueType = (node, context, kind) => {
 	if (valueTypes?.every(Boolean)) {
 		const {program} = context.sourceCode.parserServices;
 		const checker = program.getTypeChecker();
-		const excludedTypes = new Set(kind === 'not-undefined' ? ['undefined', 'void'] : ['undefined', 'void', 'null']);
+		const allowedType = kind === 'not-undefined' ? checker.getNullType() : undefined;
 		const isSafe = kind === 'truthy'
 			? valueTypes.every(type => isDefinitelyTruthyType(type, checker, program))
-			: valueTypes.every(type => isDefinitelyNotType(type, checker, excludedTypes));
+			: hasStrictNullChecks(program) && valueTypes.every(type => isAssignableToNonNullishType(type, checker, allowedType));
 
 		if (isSafe) {
 			return true;

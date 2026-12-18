@@ -68,6 +68,9 @@ test.snapshot({
 		typeAware('declare const map: Map<string, object | null>; map.get(key) == void 0'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) === undefined'),
 		typeAware('declare const map: Map<string, number> | Map<string, string | undefined>; map.get(key) !== undefined'),
+		typeAware('function read<T extends {value: string | undefined}>(map: Map<string, number> | Map<string, T["value"]>, key: string) { return map.get(key) !== undefined; }'),
+		typeAware('function read<T, K extends keyof T>(map: Map<string, T[K]>, key: string) { return map.get(key) !== undefined; }'),
+		typeAware('function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.get(key) != null; }'),
 		typeAware('declare const map: Map<string, object>; map.get(key) === null'),
 		typeAware('declare const map: Map<string, object>; map.get(key) !== null'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) !== void 0'),
@@ -273,6 +276,10 @@ test.snapshot({
 test({
 	valid: [],
 	invalid: [{
+		...typeAware('function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.get(key) !== undefined; }'),
+		output: 'function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.has(key); }',
+		errors: 1,
+	}, {
 		...typeAware('({value: new Map([[1, 2]])}.value.get(1)) !== undefined;'),
 		output: '({value: new Map([[1, 2]])}.value).has(1);',
 		errors: 1,
