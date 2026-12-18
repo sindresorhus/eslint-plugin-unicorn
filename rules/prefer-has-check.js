@@ -133,7 +133,6 @@ const getCollectionInfoFromTypeName = (typeName, valueType) => {
 	if (mapTypeNames.has(typeName)) {
 		return {
 			kind: 'map',
-			typeName,
 			valueType,
 		};
 	}
@@ -141,7 +140,6 @@ const getCollectionInfoFromTypeName = (typeName, valueType) => {
 	if (nullSentinelTypeNames.has(typeName)) {
 		return {
 			kind: 'null-sentinel',
-			typeName,
 		};
 	}
 };
@@ -246,32 +244,15 @@ const getCollectionInfoFromType = (type, checker, program) => {
 
 	if (type.isUnion()) {
 		const collectionInfos = type.types.map(type => getCollectionInfoFromType(type, checker, program));
-		const typeNames = new Set(collectionInfos.map(collectionInfo => collectionInfo?.typeName));
-		if (typeNames.size === 1) {
-			const [collectionInfo] = collectionInfos;
-			if (collectionInfo?.kind !== 'map') {
-				return collectionInfo;
-			}
-
-			return {
-				...collectionInfo,
-				valueType: checker.getUnionType(collectionInfos.map(collectionInfo => collectionInfo.valueType)),
-			};
-		}
-
 		if (collectionInfos.every(collectionInfo => collectionInfo?.kind === 'map')) {
 			return {
 				kind: 'map',
-				typeName: 'Map',
-				valueType: checker.getUnionType(collectionInfos.map(collectionInfo => collectionInfo.valueType)),
+				valueTypes: collectionInfos.flatMap(collectionInfo => collectionInfo.valueTypes),
 			};
 		}
 
 		if (collectionInfos.every(collectionInfo => collectionInfo?.kind === 'null-sentinel')) {
-			return {
-				kind: 'null-sentinel',
-				typeName: 'null-sentinel',
-			};
+			return {kind: 'null-sentinel'};
 		}
 
 		return;
@@ -284,10 +265,11 @@ const getCollectionInfoFromType = (type, checker, program) => {
 	}
 
 	const typeName = getBuiltinTypeName(type, program);
-	return getCollectionInfoFromTypeName(
-		typeName,
-		mapTypeNames.has(typeName) ? checker.getTypeArguments(type).at(-1) : undefined,
-	);
+	if (mapTypeNames.has(typeName)) {
+		return {kind: 'map', valueTypes: [checker.getTypeArguments(type).at(-1)]};
+	}
+
+	return getCollectionInfoFromTypeName(typeName);
 };
 
 const getCollectionInfoFromTypeInformation = (node, context) =>
@@ -627,20 +609,14 @@ const hasSafeMapValueType = (node, context, kind) => {
 		return constructorValueSafety;
 	}
 
-	const valueType = getCollectionInfoFromTypeInformation(node, context)?.valueType;
-
-	if (valueType) {
+	const valueTypes = getCollectionInfoFromTypeInformation(node, context)?.valueTypes;
+	if (valueTypes?.every(Boolean)) {
 		const {program} = context.sourceCode.parserServices;
 		const checker = program.getTypeChecker();
-		let isSafe;
-
-		if (kind === 'truthy') {
-			isSafe = isDefinitelyTruthyType(valueType, checker, program);
-		} else if (kind === 'not-undefined') {
-			isSafe = isDefinitelyNotType(valueType, checker, new Set(['undefined', 'void']));
-		} else {
-			isSafe = isDefinitelyNotType(valueType, checker, new Set(['undefined', 'void', 'null']));
-		}
+		const excludedTypes = new Set(kind === 'not-undefined' ? ['undefined', 'void'] : ['undefined', 'void', 'null']);
+		const isSafe = kind === 'truthy'
+			? valueTypes.every(type => isDefinitelyTruthyType(type, checker, program))
+			: valueTypes.every(type => isDefinitelyNotType(type, checker, excludedTypes));
 
 		if (isSafe) {
 			return true;

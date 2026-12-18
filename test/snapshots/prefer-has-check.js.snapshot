@@ -1084,6 +1084,25 @@ Output:
 
 `;
 
+exports[`prefer-has-check > invalid(6): declare const map: Map<string, number> | Map<string, string>; map.get(\"key\") !== undefined 1`] = `
+
+Filename: file.ts
+
+  1 | declare const map: Map<string, number> | Map<string, string>; map.get("key") !== undefined
+
+`;
+
+exports[`prefer-has-check > invalid(6): declare const map: Map<string, number> | Map<string, string>; map.get(\"key\") !== undefined 2`] = `
+
+Message:
+> 1 | declare const map: Map<string, number> | Map<string, string>; map.get("key") !== undefined
+    |                                                                   ^^^ Prefer \`.has(…)\` when checking existence.
+
+Output:
+  1 | declare const map: Map<string, number> | Map<string, string>; map.has("key")
+
+`;
+
 exports[`prefer-has-check > invalid(6): new URLSearchParams().get(key) == void 0 1`] = `
 
   1 | new URLSearchParams().get(key) == void 0

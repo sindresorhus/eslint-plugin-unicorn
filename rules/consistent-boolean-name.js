@@ -14,6 +14,7 @@ import {
 	hasWriteAfterInitialization,
 	containsNode,
 	getAvailableVariableName,
+	getPromisedType,
 	getScopes,
 	matchesAnyRegExp,
 	getVariableIdentifiers,
@@ -689,7 +690,7 @@ function hasNullableType(node, context) {
 				return true;
 			}
 
-			const promisedType = checker.getPromisedTypeOfPromise(type);
+			const promisedType = getPromisedType(type, checker);
 			if (promisedType && hasNullishType(promisedType, visitedTypes)) {
 				return true;
 			}
@@ -719,7 +720,7 @@ function getPromisedTypeInformationBooleanState(node, context, allowNullish = tr
 function getPossiblyPromisedTypeBooleanState(type, checker, allowNullish) {
 	const awaitedType = type.isUnion()
 		? checker.getAwaitedType(type)
-		: checker.getPromisedTypeOfPromise(type);
+		: getPromisedType(type, checker);
 	if (!awaitedType) {
 		return unknown;
 	}

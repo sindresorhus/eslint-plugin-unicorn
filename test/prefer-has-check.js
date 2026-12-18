@@ -67,6 +67,7 @@ test.snapshot({
 		typeAware('declare const map: Map<string, object | null>; map.get(key) != void 0'),
 		typeAware('declare const map: Map<string, object | null>; map.get(key) == void 0'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) === undefined'),
+		typeAware('declare const map: Map<string, number> | Map<string, string | undefined>; map.get(key) !== undefined'),
 		typeAware('declare const map: Map<string, object>; map.get(key) === null'),
 		typeAware('declare const map: Map<string, object>; map.get(key) !== null'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) !== void 0'),
@@ -265,6 +266,7 @@ test.snapshot({
 		typeAware('declare const map: Map<string, object>; if (map.get(/* comment */ key)) {}'),
 		'if (new Map([["key", {}]]).get(/* lookup key */ "key")) {}',
 		'if (new Map([["key", {}]]).get(// lookup key\n"key")) {}',
+		typeAware('declare const map: Map<string, number> | Map<string, string>; map.get("key") !== undefined'),
 	],
 });
 

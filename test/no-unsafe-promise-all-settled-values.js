@@ -753,12 +753,14 @@ test.snapshot({
 		typeAware('declare const results: PromiseSettledResult<string>[]; const values = results.filter(result => result.status === "fulfilled").map(result => result.value);'),
 		typeAware('declare const results: {map(callback: (result: PromiseSettledResult<string>) => unknown): unknown[]}; const values = results.map(result => result.value);'),
 		typeAware('declare const results: PromiseSettledResult<string>[]; const values = results.map((result: PromiseFulfilledResult<string>) => result.value);'),
+		typeAware('declare const results: [PromiseFulfilledResult<string>, PromiseFulfilledResult<number>]; const values = results.map(result => result.value);'),
 		typeAware('declare const results: PromiseSettledResult<string>[] | {map(callback: (result: PromiseSettledResult<string>) => unknown): unknown[]}; const values = results.map(result => result.value);'),
 	],
 	invalid: [
 		typeAware('declare const results: PromiseSettledResult<string>[]; const values = results.map(result => result.value);'),
 		typeAware('declare const results: Array<PromiseSettledResult<string>>; const values = results.map(result => result.value);'),
 		typeAware('declare const results: PromiseSettledResult<string>[] | PromiseSettledResult<number>[]; const values = results.map(result => result.value);'),
+		typeAware('declare const results: [PromiseFulfilledResult<string>, PromiseRejectedResult]; const values = results.map(result => result.value);'),
 	],
 });
 
