@@ -586,14 +586,14 @@ const hasSafeMapValueType = (node, context, kind) => {
 		return constructorValueSafety;
 	}
 
+	const program = context.sourceCode.parserServices?.program;
 	const valueTypes = getCollectionInfoFromTypeInformation(node, context)?.valueTypes;
-	if (valueTypes?.every(Boolean)) {
-		const {program} = context.sourceCode.parserServices;
+	if (valueTypes?.every(Boolean) && hasStrictNullChecks(program)) {
 		const checker = program.getTypeChecker();
 		const allowedType = kind === 'not-undefined' ? checker.getNullType() : undefined;
 		const isSafe = kind === 'truthy'
 			? valueTypes.every(type => isDefinitelyTruthyType(type, checker, program))
-			: hasStrictNullChecks(program) && valueTypes.every(type => isAssignableToNonNullishType(type, checker, allowedType));
+			: valueTypes.every(type => isAssignableToNonNullishType(type, checker, allowedType));
 
 		if (isSafe) {
 			return true;

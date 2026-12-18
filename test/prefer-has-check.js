@@ -1,4 +1,6 @@
+import path from 'node:path';
 import {outdent} from 'outdent';
+import typescript from 'typescript';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester} from './utils/test.js';
 
@@ -273,8 +275,21 @@ test.snapshot({
 	],
 });
 
+// Without strict null checks, TypeScript erases `undefined` from the map's value type.
+const filename = path.resolve('file.ts').replaceAll('\\', '/');
+const nonStrictCode = 'function read(map: Map<string, object | undefined> | ReadonlyMap<string, object>, key: string) { return Boolean(map.get(key)); }';
+const options = {strictNullChecks: false, target: typescript.ScriptTarget.ESNext, types: []};
+const host = typescript.createCompilerHost(options);
+const {readFile} = host;
+host.readFile = file => file === filename ? nonStrictCode : readFile(file);
+const program = typescript.createProgram([filename], options, host);
+
 test({
-	valid: [],
+	valid: [{
+		code: nonStrictCode,
+		filename,
+		languageOptions: {parser: typescriptEslintParser, parserOptions: {programs: [program]}},
+	}],
 	invalid: [{
 		...typeAware('function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.get(key) !== undefined; }'),
 		output: 'function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.has(key); }',
