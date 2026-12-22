@@ -691,3 +691,40 @@ test({
 		},
 	],
 });
+
+const itemDeclaration = 'interface Item {active: boolean; id: number; type?: string; child?: {id: number}} declare const items: Item[];';
+
+test.snapshot({
+	valid: [
+		typeAware(`${itemDeclaration} items.flatMap((item: {active: boolean}) => item.active ? [item] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap?.(item => item.active ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active && item.child?.id ? [item] : []);`),
+	],
+	invalid: [
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active ? [item] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.child ? [item.child.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active ? [item.active] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active ? [item["id"]] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap<number>(item => item.active ? [item.id] : []);`),
+		typeAware('declare const items: ({active: true; id: number} | {active: false; id: string})[]; items.flatMap(item => item.active ? [item.id] : []);'),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.id ? [item] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => !item.active ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type === 'post' ? [item] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type !== undefined ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.id > 0 ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type === \`post\` ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type !== undefined ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active && item.type ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => !item.active || item.id > 0 ? [item] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active && (item.type === 'post' || item.type === 'page') ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active && item.type ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.type && item.active ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => !(item.active || item.type) ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => !(item.type === undefined) ? [item.type] : []);`),
+		typeAware(`${itemDeclaration} items?.flatMap(item => item.active ? [item.id] : []);`),
+		typeAware(`${itemDeclaration} items.flatMap(item => item.active ? [/* keep */ item.id] : []);`),
+	],
+});
