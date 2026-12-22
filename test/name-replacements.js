@@ -276,8 +276,8 @@ const tests = {
 
 	invalid: [
 		{
-			code: 'const params = {}; const dynamicParamsCopy = {...params};',
-			output: 'const parameters = {}; const dynamicParametersCopy = {...parameters};',
+			code: 'const params = {}; const dynamicParamsSchema = {};',
+			output: 'const parameters = {}; const dynamicParametersSchema = {};',
 			errors: 2,
 		},
 		{
