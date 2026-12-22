@@ -93,6 +93,19 @@ function getNullArgumentRequirementFromTypes(argument, context) {
 			return;
 		}
 
+		// Node.js uses `null` to signal the end of a readable stream, even though the chunk type is `any`.
+		const {declaration} = signatures[0];
+		if (
+			call.arguments[0] === argument
+			// A combined signature can use the stream declaration even when the receiver could be an array.
+			&& !callable.isUnion()
+			&& ['push', 'unshift'].includes(declaration.name?.text)
+			&& declaration.parent.name?.text === 'Readable'
+			&& declaration.getSourceFile().fileName.endsWith('/@types/node/stream.d.ts')
+		) {
+			return true;
+		}
+
 		const location = context.sourceCode.parserServices.esTreeNodeToTSNodeMap.get(argument);
 		const parameterType = checker.getContextualType(location);
 		if (!parameterType) {

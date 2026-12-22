@@ -139,6 +139,7 @@ test.typescript({
 	invalid: [
 		'document.body.onclick = null;',
 		'document.createElement("video").srcObject = null;',
+		'import {Readable} from "node:stream"; new Readable().push(null);',
 	].map(code => ({
 		code,
 		errors: [{messageId: 'error', suggestions: [{messageId: 'replace', output: code.replace('null', 'undefined')}]}],
@@ -149,11 +150,23 @@ test({
 	valid: [
 		'document.implementation.createDocument(null, "root");',
 		'document.lookupPrefix(null);',
+		'import {Readable} from "node:stream"; class Source extends Readable { _read() { this.push(null); } }',
+		'import {Readable} from "node:stream"; declare const source: Readable | undefined; source?.push(null);',
+		'import {PassThrough} from "stream"; new PassThrough().unshift(null);',
 		'import {defaultTreeAdapter} from "parse5"; defaultTreeAdapter.setNodeSourceCodeLocation(defaultTreeAdapter.createDocument(), null);',
 		'import {defaultTreeAdapter} from "parse5"; const setLocation = defaultTreeAdapter.setNodeSourceCodeLocation; setLocation(defaultTreeAdapter.createDocument(), null);',
 	].map(code => typeAware(code)),
 	invalid: [
 		'document.createTreeWalker(document, 0, null);',
+		'import {Readable} from "node:stream"; new Readable().push("data", null);',
+		'import {Readable} from "node:stream"; new Readable().destroy(null);',
+		'declare const source: NodeJS.ReadableStream; source.unshift(null);',
+		'import {Readable} from "node:stream"; declare const target: Readable | any[]; target.push(null);',
+		'import {Readable} from "node:stream"; class Source extends Readable { override push(chunk: any) { return true; } } new Source().push(null);',
+		'import {Writable} from "node:stream"; class Sink extends Writable { override _write(chunk: unknown, encoding: BufferEncoding, callback: (error?: Error | null) => void) { callback(); } }',
+		'const array: any[] = []; array.push(null);',
+		'declare const queue: {unshift(value: any): void}; queue.unshift(null);',
+		'unknownReceiver.push(null);',
 		'new Response(null);',
 		'import {acceptNull as consume} from "./index.js"; consume(null);',
 		'import {Receiver} from "./index.js"; const receiver = new Receiver("value"); receiver.set(null);',
