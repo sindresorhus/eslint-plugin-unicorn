@@ -71,6 +71,12 @@ function isBrowserNullArgument(node) {
 	);
 }
 
+function isNodeReadableStreamEndMethod(declaration) {
+	return ['push', 'unshift'].includes(declaration.name?.text)
+		&& declaration.parent.name?.text === 'Readable'
+		&& declaration.getSourceFile().fileName.endsWith('/@types/node/stream.d.ts');
+}
+
 function getNullArgumentRequirementFromTypes(argument, context) {
 	const call = argument.parent;
 	return withTypeInformation(call.callee, context, ({type, checker, program}) => {
@@ -94,15 +100,8 @@ function getNullArgumentRequirementFromTypes(argument, context) {
 		}
 
 		// Node.js uses `null` to signal the end of a readable stream, even though the chunk type is `any`.
-		const {declaration} = signatures[0];
-		if (
-			call.arguments[0] === argument
-			// A combined signature can use the stream declaration even when the receiver could be an array.
-			&& !callable.isUnion()
-			&& ['push', 'unshift'].includes(declaration.name?.text)
-			&& declaration.parent.name?.text === 'Readable'
-			&& declaration.getSourceFile().fileName.endsWith('/@types/node/stream.d.ts')
-		) {
+		// A combined signature can use the stream declaration even when the receiver could be an array.
+		if (call.arguments[0] === argument && !callable.isUnion() && isNodeReadableStreamEndMethod(signatures[0].declaration)) {
 			return true;
 		}
 
