@@ -192,12 +192,12 @@ test({
 		},
 		{
 			code: 'require("core-js-pure/features/array/from")',
-			options: [{targets: 'node >7'}],
+			options: [{targets: 'node >16'}],
 			errors: [{message: 'All polyfilled features imported from `core-js-pure/features/array/from` are available as built-ins. Use the built-ins instead.'}],
 		},
 		{
 			code: 'require("core-js/features/array/from")',
-			options: [{targets: 'node >7'}],
+			options: [{targets: 'node >16'}],
 			errors: [{message: 'All polyfilled features imported from `core-js/features/array/from` are available as built-ins. Use the built-ins instead.'}],
 		},
 		// Multi-feature imports where all features are available
@@ -218,22 +218,22 @@ test({
 			errors: [{message: 'All polyfilled features imported from `core-js/features/regexp/escape` are available as built-ins. Use the built-ins instead.'}],
 		},
 		{
-			code: 'import "core-js/actual/array/to-spliced"',
+			code: 'import "core-js/actual/array/to-reversed"',
 			options: [{targets: {node: '20'}}],
-			errors: [{message: 'All polyfilled features imported from `core-js/actual/array/to-spliced` are available as built-ins. Use the built-ins instead.'}],
+			errors: [{message: 'All polyfilled features imported from `core-js/actual/array/to-reversed` are available as built-ins. Use the built-ins instead.'}],
 		},
 		{
-			code: 'import "core-js/full/array/to-spliced"',
+			code: 'import "core-js/full/array/to-reversed"',
 			options: [{targets: {node: '20'}}],
-			errors: [{message: 'All polyfilled features imported from `core-js/full/array/to-spliced` are available as built-ins. Use the built-ins instead.'}],
+			errors: [{message: 'All polyfilled features imported from `core-js/full/array/to-reversed` are available as built-ins. Use the built-ins instead.'}],
 		},
 		{
-			code: 'import "core-js/es/array/to-spliced"',
+			code: 'import "core-js/es/array/to-reversed"',
 			options: [{targets: {node: '20'}}],
 			errors: [{message: 'Use built-in instead.'}],
 		},
 		{
-			code: 'import "core-js/stable/array/to-spliced"',
+			code: 'import "core-js/stable/array/to-reversed"',
 			options: [{targets: {node: '20'}}],
 			errors: [{message: 'Use built-in instead.'}],
 		},
@@ -254,7 +254,7 @@ test({
 		},
 		{
 			code: 'require("string.prototype.padstart")',
-			options: [{targets: 'node >8'}],
+			options: [{targets: 'node >16'}],
 			errors: [{message: 'Use built-in instead.'}],
 
 		},
@@ -337,7 +337,7 @@ test({
 		},
 		{
 			code: 'require("array-from")',
-			options: [{targets: 'node >7'}],
+			options: [{targets: 'node >16'}],
 			errors: [{message: 'Use built-in instead.'}],
 		},
 		{
@@ -388,7 +388,7 @@ test({
 		},
 		// https://github.com/sindresorhus/eslint-plugin-unicorn/issues/2270
 		{
-			code: 'import arrayFromAsync from "array-from-async"',
+			code: 'import withResolvers from "promise.withresolvers"',
 			filename: 'test/fixtures/no-unnecessary-polyfills/issue-2270-node-22/index.js',
 			errors: [{message: 'Use built-in instead.'}],
 		},
