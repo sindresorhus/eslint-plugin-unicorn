@@ -1645,6 +1645,7 @@ test.snapshot({
 			'};',
 		].join('\n')),
 		typeAware('async function isReady(): Promise<boolean> {}'),
+		typeAware('declare const isReady: () => Promise<boolean>; export const isDone = () => isReady();'),
 		typeAware([
 			'function isReady(): Promise<boolean>;',
 			'async function isReady() {',

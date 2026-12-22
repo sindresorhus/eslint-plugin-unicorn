@@ -848,6 +848,22 @@ Message:
 
 `;
 
+exports[`no-unsafe-promise-all-settled-values > invalid(4): declare const results: [PromiseFulfilledResult<string>, PromiseRejectedResult]; const values = results.map(result => result.value); 1`] = `
+
+Filename: file.ts
+
+  1 | declare const results: [PromiseFulfilledResult<string>, PromiseRejectedResult]; const values = results.map(result => result.value);
+
+`;
+
+exports[`no-unsafe-promise-all-settled-values > invalid(4): declare const results: [PromiseFulfilledResult<string>, PromiseRejectedResult]; const values = results.map(result => result.value); 2`] = `
+
+Message:
+> 1 | declare const results: [PromiseFulfilledResult<string>, PromiseRejectedResult]; const values = results.map(result => result.value);
+    |                                                                                                                      ^^^^^^^^^^^^ Do not read \`.value\` from \`Promise.allSettled()\` results without checking that the result is fulfilled.
+
+`;
+
 exports[`no-unsafe-promise-all-settled-values > invalid(40): const values = (await Promise.allSettled(promises)).map(result => result.status !== \"rejected\" || result.value); 1`] = `
 
   1 | const values = (await Promise.allSettled(promises)).map(result => result.status !== "rejected" || result.value);

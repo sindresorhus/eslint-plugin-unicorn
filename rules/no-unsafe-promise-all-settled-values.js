@@ -135,26 +135,19 @@ function isPromiseFulfilledResultType(type) {
 	return promiseFulfilledResultTypeNames.has(symbol?.getName());
 }
 
-function getArrayElementType(type, checker) {
+function getArrayElementTypes(type, checker) {
 	type = checker.getNonNullableType(type);
-
-	if (type.isUnion()) {
-		const elementTypes = type.types.map(type => getArrayElementType(type, checker));
-		return elementTypes.every(Boolean) ? checker.getUnionType(elementTypes) : undefined;
-	}
-
-	if (!(checker.isArrayType(type) || checker.isTupleType(type))) {
+	const members = type.isUnion() ? type.types : [type];
+	if (members.some(member => !(checker.isArrayType(member) || checker.isTupleType(member)))) {
 		return;
 	}
 
-	return checker.getTypeArguments(type)[0];
+	const elementTypes = members.flatMap(member => checker.getTypeArguments(member));
+	return elementTypes.length > 0 ? elementTypes : undefined;
 }
 
 function isPromiseSettledResultArrayFromTypeInformation(node, context) {
-	return withTypeInformation(node, context, ({type, checker}) => {
-		const elementType = getArrayElementType(type, checker);
-		return Boolean(elementType && isUnsafePromiseSettledResultType(elementType));
-	}) ?? false;
+	return withTypeInformation(node, context, ({type, checker}) => getArrayElementTypes(type, checker)?.some(elementType => isUnsafePromiseSettledResultType(elementType))) ?? false;
 }
 
 function isPromiseFulfilledResultFromTypeInformation(node, context) {
@@ -162,10 +155,7 @@ function isPromiseFulfilledResultFromTypeInformation(node, context) {
 }
 
 function isPromiseFulfilledResultArrayFromTypeInformation(node, context) {
-	return withTypeInformation(node, context, ({type, checker}) => {
-		const elementType = getArrayElementType(type, checker);
-		return Boolean(elementType && isPromiseFulfilledResultType(elementType));
-	}) ?? false;
+	return withTypeInformation(node, context, ({type, checker}) => getArrayElementTypes(type, checker)?.every(elementType => isPromiseFulfilledResultType(elementType))) ?? false;
 }
 
 const isTypeAssertion = node =>

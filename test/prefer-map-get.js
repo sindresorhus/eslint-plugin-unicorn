@@ -144,6 +144,7 @@ test.snapshot({
 		`),
 		typeAware('declare const map: Map<undefined, undefined>; if (map.has(undefined)) { const entry = map.get(undefined); use(entry); }'),
 		typeAware('declare const map: Map<string, unknown>; if (map.has("key")) { const entry = map.get("key"); use(entry); }'),
+		typeAware('function read<T extends {value: any}>(map: Map<string, T["value"]>, key: string) { if (map.has(key)) { const entry = map.get(key); use(entry); } }'),
 		typeAware('function read<Value>(map: Map<string, Value>, key: string) { if (map.has(key)) { const entry = map.get(key); use(entry); } }'),
 		typeAware('function read<Value extends number | undefined>(map: Map<string, Value | null>, key: string) { if (map.has(key)) { const entry = map.get(key); use(entry); } }'),
 		typeAware('const map = new Map(); if (map.has("key")) { const entry = map.get("key"); use(entry); }'),

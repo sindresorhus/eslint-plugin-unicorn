@@ -32,6 +32,8 @@ import {
 	getStaticValueForControlFlow,
 	getTypeScriptTypeAssertion,
 	hasPossibleSideEffect,
+	hasStrictNullChecks,
+	isAssignableToNonNullishType,
 	isBooleanContext,
 	isExpressionValueDiscarded,
 	isFirstTokenOfExpressionStatement,
@@ -142,11 +144,11 @@ const canAutofixLogicalOr = (member, checker) =>
 
 // `{} | undefined` excludes null only with strict null checks. Ask the checker so this also works when strict mode is implicit.
 // An unconstrained type parameter can still include null even if no union member explicitly mentions it.
-const canAutofixNullishValues = (bindingType, expression, nullFallback, checker) => {
+const canAutofixNullishValues = (bindingType, expression, nullFallback, program) => {
+	const checker = program.getTypeChecker();
 	const preservesNull = isUndefinedGuard(expression) || (nullFallback !== undefined && !canFallbackBeMissing(nullFallback));
-	const nonNullType = checker.getUnionType([checker.getNonNullableType(checker.getUnknownType()), checker.getUndefinedType()]);
-	return !checker.isTypeAssignableTo(checker.getNullType(), nonNullType)
-		&& (preservesNull || checker.isTypeAssignableTo(bindingType, nonNullType));
+	return hasStrictNullChecks(program)
+		&& (preservesNull || isAssignableToNonNullishType(bindingType, checker, checker.getUndefinedType()));
 };
 
 // A default can narrow the inferred type of an object literal or generic call, even for an optional property. References and calls with fixed return types are independent of the pattern.
@@ -830,7 +832,7 @@ const create = context => {
 		return withTypeInformation(
 			binding.typeAnnotation?.typeAnnotation ?? binding,
 			context,
-			({type: declaredType, checker}) => {
+			({type: declaredType, checker, program}) => {
 				const defaultValueType = sourceCode.parserServices.getTypeAtLocation(defaultValueDeclaration);
 				const bindingType = sourceCode.parserServices.getTypeAtLocation(binding);
 				// Defaults can narrow inferred signatures when a binding or fallback has type any or unknown.
@@ -881,7 +883,7 @@ const create = context => {
 				if (
 					!canAutofixBindingType(binding, bindingTypes, expressionTypes)
 					|| !canAutofixBinding(variable, expression, declaredType, checker)
-					|| !canAutofixNullishValues(bindingType, expression, nullFallback, checker)
+					|| !canAutofixNullishValues(bindingType, expression, nullFallback, program)
 					|| (isLogicalOr && bindingConstraintTypes.some(member => !canAutofixLogicalOr(member, checker)))
 				) {
 					return 'suggest';

@@ -11,6 +11,8 @@ import {
 	getTypeSymbol,
 	getVariableInitializerFromDefinition,
 	needsSemicolon,
+	hasStrictNullChecks,
+	isAssignableToNonNullishType,
 	isBooleanContext,
 	isDefaultLibrarySymbol,
 	isGlobalIdentifier,
@@ -133,7 +135,6 @@ const getCollectionInfoFromTypeName = (typeName, valueType) => {
 	if (mapTypeNames.has(typeName)) {
 		return {
 			kind: 'map',
-			typeName,
 			valueType,
 		};
 	}
@@ -141,7 +142,6 @@ const getCollectionInfoFromTypeName = (typeName, valueType) => {
 	if (nullSentinelTypeNames.has(typeName)) {
 		return {
 			kind: 'null-sentinel',
-			typeName,
 		};
 	}
 };
@@ -246,32 +246,15 @@ const getCollectionInfoFromType = (type, checker, program) => {
 
 	if (type.isUnion()) {
 		const collectionInfos = type.types.map(type => getCollectionInfoFromType(type, checker, program));
-		const typeNames = new Set(collectionInfos.map(collectionInfo => collectionInfo?.typeName));
-		if (typeNames.size === 1) {
-			const [collectionInfo] = collectionInfos;
-			if (collectionInfo?.kind !== 'map') {
-				return collectionInfo;
-			}
-
-			return {
-				...collectionInfo,
-				valueType: checker.getUnionType(collectionInfos.map(collectionInfo => collectionInfo.valueType)),
-			};
-		}
-
 		if (collectionInfos.every(collectionInfo => collectionInfo?.kind === 'map')) {
 			return {
 				kind: 'map',
-				typeName: 'Map',
-				valueType: checker.getUnionType(collectionInfos.map(collectionInfo => collectionInfo.valueType)),
+				valueTypes: collectionInfos.flatMap(collectionInfo => collectionInfo.valueTypes),
 			};
 		}
 
 		if (collectionInfos.every(collectionInfo => collectionInfo?.kind === 'null-sentinel')) {
-			return {
-				kind: 'null-sentinel',
-				typeName: 'null-sentinel',
-			};
+			return {kind: 'null-sentinel'};
 		}
 
 		return;
@@ -284,10 +267,11 @@ const getCollectionInfoFromType = (type, checker, program) => {
 	}
 
 	const typeName = getBuiltinTypeName(type, program);
-	return getCollectionInfoFromTypeName(
-		typeName,
-		mapTypeNames.has(typeName) ? checker.getTypeArguments(type).at(-1) : undefined,
-	);
+	if (mapTypeNames.has(typeName)) {
+		return {kind: 'map', valueTypes: [checker.getTypeArguments(type).at(-1)]};
+	}
+
+	return getCollectionInfoFromTypeName(typeName);
 };
 
 const getCollectionInfoFromTypeInformation = (node, context) =>
@@ -420,31 +404,6 @@ const getConstrainedType = (type, checker) => {
 	}
 
 	return type.getConstraint() ?? checker.getBaseConstraintOfType(type);
-};
-
-const isDefinitelyNotType = (type, checker, typeNames) => {
-	if (isUnknownType(type)) {
-		return false;
-	}
-
-	const constrainedType = getConstrainedType(type, checker);
-	if (constrainedType && constrainedType !== type) {
-		return isDefinitelyNotType(constrainedType, checker, typeNames);
-	}
-
-	if (type.isTypeParameter?.()) {
-		return false;
-	}
-
-	if (type.isUnion()) {
-		return type.types.every(type => isDefinitelyNotType(type, checker, typeNames));
-	}
-
-	if (type.isIntersection()) {
-		return type.types.every(type => isDefinitelyNotType(type, checker, typeNames));
-	}
-
-	return !typeNames.has(type.intrinsicName);
 };
 
 const isObjectKeywordType = (type, checker) => checker.typeToString(type) === 'object';
@@ -627,20 +586,14 @@ const hasSafeMapValueType = (node, context, kind) => {
 		return constructorValueSafety;
 	}
 
-	const valueType = getCollectionInfoFromTypeInformation(node, context)?.valueType;
-
-	if (valueType) {
-		const {program} = context.sourceCode.parserServices;
+	const program = context.sourceCode.parserServices?.program;
+	const valueTypes = getCollectionInfoFromTypeInformation(node, context)?.valueTypes;
+	if (valueTypes?.every(Boolean) && hasStrictNullChecks(program)) {
 		const checker = program.getTypeChecker();
-		let isSafe;
-
-		if (kind === 'truthy') {
-			isSafe = isDefinitelyTruthyType(valueType, checker, program);
-		} else if (kind === 'not-undefined') {
-			isSafe = isDefinitelyNotType(valueType, checker, new Set(['undefined', 'void']));
-		} else {
-			isSafe = isDefinitelyNotType(valueType, checker, new Set(['undefined', 'void', 'null']));
-		}
+		const allowedType = kind === 'not-undefined' ? checker.getNullType() : undefined;
+		const isSafe = kind === 'truthy'
+			? valueTypes.every(type => isDefinitelyTruthyType(type, checker, program))
+			: valueTypes.every(type => isAssignableToNonNullishType(type, checker, allowedType));
 
 		if (isSafe) {
 			return true;
