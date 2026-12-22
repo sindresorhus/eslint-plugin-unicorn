@@ -23,7 +23,7 @@ The rule skips receivers with a known incompatible type, including one in a unio
 
 In TypeScript, including Vue and Svelte scripts, the rule normally keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
 
-In TypeScript files with type information, the rule can suggest `.filter()` or `.filter().map()` when the callback returns its parameter or a direct property that the condition does not test. The condition can combine direct property checks with `!`, `&&`, or `||` and compare properties with literals or `undefined`. These suggestions require an inferred callback parameter type and no explicit type arguments. The rule skips unions, intersections, and type parameters.
+With type information, the rule can suggest `.filter()` or `.filter().map()` in TypeScript when the callback returns its parameter or a direct property the condition doesn't test.
 
 ## Examples
 
@@ -88,16 +88,16 @@ numbers?.flatMap(value => value > 1 ? value * 2 : []);
 ```
 
 ```ts
-declare const items: Array<{active: boolean; email?: string; id: number}>;
+declare const users: Array<{id: number; email?: string}>;
 
 // ❌
-items.flatMap(item => item.active && item.email ? [item.id] : []);
+users.flatMap(user => user.email ? [user.id] : []);
 
 // ✅
-items.filter(item => item.active && item.email).map(item => item.id);
+users.filter(user => user.email).map(user => user.id);
 
-// ✅ The condition narrows `item.email` to a string.
-items.flatMap(item => item.active && item.email ? item.email : []);
+// ✅ The condition narrows `user.email` to a string.
+users.flatMap(user => user.email ? user.email : []);
 ```
 
 ## Related rules
