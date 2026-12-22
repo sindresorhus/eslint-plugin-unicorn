@@ -381,23 +381,6 @@ const completed = true;
 Type: `Array<string | RegExp>`\
 Default: `[]`
 
-Like [`ignore`](#ignore), but only for variables and functions declared directly as named exports. The rule still checks local variables, parameters, default exports, and names exported separately with `export {name}`.
+Like [`ignore`](#ignore), but only for variables and functions declared directly as named exports.
 
-For example, you can allow the names that [Next.js requires for route segment configuration](https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config).
-
-```js
-'unicorn/consistent-boolean-name': [
-	'error',
-	{
-		ignoreExports: ['^(instant|dynamicParams|revalidate|ensureStatic)$'],
-	},
-]
-```
-
-```js
-// ❌
-const instant = false;
-
-// ✅
-export const instant = false;
-```
+For example, `ignoreExports: ['^instant$']` allows `export const instant = false` in [Next.js](https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant) while still flagging `const instant = false`.
