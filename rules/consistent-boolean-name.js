@@ -2618,7 +2618,7 @@ const create = context => {
 			variable.defs.length === 0
 			|| (variable.scope.type === 'functionType' && !stripLeadingUnderscores(variable.name))
 			|| matchesAnyRegExp(variable.name, ignore)
-			|| (matchesAnyRegExp(variable.name, ignoreExports) && variable.identifiers.some(isExportedIdentifier))
+			|| (matchesAnyRegExp(variable.name, ignoreExports) && variable.identifiers.some(identifier => isExportedIdentifier(identifier)))
 			|| isDestructuredVariable(variable)
 		) {
 			return;
