@@ -17,7 +17,7 @@ test.snapshot({
 			languageOptions: {parser: parsers.typescript},
 		},
 		{
-			code: 'interface Buffer extends Uint8Array { toString(encoding?: string): string; } declare function readFile(): Promise<Buffer>; const chunk = await readFile(); const hex = chunk.reverse().toString("hex");',
+			code: 'interface Buffer extends Uint8Array { toString(encoding?: string): string; } declare function readFile(): Promise<Buffer>; (await readFile()).reverse().toString("hex");',
 			filename: 'file.ts',
 			languageOptions: {parser: typescriptEslintParser, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}},
 		},
