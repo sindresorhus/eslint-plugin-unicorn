@@ -1228,6 +1228,61 @@ test({
 	],
 });
 
+// `ignoreExports` applies only to direct named declarations.
+test({
+	valid: [
+		{
+			code: 'export const instant = false; export const dynamicParams = true; export const revalidate = false;',
+			options: [{ignoreExports: ['^(instant|dynamicParams|revalidate)$']}],
+		},
+		{
+			code: 'export function ready() { return true; } export const isReady = 1;',
+			options: [{ignoreExports: [/ready/gi]}],
+		},
+		typescript({
+			code: 'export declare function ready(): boolean; export const instant: boolean = false; const local = true;',
+			options: [{ignore: ['^local$'], ignoreExports: ['^ready$', '^instant$']}],
+		}),
+	],
+	invalid: [
+		{
+			code: 'export const instant = false; function render() { const instant = true; return instant ? 1 : 2; }',
+			output: 'export const instant = false; function render() { const isInstant = true; return isInstant ? 1 : 2; }',
+			options: [{ignoreExports: ['^instant$']}],
+			errors: 1,
+		},
+		{
+			code: 'export const instant = false, instantMode = true;',
+			options: [{ignoreExports: ['^instant$']}],
+			errors: [{messageId: 'consistent-boolean-name', suggestions: 0}],
+		},
+		{
+			code: 'export function ready(instant = false) { return true; }',
+			options: [{ignoreExports: ['^(ready|instant)$']}],
+			errors: [{messageId: 'consistent-boolean-name', suggestions: 12}],
+		},
+		{
+			code: 'export const options = {instant: false};',
+			options: [{checkFields: 'always', ignoreExports: ['^instant$']}],
+			errors: 1,
+		},
+		{
+			code: 'const instant = false; export {instant};',
+			options: [{ignoreExports: ['^instant$']}],
+			errors: 1,
+		},
+		{
+			code: 'export default function ready() { return true; }',
+			options: [{ignoreExports: ['^ready$']}],
+			errors: 1,
+		},
+		typescript({
+			code: 'export declare function ready(): boolean;',
+			errors: [{messageId: 'consistent-boolean-name', suggestions: 0}],
+		}),
+	],
+});
+
 test.snapshot({
 	valid: [
 		'const isCompleted = true;',
