@@ -21,7 +21,9 @@ Iterator `flatMap()` requires an iterator or an iterable object. The rule skips 
 
 The rule skips receivers with a known incompatible type, including one in a union. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
 
-In TypeScript, including Vue and Svelte scripts, the rule keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
+In TypeScript, including Vue and Svelte scripts, the rule normally keeps conditional `flatMap()` calls to preserve narrowing and offers wrapper removal as a suggestion. The same applies to JavaScript with `@ts-check`, recognized JSDoc types, or a parser that provides a TypeScript program with `checkJs` enabled.
+
+With type information, the rule can suggest `.filter()` or `.filter().map()` in TypeScript when the callback returns its parameter or a direct property the condition doesn't test.
 
 ## Examples
 
@@ -83,6 +85,19 @@ numbers?.flatMap(value => value > 1 ? [value * 2] : []);
 
 // ✅
 numbers?.flatMap(value => value > 1 ? value * 2 : []);
+```
+
+```ts
+declare const users: Array<{id: number; email?: string}>;
+
+// ❌
+users.flatMap(user => user.email ? [user.id] : []);
+
+// ✅
+users.filter(user => user.email).map(user => user.id);
+
+// ✅ The condition narrows `user.email` to a string.
+users.flatMap(user => user.email ? user.email : []);
 ```
 
 ## Related rules

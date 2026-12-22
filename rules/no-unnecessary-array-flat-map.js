@@ -1,5 +1,10 @@
 import {hasSideEffect} from '@eslint-community/eslint-utils';
-import {isEmptyArrayExpression, isMethodCall} from './ast/index.js';
+import {
+	isEmptyArrayExpression,
+	isMemberExpression,
+	isMethodCall,
+	isUndefined,
+} from './ast/index.js';
 import {isIteratorExpression, isIteratorHelperMethodCall} from './shared/iterator-helpers.js';
 import {
 	getConciseArrowBodyText,
@@ -16,14 +21,18 @@ import {
 	hasJSDocumentExpressionType,
 	hasTypeArguments,
 	hasTypeScriptSvelteScript,
+	isLiteralPropertyKey,
+	isLogicalExpression,
 	isParenthesized,
 	isSameIdentifier,
 	isTemplateLiteralType,
 	isTypeScriptFile,
 	isUniqueSymbolType,
 	unwrapChainAndTypeScriptExpression,
+	withTypeInformation,
 	wouldRemoveComments,
 } from './utils/index.js';
+import {comparisonOperators} from './utils/comparison.js';
 import {
 	createTypeCheckers,
 	nonTarget,
@@ -32,12 +41,14 @@ import {
 } from './utils/type-helpers.js';
 
 const MESSAGE_ID = 'no-unnecessary-array-flat-map';
+const SUGGESTION_ID_FILTER = 'no-unnecessary-array-flat-map/filter-suggestion';
 const SUGGESTION_ID_FILTER_MAP = 'no-unnecessary-array-flat-map/filter-map-suggestion';
 const MESSAGE_ID_ARRAY_WRAPPER = 'no-unnecessary-array-flat-map/array-wrapper';
 const SUGGESTION_ID_ARRAY_WRAPPER = 'no-unnecessary-array-flat-map/array-wrapper-suggestion';
 
 const messages = {
 	[MESSAGE_ID]: 'Prefer `.{{method}}(…)` over `.flatMap(…)` for this single-item array callback.',
+	[SUGGESTION_ID_FILTER]: 'Replace `.flatMap(…)` with `.filter(…)`.',
 	[SUGGESTION_ID_FILTER_MAP]: 'Replace `.flatMap(…)` with `.filter(…).map(…)`.',
 	[MESSAGE_ID_ARRAY_WRAPPER]: 'Wrapping this value in an array is unnecessary.',
 	[SUGGESTION_ID_ARRAY_WRAPPER]: 'Remove the array wrapper.',
@@ -181,7 +192,55 @@ function getProblemForSingleItemFlatMap(flatMapCallExpression, arrayExpression, 
 	};
 }
 
-function getProblemForConditionalFlatMap(flatMapCallExpression, callback, element, context) {
+function canReplaceConditional(callback, element, context, {isTypeScript, needsTypeReview}) {
+	if (!isTypeScript) {
+		return !needsTypeReview;
+	}
+
+	const [parameter] = callback.params;
+	const memberOptions = {object: parameter.name, computed: false, optional: false};
+	if (
+		parameter.typeAnnotation
+		|| hasTypeArguments(callback.parent)
+		|| !(isSameIdentifier(element, parameter) || isMemberExpression(element, memberOptions))
+	) {
+		return false;
+	}
+
+	return withTypeInformation(parameter, context, ({type}) => {
+		// Testing one property can narrow other properties of a discriminated union.
+		if (type.isUnionOrIntersection() || type.isTypeParameter()) {
+			return false;
+		}
+
+		function isIndependentTest(test) {
+			if (isLogicalExpression(test)) {
+				return isIndependentTest(test.left) && isIndependentTest(test.right);
+			}
+
+			if (test.type === 'UnaryExpression' && test.operator === '!') {
+				return isIndependentTest(test.argument);
+			}
+
+			if (
+				test.type === 'BinaryExpression'
+				&& comparisonOperators.has(test.operator)
+				&& (isLiteralPropertyKey(test.right) || isUndefined(test.right))
+			) {
+				return isIndependentTest(test.left);
+			}
+
+			return isMemberExpression(test, memberOptions)
+				&& test.property.name !== element.property?.name
+				&& Boolean(type.getProperty(test.property.name));
+		}
+
+		return isIndependentTest(callback.body.test);
+	}) ?? false;
+}
+
+function getProblemForConditionalFlatMap(callback, element, context, needsTypeReview) {
+	const flatMapCallExpression = callback.parent;
 	const [parameter] = callback.params;
 	const {test} = callback.body;
 	const needsMap = !isSameIdentifier(element, parameter);
@@ -213,9 +272,12 @@ function getProblemForConditionalFlatMap(flatMapCallExpression, callback, elemen
 		}
 	};
 
-	return needsMap
-		? {...problem, suggest: [{messageId: SUGGESTION_ID_FILTER_MAP, fix}]}
-		: {...problem, fix};
+	if (!needsMap && !needsTypeReview) {
+		return {...problem, fix};
+	}
+
+	const messageId = needsMap ? SUGGESTION_ID_FILTER_MAP : SUGGESTION_ID_FILTER;
+	return {...problem, suggest: [{messageId, fix}]};
 }
 
 function hasPossibleIteratorSource(expression, context, visitedNodes = new Set()) {
@@ -298,7 +360,8 @@ const hasSelfReference = (callback, {sourceCode}) =>
 	Boolean(callback.id)
 	&& sourceCode.getDeclaredVariables(callback).some(variable => variable.identifiers.includes(callback.id) && variable.references.length > 0);
 
-function getProblem(node, context, {isTypeScript, needsTypeReview}) {
+function getProblem(node, context, typeOptions) {
+	const {isTypeScript, needsTypeReview} = typeOptions;
 	const [element] = node.elements;
 	if (node.elements.length !== 1 || !element || element.type === 'SpreadElement') {
 		return;
@@ -325,12 +388,12 @@ function getProblem(node, context, {isTypeScript, needsTypeReview}) {
 		}
 
 		if (
-			!needsTypeReview
-			&& callback.body.type === 'ConditionalExpression'
+			callback.body.type === 'ConditionalExpression'
 			&& callback.body.consequent === node
 			&& isEmptyArrayExpression(callback.body.alternate)
+			&& canReplaceConditional(callback, element, context, typeOptions)
 		) {
-			return getProblemForConditionalFlatMap(flatMapCallExpression, callback, element, context);
+			return getProblemForConditionalFlatMap(callback, element, context, needsTypeReview);
 		}
 	}
 
