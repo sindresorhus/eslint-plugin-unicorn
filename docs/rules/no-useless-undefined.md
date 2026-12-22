@@ -100,7 +100,9 @@ The indexed access example gets an editor suggestion. Removing the guard changes
 
 Typed code includes TypeScript files, Vue and Svelte files whose parser provides a TypeScript node map, and JavaScript with `@ts-check` or JSDoc types.
 
-The rule keeps `undefined` in `let` initializers, defaults, call arguments, and concise arrows. It checks `return undefined` only with a `: undefined` or `: void` annotation. Without an annotation, removing `undefined` can change the inferred return type to `void`.
+The rule keeps `undefined` in `let` initializers, defaults, call arguments, and concise arrows. It checks `return undefined` with a `: undefined` or `: void` annotation.
+
+In TypeScript code with type information, the rule also checks functions without a return type annotation when the inferred return type is a union containing `undefined`, such as `number | undefined`. For async functions, it checks the awaited type. If the inferred type is just `undefined`, the rule keeps the expression because removing it can change the type to `void`.
 
 ## Options
 
