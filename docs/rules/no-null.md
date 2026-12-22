@@ -54,7 +54,12 @@ Object.setPrototypeOf(foo, null);
 if (foo === null) {}
 ```
 
-With full type information and strict null checks, TypeScript allows `null` arguments and property assignments when the parameter or property is declared by a standard library or dependency and accepts `null` but rejects `undefined`. Generic and overloaded signatures are not inferred. Unresolved calls use name-based exceptions for selected DOM namespace, WebGL binding, and `replaceTrack` methods, so unrelated methods may also match.
+With full type information and strict null checks, the rule allows these uses of `null` in TypeScript:
+
+- Standard library and dependency parameters and properties that accept `null` but reject `undefined`, excluding generic and overloaded signatures.
+- `readable.push(null)` and `readable.unshift(null)` to signal the end of a Node.js stream (`Readable` in `@types/node`).
+
+Unresolved TypeScript calls use name-based exceptions for selected DOM namespace, WebGL binding, and `replaceTrack` methods, so unrelated methods may also match.
 
 ## Options
 

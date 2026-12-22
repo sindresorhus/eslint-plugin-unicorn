@@ -90,6 +90,7 @@
 		"@html-eslint/eslint-plugin": "^0.66.1",
 		"@html-eslint/parser": "^0.66.1",
 		"@lubien/fixture-beta-package": "^1.0.0-beta.1",
+		"@types/node": "^26.6.11",
 		"@typescript-eslint/parser": "^8.70.1",
 		"@typescript-eslint/types": "^8.70.1",
 		"enquirer": "^2.4.1",
