@@ -5,6 +5,13 @@ import {
 	shouldSkipKnownNonArrayReceiver,
 	wouldRemoveComments,
 } from '../utils/index.js';
+import {createTypeCheckers} from '../utils/type-helpers.js';
+import {bufferTypeCheckerOptions} from './buffer-reference.js';
+
+const {isTarget: mayBeBuffer} = createTypeCheckers({
+	...bufferTypeCheckerOptions,
+	treatMixedUnionAsTarget: true,
+});
 
 const MESSAGE_ID_ERROR = 'error';
 const MESSAGE_ID_SUGGESTION_APPLY_REPLACEMENT = 'suggestion-apply-replacement';
@@ -91,7 +98,8 @@ export default function noArrayMutateRule(methodName) {
 			}
 
 			// Skip receivers known to be neither an array nor a typed array (e.g. a typed `Set`). Resolving the receiver type is expensive, so it runs after the cheap checks.
-			if (shouldSkipKnownNonArrayReceiver(array, context)) {
+			// Skip Node.js `Buffer` receivers, including unions that contain `Buffer`, because `toReversed()` and `toSorted()` return a plain `Uint8Array`.
+			if (shouldSkipKnownNonArrayReceiver(array, context) || mayBeBuffer(array, context)) {
 				return;
 			}
 
