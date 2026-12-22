@@ -41,7 +41,7 @@ const conditionalNarrowing = outdent`
 
 test({
 	valid: [
-		'Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; }).toArray();',
+		'[...Iterator.from([1, 2])["map"](value => value).flatMap(function (value) { return [value * 2]; })];',
 		'const method = Symbol.iterator; const alias = method; { const method = "values"; [1, 2][alias]().flatMap(function (value) { return [value * 2]; }).toArray(); }',
 		'const values = condition ? Iterator.from([1]) : [2]; const result = [...values.flatMap((value, index) => [value + index])];',
 		'const values = condition ? Iterator.from([1]) : undefined; const result = [...(values ?? []).flatMap((value, index) => [value + index])];',
@@ -49,12 +49,30 @@ test({
 		'[1, 2][Symbol.iterator]().flatMap(function (value) { return [value * 2]; }).toArray();',
 		'const method = Symbol.iterator; const iterator = [1, 2][method](); iterator.flatMap(value => [value * 2]);',
 		'iterator.flatMap(function (value) { return [value * 2]; }).filter(Boolean).map(value => value).toArray();',
+		'function first(items) { return items?.flatMap(value => [value * 2]).next().value; } first([1].values());',
+		'const read = items => [...items.take(1)?.flatMap(value => [value * 2])]; read([1].values());',
 		typescript('([1, 2][Symbol.iterator]()!).map(value => value).flatMap(value => [value * 2]);'),
 		'const iterator = [1, 2].values(); iterator.flatMap(function (value) { return [value * 2]; }).toArray();',
 		'Iterator.from([1, 2]).flatMap(value => value > 1 ? [value] : []).toArray();',
+		'Iterator.from([1, 2])?.flatMap(value => [value * 2]);',
+		'[...[1, 2]["values"]()?.flatMap(value => [value * 2])];',
+		'[...source[method]()?.flatMap(value => [value * 2])];',
 		'new Map([["key", 1]]).values().filter(Boolean).flatMap(value => [value * 2]).toArray();',
 		'function* values() { yield 1; } values().flatMap(value => { return [value * 2]; }).toArray();',
 		typescript('declare const values: IteratorObject<number>; values.flatMap(value => [value * 2]);'),
+		'array?.flatMap(value => value.active ? [value] : []);',
+		'array?.flatMap(() => [new Array(1, 2)]);',
+		'array?.flatMap(() => [condition ? new Map() : []]);',
+		typeAware('declare const maps: Map<string, number>[]; maps.flatMap(map => map.has("a") ? [map] : []);'),
+		'const source = {filter() { return {flatMap(callback) { return callback(1).join(); }}; }}; source?.filter(Boolean)?.flatMap(value => [value + 1]);',
+		'[1]?.flatMap(function expand(value) { return value ? [...expand(value - 1), value] : [0]; });',
+		typescript('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
+		typeAware('declare const values: number[][] | undefined; values?.flatMap(value => value.length ? [value] : []);'),
+		typeAware(outdent`
+			interface Item {name: string}
+			const items: Item[] = [Object.assign([1, 2], {name: 'item'})];
+			items?.flatMap(item => item.name ? [item] : []);
+		`),
 		'let value = 1; value = [1, 2]; array.flatMap(() => [value]);',
 		'const object = {value: 1}; object.value = [1, 2]; array.flatMap(() => [object.value]);',
 		'// @ts-check\n[1].flatMap(/** @returns {number[]} */ (value, index) => [value + index]);',
@@ -70,6 +88,56 @@ test({
 		typeAware('const value: string & any = [1, 2]; const output = [0].flatMap(() => [value]);'),
 	],
 	invalid: [
+		{
+			code: 'array?.flatMap(value => [value * 2] ? [1] : [2]);',
+			output: 'array?.flatMap(value => [value * 2] ? 1 : 2);',
+			errors: [
+				{messageId: 'no-unnecessary-array-flat-map/array-wrapper'},
+				{messageId: 'no-unnecessary-array-flat-map/array-wrapper'},
+			],
+		},
+		...[
+			['array?.flatMap(() => [1]);', 'array?.flatMap(() => 1);'],
+			['array?.flatMap(entries => [new Map(entries)]);', 'array?.flatMap(entries => new Map(entries));'],
+			['const set = new Set(items); array.flatMap(() => [set]);', 'const set = new Set(items); array.flatMap(() => set);'],
+			['array?.flatMap(function double(value) { return [value * 2]; });', 'array?.flatMap(function double(value) { return value * 2; });'],
+			['numbers?.flatMap(value => value > 1 ? [value * 2] : []);', 'numbers?.flatMap(value => value > 1 ? value * 2 : []);'],
+			['array.filter(Boolean)?.flatMap(value => [{value}]);', 'array.filter(Boolean)?.flatMap(value => ({value}));'],
+			['array?.filter(Boolean)?.flatMap(value => [value * 2]);', 'array?.filter(Boolean)?.flatMap(value => value * 2);'],
+			['array?.flatMap(() => [1]).values().toArray();', 'array?.flatMap(() => 1).values().toArray();'],
+		].map(([code, output]) => ({code, output, errors: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper'}]})),
+		...[
+			[
+				typeAware('declare const keys: string[]; keys.flatMap(key => key ? [new Map([[key, 1]])] : []);'),
+				'declare const keys: string[]; keys.flatMap(key => key ? new Map([[key, 1]]) : []);',
+			],
+			[
+				typescript('declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => [value]);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap((value: number) => value);',
+			],
+			[
+				typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? [value * 2] : []);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap(value => value > 1 ? value * 2 : []);',
+			],
+			[
+				typeAware('declare const numbers: number[] | undefined; numbers?.flatMap(value => [value]);'),
+				'declare const numbers: number[] | undefined; numbers?.flatMap(value => value);',
+			],
+			[
+				typeAware('declare const values: (number | number[])[] | undefined; values?.flatMap<number | number[]>(value => Array.isArray(value) ? [value] : value > 0 ? [value] : []);'),
+				'declare const values: (number | number[])[] | undefined; values?.flatMap<number | number[]>(value => Array.isArray(value) ? [value] : value > 0 ? value : []);',
+			],
+			[
+				typeAware('declare const items: number[] | IteratorObject<number>; if (Array.isArray(items)) { items?.flatMap(() => [1]); }'),
+				'declare const items: number[] | IteratorObject<number>; if (Array.isArray(items)) { items?.flatMap(() => 1); }',
+			],
+		].map(([testCase, output]) => ({
+			...testCase,
+			errors: [{
+				messageId: 'no-unnecessary-array-flat-map/array-wrapper',
+				suggestions: [{messageId: 'no-unnecessary-array-flat-map/array-wrapper-suggestion', output}],
+			}],
+		})),
 		{
 			code: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => [value + index]); }',
 			output: 'const items = condition ? [1] : null; if (items) { items.flatMap((value, index) => value + index); }',
@@ -445,7 +513,6 @@ test.snapshot({
 		'array.flatMap(async () => [1]);',
 		'array.flatMap(function * () { return [1]; });',
 		'array.flatMap?.(() => [1]);',
-		'array?.flatMap(() => [1]);',
 		'array["flatMap"](() => [1]);',
 		'array.flatMap(() => [1], thisArgument);',
 		'new Set().flatMap(() => [1]);',
@@ -585,8 +652,27 @@ test({
 			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'map'}}],
 		},
 		{
+			code: 'function select(array) { return(array.flatMap)(value => value ? [value] : []); }',
+			output: 'function select(array) { return(array.filter)(value => value); }',
+			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+		},
+		{
+			code: 'array.flatMap(value => (/* keep */ value.active) ? [value] : []);',
+			output: 'array.filter(value => (/* keep */ value.active));',
+			errors: 1,
+		},
+		{
+			code: 'array.flatMap(value => value.active ? [(/* keep */ value)] : []);',
+			errors: 1,
+		},
+		{
+			code: 'array /* keep */ .flatMap((value) => /* keep */ value.active ? [value] : []);',
+			output: 'array /* keep */ .filter((value) => /* keep */ value.active);',
+			errors: [{messageId: 'no-unnecessary-array-flat-map', data: {method: 'filter'}}],
+		},
+		{
 			code: '({array: values}.array.flatMap)(value => value ? [value] : []);',
-			output: '({array: values}.array).filter(value => value);',
+			output: '({array: values}.array.filter)(value => value);',
 			errors: 1,
 		},
 		{
@@ -594,13 +680,13 @@ test({
 			errors: [{
 				messageId: 'no-unnecessary-array-flat-map', suggestions: [{
 					messageId: 'no-unnecessary-array-flat-map/filter-map-suggestion',
-					output: '({array: values}.array).filter(value => value).map(value => value + 1);',
+					output: '({array: values}.array.filter)(value => value).map(value => value + 1);',
 				}],
 			}],
 		},
 		{
 			code: 'const result = ({array: values}.array.flatMap)(value => value ? [value] : []);',
-			output: 'const result = {array: values}.array.filter(value => value);',
+			output: 'const result = ({array: values}.array.filter)(value => value);',
 			errors: 1,
 		},
 	],

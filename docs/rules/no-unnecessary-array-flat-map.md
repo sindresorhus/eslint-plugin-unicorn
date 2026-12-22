@@ -11,11 +11,13 @@
 
 [`Array#flatMap()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/flatMap) flattens callback results by one level. Replacing `.flatMap(value => [item])` with `.map(value => item)` preserves each item, including arrays. Conditional returns like `condition ? [item] : []` can use `.filter()` or `.filter().map()`.
 
-Method replacements only check simple arrow callbacks.
+The rule suggests replacing `.flatMap()` only for simple arrow callbacks. For `array?.flatMap(…)`, it keeps the call and checks for unnecessary array wrappers. It skips optional calls like `array.flatMap?.(…)`.
 
-The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. It skips async callbacks, generators, explicit return types, and JSDoc-typed return expressions.
+The rule removes `[item]` wrappers from inline returns, including conditional and block-body returns, when syntax or types show that `item` cannot be an array. This includes collections created with `new Map()`, `new Set()`, `new WeakMap()`, or `new WeakSet()`. A TypeScript object type alone is insufficient because an array can have extra properties and methods.
 
-Iterator `flatMap()` requires iterable results. The rule skips known iterators, even in conditional or short-circuit branches, plus possible factories like `source[method]()` and unknown receivers in chains ending in `.toArray()`.
+The rule skips async callbacks, generators, callbacks with explicit return types, and JSDoc-typed return expressions. It also skips callbacks that reference their own name because a recursive call may need the array.
+
+Iterator `flatMap()` requires an iterator or an iterable object. The rule skips known iterators and checks for iterator methods like `.next()` and `.toArray()`. It may miss iterators created through aliases or custom functions.
 
 The rule skips receivers with a known incompatible type, including one in a union. With TypeScript type information, it uses the narrowed receiver type and skips `flatMap()` signatures declared outside the standard library.
 
@@ -74,13 +76,13 @@ const values = array.flatMap(() => Math.random() ? 1 : [2, 3]);
 ```
 
 ```ts
-declare const value: string;
+declare const numbers: number[] | undefined;
 
 // ❌
-array.flatMap(() => condition ? [value] : []);
+numbers?.flatMap(value => value > 1 ? [value * 2] : []);
 
 // ✅
-array.flatMap(() => condition ? value : []);
+numbers?.flatMap(value => value > 1 ? value * 2 : []);
 ```
 
 ## Related rules
