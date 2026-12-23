@@ -13,9 +13,9 @@ Prefer swapping [`Array#some()`](https://developer.mozilla.org/en-US/docs/Web/Ja
 
 This applies De Morgan's laws in the small, focused case where the callback has a directly returned expression.
 
-In TypeScript and JavaScript with type information or type annotations, the rule skips `!array.every(…)` when the call narrows the array's element type and offers a suggestion when it cannot tell. It only suggests replacing `!array.some(…)` with `array.every(…)` because that change can introduce narrowing.
+In TypeScript and typed JavaScript, the rule offers suggestions for `!array.some(…)` because `every()` can introduce narrowing. Without type information, it offers suggestions for both methods.
 
-With type information, the rule only checks callbacks that return a boolean. Array methods accept other return types, such as `void`, that TypeScript can reject after adding `!`. The rule also skips either rewrite if removing `!` would change the result type, for example because of an `as unknown` assertion.
+With type information, the rule skips non-boolean callbacks and rewrites that would lose narrowing or change the result type.
 
 In Vue templates, calls inside event handler statement bodies or block statements are reported without fixes.
 
