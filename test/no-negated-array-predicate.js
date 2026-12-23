@@ -348,6 +348,12 @@ test.snapshot({
 		typeAware('declare const items: number[]; const missing: boolean = !(items.every(item => item > 0) as boolean | undefined);'),
 		typeAware('declare const items: number[]; const missing: boolean = !<unknown>items.some(item => item > 0);'),
 		typeAwareJavaScript('const items = [1, 2]; export const missing = !(/** @type {unknown} */ (items.every(item => item > 0)));'),
+		// Array methods accept non-boolean callback results, but TypeScript rejects negating `void` and object literals.
+		typeAware('declare function validate(item: string): void; !["a"].every(item => validate(item));'),
+		typeAware('![1, 2].every(value => ({value}));'),
+		typeAwareJavaScript('// @ts-check\n![1, 2].some(value => console.log(value));'),
+		// Leave implicit truthiness checks alone even when negating them would be valid.
+		typeAware('declare const names: string[]; !names.every(name => name.length);'),
 	],
 	invalid: [
 		typeAware('declare const names: string[]; const hasShortName = !names.every(name => name.length > 3);'),

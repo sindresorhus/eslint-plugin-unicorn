@@ -7,6 +7,7 @@ import {
 	getParenthesizedText,
 	getTokenStore,
 	getUnparenthesizedKeywordArgumentParent,
+	hasBooleanType,
 	hasExplicitCallbackType,
 	hasJavaScriptTypeAnnotations,
 	hasJSDocumentExpressionType,
@@ -69,7 +70,7 @@ const create = context => {
 	// TypeScript can infer exported types from JavaScript even when `checkJs` is off.
 	const needsTypeReview = isTypeScript || Boolean(sourceCode.parserServices?.program) || hasJavaScriptTypeAnnotations(context);
 
-	function getEdit(call, unaryExpression) {
+	function getEdit(call, unaryExpression, returnedExpression) {
 		// Both rewrites preserve the runtime result for plain JavaScript arrays.
 		if (!needsTypeReview) {
 			return 'fix';
@@ -77,6 +78,11 @@ const create = context => {
 
 		// Fall back to a suggestion when we cannot resolve a boolean overload.
 		return withTypeInformation(call, context, ({checker, type}) => {
+			// Array methods accept non-boolean results such as `void` that TypeScript rejects when negated.
+			if (!hasBooleanType(returnedExpression, context)) {
+				return 'keep';
+			}
+
 			if (type !== checker.getBooleanType()) {
 				return;
 			}
@@ -161,7 +167,7 @@ const create = context => {
 			return;
 		}
 
-		const edit = getEdit(callExpression, unaryExpression);
+		const edit = getEdit(callExpression, unaryExpression, returnedExpression);
 		if (edit === 'keep') {
 			return;
 		}
