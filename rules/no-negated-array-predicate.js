@@ -1,8 +1,10 @@
 import {
 	checkVueTemplate,
+	getConciseArrowBodyText,
 	getFunctionReturnExpression,
 	getNegatedExpressionText,
 	getParenthesizedRange,
+	getParenthesizedText,
 	getTokenStore,
 	getUnparenthesizedKeywordArgumentParent,
 	hasExplicitCallbackType,
@@ -39,23 +41,15 @@ const replacementMethod = new Map([
 ]);
 const methods = replacementMethod.keys().toArray();
 
-const needsParenthesesInConciseArrowBody = (node, text) =>
-	node.parent.type === 'ArrowFunctionExpression'
-	&& node.parent.body === node
-	&& (
-		node.argument.type === 'SequenceExpression'
-		|| text.trimStart().startsWith('{')
-	);
-
 const isNegatedExpression = node => node.type === 'UnaryExpression' && node.operator === '!' && node.prefix;
 
 function getReplacementPredicate(node, context) {
 	if (isNegatedExpression(node)) {
-		const text = context.sourceCode.getText(node.argument);
-
 		return {
 			replacedRange: context.sourceCode.getRange(node),
-			text: needsParenthesesInConciseArrowBody(node, text) ? `(${text})` : text,
+			text: node.parent.type === 'ArrowFunctionExpression'
+				? getConciseArrowBodyText(node.argument, context)
+				: getParenthesizedText(node.argument, context),
 		};
 	}
 
@@ -75,23 +69,34 @@ const create = context => {
 	// TypeScript can infer exported types from JavaScript even when `checkJs` is off.
 	const needsTypeReview = isTypeScript || Boolean(sourceCode.parserServices?.program) || hasJavaScriptTypeAnnotations(context);
 
-	function getEdit(call) {
+	function getEdit(call, unaryExpression) {
 		// Both rewrites preserve the runtime result for plain JavaScript arrays.
 		if (!needsTypeReview) {
 			return 'fix';
 		}
 
-		// `some()` never narrows the array, but negating its callback can introduce a predicate in `every()`.
-		// The checker only sees the original callback, so always suggest this direction in typed code.
-		if (call.callee.property.name === 'some') {
-			return 'suggest';
-		}
-
-		// For `every()`, suggest the change if we cannot resolve a boolean overload.
+		// Fall back to a suggestion when we cannot resolve a boolean overload.
 		return withTypeInformation(call, context, ({checker, type}) => {
+			if (type !== checker.getBooleanType()) {
+				return;
+			}
+
+			// Removing `!` exposes the operand's type. Use the TypeScript node to include JSDoc casts on parentheses.
+			const {esTreeNodeToTSNodeMap} = sourceCode.parserServices;
+			const {operand} = esTreeNodeToTSNodeMap.get(unaryExpression);
+			if (checker.getTypeAtLocation(operand) !== type) {
+				return 'keep';
+			}
+
+			// `some()` never narrows the array, but negating its callback can introduce a predicate in `every()`.
+			// The checker only sees the original callback, so leave this change to the user.
+			if (call.callee.property.name === 'some') {
+				return 'suggest';
+			}
+
 			// Check the method signature because `Uint8Array#every()`, for example, ignores the callback's type predicate.
-			const signature = checker.getResolvedSignature(sourceCode.parserServices.esTreeNodeToTSNodeMap.get(call));
-			if (!signature || type !== checker.getBooleanType()) {
+			const signature = checker.getResolvedSignature(esTreeNodeToTSNodeMap.get(call));
+			if (!signature) {
 				return;
 			}
 
@@ -156,7 +161,7 @@ const create = context => {
 			return;
 		}
 
-		const edit = getEdit(callExpression);
+		const edit = getEdit(callExpression, unaryExpression);
 		if (edit === 'keep') {
 			return;
 		}

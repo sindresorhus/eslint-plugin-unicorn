@@ -28,7 +28,7 @@ test({
 		...[
 			['function* foo(array) { yield (!\narray.every(value => value)) as boolean; }', 'function* foo(array) { yield (\narray.some(value => !value)) as boolean; }'],
 			['function* foo(array) { yield <boolean>!\narray.every(value => value); }', 'function* foo(array) { yield <boolean>\narray.some(value => !value); }'],
-			['!items.some(item => {return!(item.active);});', 'items.every(item => {return item.active;});'],
+			['!items.some(item => {return!(item.active);});', 'items.every(item => {return (item.active);});'],
 			// TypeScript: the `!` is inside the non-null assertion
 			['const a = !foo.every(x => x.b)!;', 'const a = foo.some(x => !x.b)!;'],
 			['const a = !foo.some(x => x.b)!;', 'const a = foo.every(x => !x.b)!;'],
@@ -246,6 +246,10 @@ test({
 			output: 'items.some(item => {return item.active;});',
 			errors: 1,
 		},
+		...[
+			['!items.every(item => !(cache[item] = lookup(item)));', 'items.some(item => (cache[item] = lookup(item)));'],
+			['!items.some(item => {return !(cache[item] = lookup(item));});', 'items.every(item => {return (cache[item] = lookup(item));});'],
+		].map(([code, output]) => ({code, output, errors: 1})),
 		{
 			code: '<script>const value = ![].some(element => test(element));</script><template>{{ !array.every(element => test(/* keep */ element)) }}</template>',
 			output: '<script>const value = [].every(element => !test(element));</script><template>{{ !array.every(element => test(/* keep */ element)) }}</template>',
@@ -340,6 +344,10 @@ test.snapshot({
 		typeAwareJavaScript('// @ts-check\n![1, 2].every(/** @returns {boolean} */ value => !value);'),
 		typeAwareJavaScript('// @ts-check\n![1, 2].every(/** @type {(value: number) => boolean} */ value => !value);'),
 		typeAwareJavaScript('// @ts-check\n![1, 2].every(value => /** @type {boolean} */ (!value));'),
+		// Removing the outer negation exposes the type of the assertion.
+		typeAware('declare const items: number[]; const missing: boolean = !(items.every(item => item > 0) as boolean | undefined);'),
+		typeAware('declare const items: number[]; const missing: boolean = !<unknown>items.some(item => item > 0);'),
+		typeAwareJavaScript('const items = [1, 2]; export const missing = !(/** @type {unknown} */ (items.every(item => item > 0)));'),
 	],
 	invalid: [
 		typeAware('declare const names: string[]; const hasShortName = !names.every(name => name.length > 3);'),
@@ -365,6 +373,7 @@ test.snapshot({
 		// Both zero and undefined are falsy, so TypeScript cannot infer a type predicate here.
 		typeAware('declare const values: (number | undefined)[]; const hasFalsy = !values.every(value => !!value);'),
 		typeAwareJavaScript('export function numbers() { const items = ["a", 1]; return !items.some(item => typeof item === "string") ? items : []; }'),
+		typeAware('declare const items: number[]; const missing = !(items.every(item => item > 0) as boolean);'),
 	],
 });
 

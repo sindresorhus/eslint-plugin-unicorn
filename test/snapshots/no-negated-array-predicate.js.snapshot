@@ -175,6 +175,25 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(13): declare const items: number[]; const missing = !(items.every(item => item > 0) as boolean); 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | declare const items: number[]; const missing = !(items.every(item => item > 0) as boolean);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(13): declare const items: number[]; const missing = !(items.every(item => item > 0) as boolean); 2`] = `
+
+Message:
+> 1 | declare const items: number[]; const missing = !(items.every(item => item > 0) as boolean);
+    |                                                        ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Output:
+  1 | declare const items: number[]; const missing = (items.some(item => !(item > 0)) as boolean);
+
+`;
+
 exports[`no-negated-array-predicate > invalid(14): !array.some(element => { return !({}); }); 1`] = `
 
   1 | !array.some(element => { return !({}); });
@@ -188,7 +207,7 @@ Message:
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
 Output:
-  1 | array.every(element => { return {}; });
+  1 | array.every(element => { return ({}); });
 
 `;
 
