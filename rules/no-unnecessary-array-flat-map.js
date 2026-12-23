@@ -11,22 +11,21 @@ import {
 	getConstVariableInitializer,
 	getEnclosingFunction,
 	getIndexedCollectionType,
-	getJSDocumentReturnType,
 	getOutermostChainAndTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
 	getStaticValueForControlFlow,
 	hasCustomMethodSignatures,
+	hasExplicitCallbackType,
 	hasJavaScriptTypeChecking,
 	hasJSDocumentExpressionType,
 	hasTypeArguments,
-	hasTypeScriptSvelteScript,
 	isLiteralPropertyKey,
 	isLogicalExpression,
 	isParenthesized,
 	isSameIdentifier,
 	isTemplateLiteralType,
-	isTypeScriptFile,
+	isTypeScriptFileOrComponent,
 	isUniqueSymbolType,
 	unwrapChainAndTypeScriptExpression,
 	withTypeInformation,
@@ -118,29 +117,12 @@ const getReceiverType = (node, context) => {
 	return type === unknown ? getIndexedCollectionType(node, context, receiverTypeOptions) : type;
 };
 
-const isTypeScriptVueSfc = sourceCode => {
-	const documentFragment = sourceCode.parserServices.getDocumentFragment?.();
-	return documentFragment?.children.some(node =>
-		node.type === 'VElement'
-		&& node.name === 'script'
-		&& node.startTag.attributes.some(attribute =>
-			!attribute.directive
-			&& attribute.key.name === 'lang'
-			&& (attribute.value?.value === 'ts' || attribute.value?.value === 'tsx'),
-		),
-	) ?? false;
-};
-
 const isSimpleSingleParameterArrowCallback = node =>
 	node.type === 'ArrowFunctionExpression'
 	&& !node.typeParameters
 	&& node.params.length === 1
 	&& node.params[0].type === 'Identifier'
 	&& !node.params[0].optional;
-
-const hasExplicitCallbackType = (callback, context, isTypeScript) =>
-	Boolean(callback.returnType)
-	|| (!isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context)));
 
 function getReturningFunction(node, context, isTypeScript) {
 	while (true) {
@@ -435,10 +417,7 @@ function getArrayWrapperProblem(node, context, needsTypeReview) {
 @param {import('eslint').Rule.RuleContext} context
 */
 const create = context => {
-	const isTypeScript = isTypeScriptFile(context.filename)
-		|| isTypeScriptFile(context.physicalFilename)
-		|| isTypeScriptVueSfc(context.sourceCode)
-		|| hasTypeScriptSvelteScript(context);
+	const isTypeScript = isTypeScriptFileOrComponent(context);
 	const typeOptions = {isTypeScript, needsTypeReview: isTypeScript || hasJavaScriptTypeChecking(context)};
 	context.on('ArrayExpression', node => getProblem(node, context, typeOptions));
 };

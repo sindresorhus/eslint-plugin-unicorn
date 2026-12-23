@@ -15,6 +15,25 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(1): declare const names: string[]; const hasShortName = !names.every(name => name.length > 3); 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | declare const names: string[]; const hasShortName = !names.every(name => name.length > 3);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(1): declare const names: string[]; const hasShortName = !names.every(name => name.length > 3); 2`] = `
+
+Message:
+> 1 | declare const names: string[]; const hasShortName = !names.every(name => name.length > 3);
+    |                                                            ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Output:
+  1 | declare const names: string[]; const hasShortName = names.some(name => !(name.length > 3));
+
+`;
+
 exports[`no-negated-array-predicate > invalid(1): {!array.some(element => test(/* keep */ element))} 1`] = `
 
 Filename: file.svelte
@@ -48,6 +67,25 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(10): <script lang=\"ts\">const values = [\"a\", 1];</script>{!values.some(value => typeof value === \"string\")} 1`] = `
+
+Filename: file.svelte
+
+  1 | <script lang="ts">const values = ["a", 1];</script>{!values.some(value => typeof value === "string")}
+
+`;
+
+exports[`no-negated-array-predicate > invalid(10): <script lang=\"ts\">const values = [\"a\", 1];</script>{!values.some(value => typeof value === \"string\")} 2`] = `
+
+Message:
+> 1 | <script lang="ts">const values = ["a", 1];</script>{!values.some(value => typeof value === "string")}
+    |                                                             ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
+
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
+  1 | <script lang="ts">const values = ["a", 1];</script>{values.every(value => !(typeof value === "string"))}
+
+`;
+
 exports[`no-negated-array-predicate > invalid(11): !array.some(element => /* before */ test(element)); 1`] = `
 
   1 | !array.some(element => /* before */ test(element));
@@ -65,6 +103,25 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(11): declare const values: (number | undefined)[]; const hasFalsy = !values.every(value => !!value); 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | declare const values: (number | undefined)[]; const hasFalsy = !values.every(value => !!value);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(11): declare const values: (number | undefined)[]; const hasFalsy = !values.every(value => !!value); 2`] = `
+
+Message:
+> 1 | declare const values: (number | undefined)[]; const hasFalsy = !values.every(value => !!value);
+    |                                                                        ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Output:
+  1 | declare const values: (number | undefined)[]; const hasFalsy = values.some(value => !value);
+
+`;
+
 exports[`no-negated-array-predicate > invalid(12): !array.some(element => test(element) /* after */); 1`] = `
 
   1 | !array.some(element => test(element) /* after */);
@@ -79,6 +136,25 @@ Message:
 
 Output:
   1 | array.every(element => !test(element) /* after */);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(12): export function numbers() { const items = [\"a\", 1]; return !items.some(item => typeof item === \"string\") ? items : []; } 1`] = `
+
+Filename: file.js
+
+  1 | export function numbers() { const items = ["a", 1]; return !items.some(item => typeof item === "string") ? items : []; }
+
+`;
+
+exports[`no-negated-array-predicate > invalid(12): export function numbers() { const items = [\"a\", 1]; return !items.some(item => typeof item === \"string\") ? items : []; } 2`] = `
+
+Message:
+> 1 | export function numbers() { const items = ["a", 1]; return !items.some(item => typeof item === "string") ? items : []; }
+    |                                                                   ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
+
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
+  1 | export function numbers() { const items = ["a", 1]; return items.every(item => !(typeof item === "string")) ? items : []; }
 
 `;
 
@@ -234,6 +310,25 @@ Message:
 
 Output:
   1 | <!-- keep -->{array.every(element => !test(element))}
+
+`;
+
+exports[`no-negated-array-predicate > invalid(2): const missing = !new Uint8Array([1]).every(value => value === 1); 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | const missing = !new Uint8Array([1]).every(value => value === 1);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(2): const missing = !new Uint8Array([1]).every(value => value === 1); 2`] = `
+
+Message:
+> 1 | const missing = !new Uint8Array([1]).every(value => value === 1);
+    |                                      ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Output:
+  1 | const missing = new Uint8Array([1]).some(value => !(value === 1));
 
 `;
 
@@ -421,7 +516,7 @@ Message:
 > 1 | !array.some(element => element!.enabled);
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | array.every(element => !element!.enabled);
 
 `;
@@ -438,7 +533,7 @@ Message:
 > 1 | !array.some(element => (element as Item).enabled);
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | array.every(element => !(element as Item).enabled);
 
 `;
@@ -460,6 +555,25 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(3): declare const names: string[]; if (!names.some(name => name !== \"unicorn\")) { names.push(\"pegasus\"); } 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | declare const names: string[]; if (!names.some(name => name !== "unicorn")) { names.push("pegasus"); }
+
+`;
+
+exports[`no-negated-array-predicate > invalid(3): declare const names: string[]; if (!names.some(name => name !== \"unicorn\")) { names.push(\"pegasus\"); } 2`] = `
+
+Message:
+> 1 | declare const names: string[]; if (!names.some(name => name !== "unicorn")) { names.push("pegasus"); }
+    |                                           ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
+
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
+  1 | declare const names: string[]; if (names.every(name => !(name !== "unicorn"))) { names.push("pegasus"); }
+
+`;
+
 exports[`no-negated-array-predicate > invalid(30): !array.some(element => (element satisfies Item).enabled); 1`] = `
 
   1 | !array.some(element => (element satisfies Item).enabled);
@@ -472,7 +586,7 @@ Message:
 > 1 | !array.some(element => (element satisfies Item).enabled);
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | array.every(element => !(element satisfies Item).enabled);
 
 `;
@@ -489,7 +603,7 @@ Message:
 > 1 | !array.some(element => element as unknown);
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | array.every(element => !(element as unknown));
 
 `;
@@ -506,7 +620,7 @@ Message:
 > 1 | !array.some(element => element satisfies unknown);
     |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | array.every(element => !(element satisfies unknown));
 
 `;
@@ -574,7 +688,7 @@ Message:
 > 1 | function f(array: Int8Array) { return !array.some(element => test(element)); }
     |                                              ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
 
-Output:
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
   1 | function f(array: Int8Array) { return array.every(element => !test(element)); }
 
 `;
@@ -641,6 +755,25 @@ Message:
 
 Output:
   1 | array.some(element => test(element));
+
+`;
+
+exports[`no-negated-array-predicate > invalid(4): declare const items: any; !items.every((item: unknown) => typeof item === \"string\"); 1`] = `
+
+Filename: test/fixtures/prefer-regexp-test/index.ts
+
+  1 | declare const items: any; !items.every((item: unknown) => typeof item === "string");
+
+`;
+
+exports[`no-negated-array-predicate > invalid(4): declare const items: any; !items.every((item: unknown) => typeof item === \"string\"); 2`] = `
+
+Message:
+> 1 | declare const items: any; !items.every((item: unknown) => typeof item === "string");
+    |                                  ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Suggestion 1/1: Use \`Array#some()\` with a negated predicate.:
+  1 | declare const items: any; items.some((item: unknown) => !(typeof item === "string"));
 
 `;
 
@@ -810,6 +943,46 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(5): interface User {name: string}\nfunction getNames(users: (User | undefined)[]) {\n\tif (!users.every(user => !!user)) {\n\t\treturn [];\n\t}\n\n\treturn users.map(user => user.name);\n} 1`] = `
+
+Filename: file.ts
+
+  1 | interface User {name: string}
+  2 | function getNames(users: (User | undefined)[]) {
+  3 | 	if (!users.every(user => !!user)) {
+  4 | 		return [];
+  5 | 	}
+  6 |
+  7 | 	return users.map(user => user.name);
+  8 | }
+
+`;
+
+exports[`no-negated-array-predicate > invalid(5): interface User {name: string}\nfunction getNames(users: (User | undefined)[]) {\n\tif (!users.every(user => !!user)) {\n\t\treturn [];\n\t}\n\n\treturn users.map(user => user.name);\n} 2`] = `
+
+Message:
+  1 | interface User {name: string}
+  2 | function getNames(users: (User | undefined)[]) {
+> 3 | 	if (!users.every(user => !!user)) {
+    | 	           ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+  4 | 		return [];
+  5 | 	}
+  6 |
+  7 | 	return users.map(user => user.name);
+  8 | }
+
+Suggestion 1/1: Use \`Array#some()\` with a negated predicate.:
+  1 | interface User {name: string}
+  2 | function getNames(users: (User | undefined)[]) {
+  3 | 	if (users.some(user => !user)) {
+  4 | 		return [];
+  5 | 	}
+  6 |
+  7 | 	return users.map(user => user.name);
+  8 | }
+
+`;
+
 exports[`no-negated-array-predicate > invalid(6): !array.some(element => !((foo, bar))); 1`] = `
 
   1 | !array.some(element => !((foo, bar)));
@@ -824,6 +997,32 @@ Message:
 
 Output:
   1 | array.every(element => (foo, bar));
+
+`;
+
+exports[`no-negated-array-predicate > invalid(6): // @ts-check\n/** @type {(0 | 1)[]} */\nconst bits = [0, 1];\nif (!bits.every(bit => !!bit)) { throw new Error(); } 1`] = `
+
+  1 | // @ts-check
+  2 | /** @type {(0 | 1)[]} */
+  3 | const bits = [0, 1];
+  4 | if (!bits.every(bit => !!bit)) { throw new Error(); }
+
+`;
+
+exports[`no-negated-array-predicate > invalid(6): // @ts-check\n/** @type {(0 | 1)[]} */\nconst bits = [0, 1];\nif (!bits.every(bit => !!bit)) { throw new Error(); } 2`] = `
+
+Message:
+  1 | // @ts-check
+  2 | /** @type {(0 | 1)[]} */
+  3 | const bits = [0, 1];
+> 4 | if (!bits.every(bit => !!bit)) { throw new Error(); }
+    |           ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Suggestion 1/1: Use \`Array#some()\` with a negated predicate.:
+  1 | // @ts-check
+  2 | /** @type {(0 | 1)[]} */
+  3 | const bits = [0, 1];
+  4 | if (bits.some(bit => !bit)) { throw new Error(); }
 
 `;
 
@@ -844,6 +1043,26 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(7): // @ts-check\n!items.some(item => item === undefined); 1`] = `
+
+  1 | // @ts-check
+  2 | !items.some(item => item === undefined);
+
+`;
+
+exports[`no-negated-array-predicate > invalid(7): // @ts-check\n!items.some(item => item === undefined); 2`] = `
+
+Message:
+  1 | // @ts-check
+> 2 | !items.some(item => item === undefined);
+    |        ^^^^ Prefer \`Array#every()\` with a negated predicate over negating \`Array#some()\`.
+
+Suggestion 1/1: Use \`Array#every()\` with a negated predicate.:
+  1 | // @ts-check
+  2 | items.every(item => !(item === undefined));
+
+`;
+
 exports[`no-negated-array-predicate > invalid(8): !array.some(element => ({})); 1`] = `
 
   1 | !array.some(element => ({}));
@@ -861,6 +1080,22 @@ Output:
 
 `;
 
+exports[`no-negated-array-predicate > invalid(8): !items.every(item => test(/* keep */ item)); 1`] = `
+
+Filename: file.ts
+
+  1 | !items.every(item => test(/* keep */ item));
+
+`;
+
+exports[`no-negated-array-predicate > invalid(8): !items.every(item => test(/* keep */ item)); 2`] = `
+
+Message:
+> 1 | !items.every(item => test(/* keep */ item));
+    |        ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+`;
+
 exports[`no-negated-array-predicate > invalid(9): !array.some(element => element.foo && element.bar); 1`] = `
 
   1 | !array.some(element => element.foo && element.bar);
@@ -875,5 +1110,24 @@ Message:
 
 Output:
   1 | array.every(element => !(element.foo && element.bar));
+
+`;
+
+exports[`no-negated-array-predicate > invalid(9): <script setup lang=\"ts\">const values = [\"a\", 1];</script><template>{{ !values.every(value => typeof value === \"string\") }}</template> 1`] = `
+
+Filename: file.vue
+
+  1 | <script setup lang="ts">const values = ["a", 1];</script><template>{{ !values.every(value => typeof value === "string") }}</template>
+
+`;
+
+exports[`no-negated-array-predicate > invalid(9): <script setup lang=\"ts\">const values = [\"a\", 1];</script><template>{{ !values.every(value => typeof value === \"string\") }}</template> 2`] = `
+
+Message:
+> 1 | <script setup lang="ts">const values = ["a", 1];</script><template>{{ !values.every(value => typeof value === "string") }}</template>
+    |                                                                               ^^^^^ Prefer \`Array#some()\` with a negated predicate over negating \`Array#every()\`.
+
+Suggestion 1/1: Use \`Array#some()\` with a negated predicate.:
+  1 | <script setup lang="ts">const values = ["a", 1];</script><template>{{ values.some(value => !(typeof value === "string")) }}</template>
 
 `;
