@@ -105,6 +105,7 @@ export {
 	default as isTypeScriptFile,
 	hasTypeScriptSvelteScript,
 	isTypeScriptDeclarationFile,
+	isTypeScriptFileOrComponent,
 	isTypeScriptSource,
 } from './is-typescript-file.js';
 export {default as isVirtualFilename} from './is-virtual-filename.js';
@@ -210,6 +211,7 @@ export {
 	getJSDocumentTypeAnnotation,
 	getJSDocumentReturnType,
 	getJSDocumentParameterNameRange,
+	hasExplicitCallbackType,
 	hasFunctionJSDocumentComment,
 	hasJSDocumentExpressionComment,
 	hasJSDocumentExpressionType,
