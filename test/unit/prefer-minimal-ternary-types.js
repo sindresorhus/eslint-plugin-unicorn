@@ -8,12 +8,12 @@ import plugin from '../../index.js';
 import {typescriptEslintParser} from '../../scripts/parsers.js';
 
 const filename = path.resolve('file.ts');
-const compilerOptions = {
+const defaultCompilerOptions = {
 	strict: true, noEmit: true, allowJs: true, checkJs: true, target: ts.ScriptTarget.ESNext,
 	lib: ['lib.esnext.d.ts'],
 };
 
-function getProgram(code, sourceFilename = filename) {
+function getProgram(code, sourceFilename = filename, compilerOptions = defaultCompilerOptions) {
 	sourceFilename = sourceFilename.replaceAll('\\', '/');
 	const host = ts.createCompilerHost(compilerOptions);
 	const getSourceFile = host.getSourceFile.bind(host);
@@ -1135,6 +1135,25 @@ test('keeps optional access when only one receiver or method type includes undef
 	t.assert.strictEqual(optionalCall.fix.text, '(test ? a : c).get?.()');
 	t.assert.strictEqual(mixed.fix, undefined);
 	t.assert.strictEqual(mixed.suggestions[0].fix.text, '(test ? a : b)?.get()');
+});
+
+test('preserves narrowed array elements with noUncheckedIndexedAccess', t => {
+	const code = outdent`
+		declare const items: string[] | undefined, fallback: [string], test: boolean;
+		const first: string = items?.[0] ? items?.[0] : fallback?.[0];
+		const second = test ? items?.[0] : fallback?.[0];
+	`;
+	const options = {...defaultCompilerOptions, noUncheckedIndexedAccess: true};
+	const program = getProgram(code, filename, options);
+	t.assert.deepStrictEqual(getDiagnostics(program), []);
+	const [narrowed] = getMessages(code, undefined, {checkVaryingBase: true});
+	t.assert.deepStrictEqual(getDiagnostics(getProgram(applyFix(code, narrowed.fix), filename, options)), [2322]);
+
+	const messages = getMessages(code, program, {checkVaryingBase: true});
+	t.assert.strictEqual(messages.length, 1);
+	t.assert.strictEqual(messages[0].fix.text, '(test ? items : fallback)?.[0]');
+	const output = applyFix(code, messages[0].fix);
+	t.assert.deepStrictEqual(getDiagnostics(getProgram(output, filename, options)), []);
 });
 
 test('preserves narrowing of an optional method', t => {

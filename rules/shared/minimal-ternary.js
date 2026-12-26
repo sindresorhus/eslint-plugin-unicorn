@@ -3,9 +3,9 @@ import {getStaticStringValue, isFunction} from '../ast/index.js';
 import {
 	containsNode,
 	getConditionalExpressionChildText,
+	getEvaluatedChildNodes,
 	getParenthesizedText,
 	getTokenStore,
-	getEvaluatedChildNodes,
 	hasOptionalChainElement,
 	hasSameTypeArguments,
 	hasTypeArguments,
@@ -462,10 +462,19 @@ function canMinimizeRestCall(consequent, alternate, resolvedSignature, {checker,
 // Moving the property outside the condition can lose narrowing of the property itself.
 function hasPreservedPropertyTypes(left, right, context, checker) {
 	const {parserServices} = context.sourceCode;
+	const {noUncheckedIndexedAccess} = parserServices.program.getCompilerOptions();
 	return [left, right].every(member => {
 		const receiver = parserServices.getTypeAtLocation(member.object).getNonNullableType();
-		const property = checker.getTypeOfPropertyOfType(receiver, getStaticPropertyName(member, context));
-		return !property || checker.isTypeAssignableTo(property, parserServices.getTypeAtLocation(member));
+		const propertyName = getStaticPropertyName(member, context);
+		const accessType = parserServices.getTypeAtLocation(member);
+
+		// Index signatures omit the undefined that noUncheckedIndexedAccess adds to reads.
+		if (noUncheckedIndexedAccess && !receiver.getProperty(propertyName) && !checker.isTypeAssignableTo(checker.getUndefinedType(), accessType)) {
+			return false;
+		}
+
+		const propertyType = checker.getTypeOfPropertyOfType(receiver, propertyName);
+		return !propertyType || checker.isTypeAssignableTo(propertyType, accessType);
 	});
 }
 
