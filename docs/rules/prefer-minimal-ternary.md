@@ -104,7 +104,7 @@ Default: `false`
 
 Also report ternaries that share everything but the base of a call or member access. Minimizing these moves the ternary into the base (`(test ? a : b)()`, `(test ? a : b).foo`), which hides the call site and makes it harder to find with text searches, so it is opt-in.
 
-Varying-base member accesses are autofixed only with dot access or literal keys.
+Varying-base member accesses are autofixed only with dot access or literal keys. Calls can share identical spread arguments.
 
 ```js
 /* eslint unicorn/prefer-minimal-ternary: ['error', {checkVaryingBase: true}] */
@@ -135,6 +135,22 @@ const foo = test ? a.value : b.value;
 // ✅
 const foo = (test ? a : b).value;
 ```
+
+The rule supports optional access to the shared property or method, including `a?.nested?.value`. It skips `a?.nested.value` because moving the receiver would break short-circuiting.
+
+```js
+/* eslint unicorn/prefer-minimal-ternary: ['error', {checkVaryingBase: true}] */
+
+// ❌
+const value = test ? a?.get(key) : b?.get(key);
+
+// ✅
+const value = (test ? a : b)?.get(key);
+```
+
+If only one branch uses optional access, as in `test ? a.value : b?.value`, the rule offers a suggestion because the change can turn an exception into `undefined`.
+
+Optional method calls must use matching operators. For example, `test ? a.get?.(key) : b.get?.(key)` becomes `(test ? a : b).get?.(key)`. Direct optional calls like `a?.()` are ignored.
 
 ### `checkComputedMemberAccess`
 

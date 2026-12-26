@@ -503,6 +503,14 @@ const cases = [
 		diagnostic: 2345,
 	},
 	{
+		name: 'shared arguments narrowed by an optional receiver',
+		declarations: 'interface Box {active: boolean; key: string; nested?: Box; get(key: string): number} declare const a: Box | undefined, b: Box | undefined;',
+		expression: 'a?.active ? b?.get(a.key) : a?.nested?.get(a.key)',
+		unsafeExpression: '(a?.active ? b : a?.nested)?.get(a.key)',
+		diagnostic: 18_048,
+		options: {checkVaryingBase: true},
+	},
+	{
 		name: 'incompatible varying callees',
 		declarations: 'declare function first(value: string): void; declare function second(value: number): void; declare const test: boolean, value: any;',
 		expression: 'test ? first(value) : second(value)',
@@ -775,6 +783,13 @@ const safeCases = [
 		declarations: 'declare function pair<T>(value: T): [T, T]; declare const test: boolean, first: string, second: string;',
 		expression: 'test ? pair(first) : pair(second)',
 		fixedExpression: 'pair(test ? first : second)',
+	},
+	{
+		name: 'optional methods with an argument property named after a receiver',
+		declarations: 'interface Box {get(key: string): number} declare const test: boolean, store: Box | undefined, other: Box | undefined, config: {store: string};',
+		expression: 'test ? store?.get(config.store) : other?.get(config.store)',
+		fixedExpression: '(test ? store : other)?.get(config.store)',
+		options: {checkVaryingBase: true},
 	},
 	{
 		name: 'compatible varying callees',
@@ -1087,4 +1102,49 @@ test('preserves shared method receivers and argument evaluation order', t => {
 		t.assert.strictEqual(vm.runInNewContext(code, {condition}), expected);
 		t.assert.strictEqual(vm.runInNewContext(output, {condition}), expected);
 	}
+});
+
+test('preserves the optional method receiver and skips arguments when it is missing', t => {
+	const code = outdent`
+		const store = {value: 2, get(value) { return this.value + value; }};
+		const missing = undefined;
+		let calls = 0;
+		const result = condition ? store?.get(++calls) : missing?.get(++calls);
+		JSON.stringify([result, calls]);
+	`;
+	const [message] = getMessages(code, undefined, {checkVaryingBase: true});
+	const output = applyFix(code, message.fix);
+	for (const condition of [true, false]) {
+		t.assert.strictEqual(vm.runInNewContext(output, {condition}), vm.runInNewContext(code, {condition}));
+	}
+});
+
+test('keeps optional access when only one receiver or method type includes undefined', t => {
+	const code = outdent`
+		interface Box { get(): number }
+		declare const a: Box, b: Box | undefined, test: boolean;
+		const first = test ? a?.get() : b?.get();
+		const second = test ? a.get() : b?.get();
+		declare const c: {get?(): number};
+		const third = test ? a.get?.() : c.get?.();
+	`;
+	const program = getProgram(code);
+	t.assert.deepStrictEqual(getDiagnostics(program), []);
+	const [optional, mixed, optionalCall] = getMessages(code, program, {checkVaryingBase: true});
+	t.assert.strictEqual(optional.fix.text, '(test ? a : b)?.get()');
+	t.assert.strictEqual(optionalCall.fix.text, '(test ? a : c).get?.()');
+	t.assert.strictEqual(mixed.fix, undefined);
+	t.assert.strictEqual(mixed.suggestions[0].fix.text, '(test ? a : b)?.get()');
+});
+
+test('preserves narrowing of an optional method', t => {
+	const code = outdent`
+		declare const a: {get?(): number} | undefined, b: {get(): number} | undefined;
+		const value = a?.get ? a?.get() : b?.get();
+		declare const c: {get: string | (() => number)}, d: {get(): number};
+		const other = typeof c.get === 'function' ? c.get?.() : d.get?.();
+	`;
+	const program = getProgram(code);
+	t.assert.deepStrictEqual(getDiagnostics(program), []);
+	t.assert.deepStrictEqual(getMessages(code, program, {checkVaryingBase: true}), []);
 });
