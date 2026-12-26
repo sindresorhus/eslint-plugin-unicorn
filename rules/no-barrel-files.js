@@ -94,6 +94,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow barrel files.',
+			// Syntax-only, so it cannot tell intentional package entry points from internal barrel files.
 			recommended: false,
 		},
 		schema: [],

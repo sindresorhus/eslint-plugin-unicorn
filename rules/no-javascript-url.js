@@ -34,6 +34,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow `javascript:` URLs in Markdown.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		schema: [],

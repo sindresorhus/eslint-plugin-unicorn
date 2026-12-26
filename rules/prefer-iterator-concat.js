@@ -187,6 +187,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer `Iterator.concat(…)` over temporary spread arrays.',
+			// TODO: Recommend when targeting Node.js 26, which ships `Iterator.concat()`.
 			recommended: false,
 		},
 		fixable: 'code',

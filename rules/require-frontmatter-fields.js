@@ -82,6 +82,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Require configured YAML frontmatter fields.',
+			// Inert until configured by the end user.
 			recommended: false,
 		},
 		schema,

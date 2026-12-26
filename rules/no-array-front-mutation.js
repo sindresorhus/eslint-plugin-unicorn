@@ -55,6 +55,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow front-of-array mutation.',
+			// `shift()` and `unshift()` can be readable and acceptable outside hot paths.
 			recommended: false,
 		},
 		schema: [],

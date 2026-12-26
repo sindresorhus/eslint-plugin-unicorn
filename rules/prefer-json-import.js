@@ -256,6 +256,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer JSON imports over reading and parsing JSON files.',
+			// Opt-in because it cannot determine whether filesystem reads are intentional.
 			recommended: false,
 		},
 		fixable: 'code',

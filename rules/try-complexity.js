@@ -146,6 +146,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Limit the complexity of `try` blocks.',
+			// No universal complexity limit, and it risks being more annoying than useful. Revisit in June 2027: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/651
 			recommended: false,
 		},
 		schema,

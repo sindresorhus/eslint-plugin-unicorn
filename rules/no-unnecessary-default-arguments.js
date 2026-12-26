@@ -728,6 +728,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow arguments and JSX props that match their defaults.',
+			// Opt-in because explicit arguments can preserve behavior when an API's defaults change.
 			recommended: false,
 		},
 		fixable: 'code',
