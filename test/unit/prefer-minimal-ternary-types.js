@@ -1147,7 +1147,8 @@ test('preserves narrowed array elements with noUncheckedIndexedAccess', t => {
 	const program = getProgram(code, filename, options);
 	t.assert.deepStrictEqual(getDiagnostics(program), []);
 	const [narrowed] = getMessages(code, undefined, {checkVaryingBase: true});
-	t.assert.deepStrictEqual(getDiagnostics(getProgram(applyFix(code, narrowed.fix), filename, options)), [2322]);
+	const unsafeOutput = applyFix(code, narrowed.fix);
+	t.assert.deepStrictEqual(getDiagnostics(getProgram(unsafeOutput, filename, options)), [2322]);
 
 	const messages = getMessages(code, program, {checkVaryingBase: true});
 	t.assert.strictEqual(messages.length, 1);
