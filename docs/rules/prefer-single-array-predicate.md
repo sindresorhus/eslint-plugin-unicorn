@@ -8,13 +8,11 @@
 
 <!-- end auto-generated rule header -->
 
-Combining predicates in a single [`Array#some()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/some) or [`Array#every()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/every) call checks the array in one pass.
+Combine adjacent [`Array#some()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/some) or [`Array#every()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/every) calls to check the same array in one pass.
 
-The rule checks adjacent calls on the same array, including matching optional chains. The callbacks must be arrow functions with an expression or a single `return` statement. They must declare the same number of simple parameters (element, index, array) with matching TypeScript annotations, if any. Parameter names can differ if renaming them is safe.
+The rule checks inline arrow functions and renames parameters when safe. With TypeScript type information, it skips `every()` calls that narrow the array type.
 
-The rule only suggests changes because combining calls can change which predicates run and in what order.
-
-With TypeScript type information, the rule skips `every()` calls that narrow the array type.
+The rule only offers suggestions because merging can change evaluation order.
 
 ## Examples
 
@@ -44,18 +42,10 @@ const hasMissingValue = values.some(value => value === null || value === undefin
 
 ```js
 // ❌
-const isBlocked = isLocked || users.some(user => user.banned) || users.some(member => member.suspended);
+const isAllowed = isOpen && !users.some(user => user.banned) && !users.some(member => member.suspended);
 
 // ✅
-const isBlocked = isLocked || users.some(user => user.banned || user.suspended);
-```
-
-```js
-// ❌
-const isAllowed = !users.some(user => user.banned) && !users.some(user => user.suspended);
-
-// ✅
-const isAllowed = !users.some(user => user.banned || user.suspended);
+const isAllowed = isOpen && !users.some(user => user.banned || user.suspended);
 ```
 
 ```js
