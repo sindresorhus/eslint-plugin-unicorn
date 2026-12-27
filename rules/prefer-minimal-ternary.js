@@ -6,9 +6,7 @@ import {
 	needsSemicolon,
 } from './utils/index.js';
 import {
-	isMinimalTernary,
-	getTypeSafetyToMinimize,
-	isSyntaxSafeToMinimize,
+	getMinimalTernary,
 	getMinimalExpressionText,
 	minimalTernaryOptionsSchema,
 	minimalTernaryDefaultOptions,
@@ -19,7 +17,7 @@ const messages = {
 	[MESSAGE_ID]: 'Move the ternary into the varying part of the expression.',
 };
 
-function fixMinimalTernary(node, context, fixer, abort) {
+function fixMinimalTernary(node, minimal, context, {fixer, abort}) {
 	const {sourceCode} = context;
 	const tokenStore = getTokenStore(context, node);
 	if (
@@ -29,7 +27,7 @@ function fixMinimalTernary(node, context, fixer, abort) {
 		|| (tokenStore !== sourceCode && getAncestor(node, 'BlockStatement'))
 		|| tokenStore.getCommentsInside(node).length > 0
 		// A conditional produces a value, while member access produces a reference.
-		|| (node.consequent.type === 'MemberExpression' && (
+		|| (minimal.consequent.type === 'MemberExpression' && (
 			node.parent.type.startsWith('TS')
 			|| (node.parent.type === 'CallExpression' && node.parent.callee === node)
 			|| (node.parent.type === 'TaggedTemplateExpression' && node.parent.tag === node)
@@ -39,15 +37,15 @@ function fixMinimalTernary(node, context, fixer, abort) {
 		abort();
 	}
 
-	let text = getMinimalExpressionText(node.consequent, node.alternate, {condition: node.test, context});
+	let text = getMinimalExpressionText(minimal.consequent, minimal.alternate, {condition: node.test, context});
 	// A statement starting with `let[…]` is parsed as a declaration in scripts.
 	if (text === undefined || /^let\s*\[/u.test(text)) {
 		abort();
 	}
 
 	if (
-		node.consequent.type === 'ObjectExpression'
-		|| node.consequent.operator === 'in'
+		minimal.consequent.type === 'ObjectExpression'
+		|| minimal.consequent.operator === 'in'
 	) {
 		text = `(${text})`;
 	}
@@ -66,12 +64,8 @@ const create = context => {
 	const options = context.options[0];
 
 	context.on('ConditionalExpression', node => {
-		if (!isMinimalTernary(node.consequent, node.alternate, context, options)) {
-			return;
-		}
-
-		const typeSafety = getTypeSafetyToMinimize(node.consequent, node.alternate, context);
-		if (typeSafety === false) {
+		const minimal = getMinimalTernary(node.consequent, node.alternate, context, options);
+		if (!minimal || minimal.typeSafety === false) {
 			return;
 		}
 
@@ -80,12 +74,12 @@ const create = context => {
 			messageId: MESSAGE_ID,
 		};
 		const fix = function * (fixer, {abort}) {
-			yield fixMinimalTernary(node, context, fixer, abort);
+			yield fixMinimalTernary(node, minimal, context, {fixer, abort});
 		};
 
-		if (typeSafety ?? isSyntaxSafeToMinimize(node.consequent, node.alternate, context)) {
+		if (minimal.canFix) {
 			problem.fix = fix;
-		} else if (node.consequent.type === 'ObjectExpression') {
+		} else {
 			problem.suggest = [{messageId: MESSAGE_ID, fix}];
 		}
 
