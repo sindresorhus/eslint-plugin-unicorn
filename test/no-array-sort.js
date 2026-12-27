@@ -22,6 +22,11 @@ for (const languageOptions of [
 
 test.snapshot({
 	valid: [
+		'import {Buffer as Bytes} from "node:buffer"; const sorted = Bytes.alloc(2).sort(compare);',
+		{
+			code: 'function sort(bytes: Buffer | Uint8Array) { return bytes.sort(); }',
+			languageOptions: {parser: parsers.typescript},
+		},
 		'/** @param {Set<number>} collection */ function run(collection) { return collection.sort(); }',
 		// Known non-array receiver (type information)
 		{

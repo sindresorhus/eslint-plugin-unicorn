@@ -152,6 +152,23 @@ Suggestion 2/2: The spreading object is NOT an array.:
 
 `;
 
+exports[`no-array-reverse > invalid(17): const reversed = new Uint8Array(2).reverse(); 1`] = `
+
+  1 | const reversed = new Uint8Array(2).reverse();
+
+`;
+
+exports[`no-array-reverse > invalid(17): const reversed = new Uint8Array(2).reverse(); 2`] = `
+
+Message:
+> 1 | const reversed = new Uint8Array(2).reverse();
+    |                                    ^^^^^^^ Use \`Array#toReversed()\` instead of \`Array#reverse()\`.
+
+Suggestion 1/1: Switch to \`.toReversed()\`.:
+  1 | const reversed = new Uint8Array(2).toReversed();
+
+`;
+
 exports[`no-array-reverse > invalid(2): reversed = [...array]?.reverse() 1`] = `
 
   1 | reversed = [...array]?.reverse()

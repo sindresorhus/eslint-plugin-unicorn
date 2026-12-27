@@ -1,7 +1,8 @@
+import {getPromisedType} from './is-promise-type.js';
 import {isNullishType, isTypeParameterType, isUnknownType} from './types.js';
 
 /**
-@import {CompilerType, CompilerTypeChecker} from './types.js';
+@import {CompilerType} from './types.js';
 @import {TypeChecker} from 'typescript';
 @typedef {'boolean' | 'non-boolean' | 'unknown'} BooleanState
 */
@@ -92,11 +93,11 @@ function getTypeBooleanState(type, checker, {functionTypesAreBoolean = true} = {
 
 /**
 @param {CompilerType} type
-@param {CompilerTypeChecker} checker
+@param {TypeChecker} checker
 @returns {BooleanState}
 */
 function getPromisedTypeBooleanState(type, checker) {
-	const promisedType = checker.getPromisedTypeOfPromise(type);
+	const promisedType = getPromisedType(type, checker);
 	return promisedType ? getTypeBooleanState(promisedType, checker, {functionTypesAreBoolean: false}) : unknown;
 }
 

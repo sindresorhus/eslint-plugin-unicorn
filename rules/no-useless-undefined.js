@@ -22,9 +22,11 @@ import {
 	isGlobalIdentifier,
 	isReferenceContext,
 	isTypeScriptFile,
+	isTypeScriptSource,
 	needsSemicolon,
 	unwrapChainAndTypeScriptExpression,
 	unwrapTypeScriptExpression,
+	withTypeInformation,
 } from './utils/index.js';
 import {
 	containsOptionalChain,
@@ -213,7 +215,23 @@ const shouldIgnoreCall = (call, context) => {
 		|| /^set[A-Z]/v.test(name);
 };
 
-const shouldKeepReturnUndefined = (functionNode, isTypedSource) => {
+const hasInferredReturnUnionWithUndefined = (functionNode, context) => withTypeInformation(functionNode, context, ({checker}) => {
+	if (!isTypeScriptSource(functionNode, context)) {
+		return false;
+	}
+
+	// An overload can declare a wider return type than the implementation infers.
+	const declaration = context.sourceCode.parserServices.esTreeNodeToTSNodeMap.get(functionNode);
+	const returnType = checker.getSignatureFromDeclaration(declaration)?.getReturnType();
+	if (!returnType) {
+		return false;
+	}
+
+	const type = functionNode.async ? checker.getAwaitedType(returnType) : returnType;
+	return type?.isUnion() && type.types.includes(checker.getUndefinedType());
+}) ?? false;
+
+const shouldKeepReturnUndefined = (functionNode, isTypedSource, context) => {
 	// A getter must return a value, so `return;` conflicts with the `getter-return` rule
 	if (functionNode?.parent?.kind === 'get') {
 		return true;
@@ -221,7 +239,7 @@ const shouldKeepReturnUndefined = (functionNode, isTypedSource) => {
 
 	if (!functionNode?.returnType) {
 		// Removing `undefined` can change the inferred return type to `void`.
-		return isTypedSource;
+		return isTypedSource && (!functionNode || !hasInferredReturnUnionWithUndefined(functionNode, context));
 	}
 
 	// Check explicit return annotations of `undefined` or `void`.
@@ -431,7 +449,7 @@ const create = context => {
 			parent.type === 'ReturnStatement'
 			&& parent.argument === node
 		) {
-			if (shouldKeepReturnUndefined(getEnclosingFunction(parent), isTypedSource)) {
+			if (shouldKeepReturnUndefined(getEnclosingFunction(parent), isTypedSource, context)) {
 				return;
 			}
 

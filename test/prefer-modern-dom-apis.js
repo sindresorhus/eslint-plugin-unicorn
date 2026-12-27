@@ -64,6 +64,7 @@ test({
 		typeAware('function foo(node: {firstChild: {remove(): void} | undefined}) { while (node.firstChild) { node.firstChild.remove(); } }'),
 		typeAware('function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren: string}) { while (node.firstChild) { node.firstChild.remove(); } }'),
 		typeAware('function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren(value: string): void}) { while (node.firstChild) { node.firstChild.remove(); } }'),
+		typeAware('function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren(...values: [string]): void}) { while (node.firstChild) { node.firstChild.remove(); } }'),
 		// Argument is `Identifier` but is `undefined`
 		'oldChildNode.replaceWith(undefined, oldNode);',
 		'oldChildNode.replaceWith(newNode, undefined);',
@@ -624,6 +625,20 @@ test({
 				},
 			],
 			output: 'function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren(): void}) { node.replaceChildren(); }',
+		},
+		{
+			...typeAware('function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren(value?: string): void}) { while (node.firstChild) { node.firstChild.remove(); } }'),
+			errors: [
+				{
+					message: 'Prefer `node.replaceChildren()` over directly removing `.firstChild` in a loop.',
+				},
+			],
+			output: 'function foo(node: {firstChild: {remove(): void} | undefined; replaceChildren(value?: string): void}) { node.replaceChildren(); }',
+		},
+		{
+			...typeAware('class Container { firstChild?: {remove(): void}; replaceChildren(value = "") {} } const node = new Container(); while (node.firstChild) { node.firstChild.remove(); }'),
+			errors: 1,
+			output: 'class Container { firstChild?: {remove(): void}; replaceChildren(value = "") {} } const node = new Container(); node.replaceChildren();',
 		},
 		{
 			code: outdent`

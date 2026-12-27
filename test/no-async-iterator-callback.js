@@ -134,6 +134,8 @@ test.snapshot({
 		typeAware('declare const callback: () => unknown; Iterator.from([1]).filter(callback);'),
 		typeAware('declare const callback: any; Iterator.from([1]).filter(callback);'),
 		typeAware('declare const callback: () => boolean | undefined; Iterator.from([1]).filter(callback);'),
+		typeAware('declare const callback: () => {then: string}; Iterator.from([1]).filter(callback);'),
+		typeAware('function foo<T>(callback: () => T) { Iterator.from([1]).filter(callback); }'),
 		typeAware('function foo<T extends boolean>(callback: () => T) { Iterator.from([1]).filter(callback); }'),
 		typeAware('Iterator.from([1]).flatMap(async function * (value) { yield value; });'),
 		typeAware('async function * values() { yield 1; } values().filter(async value => value);'),

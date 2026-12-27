@@ -20,6 +20,55 @@ const errorsWithoutSuggestion = [{
 const optionsIgnoreArguments = [{checkArguments: false}];
 const optionsIgnoreArrowFunctionBody = [{checkArrowFunctionBody: false}];
 
+const typeAware = (code, filename = 'file.ts') => ({
+	code,
+	filename,
+	languageOptions: {
+		parser: parsers.typescript,
+		parserOptions: {projectService: {allowDefaultProject: ['*.ts', '*.js']}},
+	},
+});
+
+const mixedReturns = 'function foo(x: boolean) { if (x) { return undefined; } return 1; }';
+
+test({
+	valid: [
+		{code: mixedReturns, filename: 'file.ts', languageOptions: {parser: parsers.typescript}},
+		typeAware('// @ts-check\nfunction foo(x) { if (x) { return undefined; } return 1; }', 'file.js'),
+		typeAware('function foo() { return undefined; }'),
+		typeAware('function foo(x: boolean) { if (x) { return undefined; } return undefined; }'),
+		typeAware('function foo(x: boolean) { if (x) { return undefined; } return foo(true); }'),
+		typeAware('async function foo(x: boolean) { if (x) { return undefined; } return await foo(true); }'),
+		typeAware('function foo(x: true): number | undefined; function foo(x: boolean) { return undefined; }'),
+		typeAware('const foo: () => number | undefined = () => { return undefined; };'),
+		typeAware('function foo(x: boolean): number | undefined { if (x) { return undefined; } return 1; }'),
+		typeAware('class Foo { ready = false; get value() { if (!this.ready) { return undefined; } return 1; } }'),
+		typeAware('function foo(x: unknown, ok: boolean) { if (ok) { return undefined; } return x; }'),
+	],
+	invalid: [
+		{
+			...typeAware(mixedReturns),
+			output: 'function foo(x: boolean) { if (x) { return; } return 1; }',
+			errors,
+		},
+		{
+			...typeAware('const foo = <T>(x: T, ok: boolean) => { if (ok) { return x; } return undefined; };'),
+			output: 'const foo = <T>(x: T, ok: boolean) => { if (ok) { return x; } return; };',
+			errors,
+		},
+		{
+			...typeAware('async function foo(x: boolean) { if (x) { return undefined; } return 1; }'),
+			output: 'async function foo(x: boolean) { if (x) { return; } return 1; }',
+			errors,
+		},
+		{
+			...typeAware('class Foo { value(x: number) { if (x < 0) { return undefined; } if (x > 1) { return /* out of range */ (undefined); } return x; } }'),
+			output: 'class Foo { value(x: number) { if (x < 0) { return; } if (x > 1) { return /* out of range */; } return x; } }',
+			errors: [{messageId}, {messageId}],
+		},
+	],
+});
+
 test({
 	valid: [
 		'setTimeout(callback, 0, undefined);',

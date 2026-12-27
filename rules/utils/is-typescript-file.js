@@ -43,6 +43,32 @@ export function hasTypeScriptSvelteScript(context) {
 		));
 }
 
+function hasTypeScriptVueScript(context) {
+	const documentFragment = context.sourceCode.parserServices?.getDocumentFragment?.();
+	return documentFragment?.children.some(node =>
+		node.type === 'VElement'
+		&& node.name === 'script'
+		&& node.startTag.attributes.some(attribute =>
+			!attribute.directive
+			&& attribute.key.name === 'lang'
+			&& (attribute.value?.value === 'ts' || attribute.value?.value === 'tsx'),
+		),
+	) ?? false;
+}
+
+/**
+Whether the file, virtual file, or component explicitly uses TypeScript.
+
+@param {import('eslint').Rule.RuleContext} context
+@returns {boolean}
+*/
+export function isTypeScriptFileOrComponent(context) {
+	return isTypeScriptFile(context.filename)
+		|| isTypeScriptFile(context.physicalFilename)
+		|| hasTypeScriptVueScript(context)
+		|| hasTypeScriptSvelteScript(context);
+}
+
 /**
 Whether the path names a TypeScript declaration file, including asset declarations such as `styles.d.css.ts`.
 

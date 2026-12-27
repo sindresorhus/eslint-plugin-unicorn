@@ -14,6 +14,7 @@ import {
 	hasWriteAfterInitialization,
 	containsNode,
 	getAvailableVariableName,
+	getPromisedType,
 	getScopes,
 	matchesAnyRegExp,
 	getVariableIdentifiers,
@@ -167,34 +168,32 @@ function findParameter(parameters, identifier) {
 	}
 }
 
+function getIgnorePatterns(options, optionName) {
+	return options[optionName].map(pattern => {
+		if (typeof pattern === 'string') {
+			return new RegExp(pattern, 'u');
+		}
+
+		if (!isRegExp(pattern)) {
+			throw new TypeError(`The \`${optionName}\` option only accepts strings and regular expressions.`);
+		}
+
+		return pattern;
+	});
+}
+
 const prepareOptions = options => {
 	if (Object.hasOwn(options, 'checkProperties')) {
 		throw new Error(REMOVED_CHECK_PROPERTIES_MESSAGE);
 	}
 
-	const {
-		checkVariables,
-		checkArguments,
-		checkFunctions,
-		checkMethods,
-		checkFields,
-		prefixes,
-		ignore,
-		wrappers,
-	} = options;
-
-	const preparedOptions = {
-		checkVariables,
-		checkArguments,
-		checkFunctions,
-		checkMethods,
-		checkFields,
-		prefixes: getEnabledPrefixes({prefixes}),
-		ignore: ignore.map(pattern => isRegExp(pattern) ? pattern : new RegExp(pattern, 'u')),
-		wrappers: new Map(Object.entries(wrappers)),
+	return {
+		...options,
+		prefixes: getEnabledPrefixes(options),
+		ignore: getIgnorePatterns(options, 'ignore'),
+		ignoreExports: getIgnorePatterns(options, 'ignoreExports'),
+		wrappers: new Map(Object.entries(options.wrappers)),
 	};
-
-	return preparedOptions;
 };
 
 // Preparing the options builds a map and compiles regexes, and `create` runs once per linted file.
@@ -259,7 +258,7 @@ const isExportedIdentifier = identifier => {
 	}
 
 	if (
-		identifier.parent.type === 'FunctionDeclaration'
+		(identifier.parent.type === 'FunctionDeclaration' || identifier.parent.type === 'TSDeclareFunction')
 		&& identifier.parent.id === identifier
 	) {
 		return identifier.parent.parent.type === 'ExportNamedDeclaration';
@@ -689,7 +688,7 @@ function hasNullableType(node, context) {
 				return true;
 			}
 
-			const promisedType = checker.getPromisedTypeOfPromise(type);
+			const promisedType = getPromisedType(type, checker);
 			if (promisedType && hasNullishType(promisedType, visitedTypes)) {
 				return true;
 			}
@@ -719,7 +718,7 @@ function getPromisedTypeInformationBooleanState(node, context, allowNullish = tr
 function getPossiblyPromisedTypeBooleanState(type, checker, allowNullish) {
 	const awaitedType = type.isUnion()
 		? checker.getAwaitedType(type)
-		: checker.getPromisedTypeOfPromise(type);
+		: getPromisedType(type, checker);
 	if (!awaitedType) {
 		return unknown;
 	}
@@ -2605,6 +2604,7 @@ const create = context => {
 		checkFields,
 		prefixes,
 		ignore,
+		ignoreExports,
 		wrappers,
 	} = getPreparedOptions(context.options[0]);
 
@@ -2618,6 +2618,7 @@ const create = context => {
 			variable.defs.length === 0
 			|| (variable.scope.type === 'functionType' && !stripLeadingUnderscores(variable.name))
 			|| matchesAnyRegExp(variable.name, ignore)
+			|| (matchesAnyRegExp(variable.name, ignoreExports) && variable.identifiers.some(identifier => isExportedIdentifier(identifier)))
 			|| isDestructuredVariable(variable)
 		) {
 			return;
@@ -2874,6 +2875,15 @@ const create = context => {
 	}
 };
 
+const patternListSchema = {
+	type: 'array',
+	items: {
+		type: ['string', 'object'],
+		additionalProperties: true,
+	},
+	uniqueItems: true,
+};
+
 /**
 @type {import('eslint').Rule.RuleModule}
 */
@@ -2938,9 +2948,12 @@ const config = {
 						},
 					},
 					ignore: {
-						type: 'array',
-						uniqueItems: true,
+						...patternListSchema,
 						description: 'Patterns to ignore.',
+					},
+					ignoreExports: {
+						...patternListSchema,
+						description: 'Patterns to ignore for directly exported variable and function names.',
 					},
 				},
 			},
@@ -2952,6 +2965,7 @@ const config = {
 			checkMethods: NEVER,
 			checkFields: NEVER,
 			ignore: [],
+			ignoreExports: [],
 			wrappers: {},
 		}],
 		messages,

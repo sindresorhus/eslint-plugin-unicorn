@@ -388,7 +388,19 @@ const getJSDocumentReturnType = memoizeJSDocumentLookup((node, context) => {
 	return annotation?.type ? annotation : undefined;
 });
 
+/**
+Whether a callback has an explicit return type or a JSDoc type on the function itself.
+*/
+function hasExplicitCallbackType(callback, context, isTypeScript) {
+	if (callback.returnType) {
+		return true;
+	}
+
+	return !isTypeScript && (Boolean(getJSDocumentReturnType(callback, context)) || hasJSDocumentExpressionType(callback, context));
+}
+
 export {
+	hasExplicitCallbackType,
 	hasFunctionJSDocumentComment,
 	hasJSDocumentComments,
 	hasJSDocumentExpressionComment,

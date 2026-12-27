@@ -16,9 +16,7 @@
 Checker methods used by rules that are available at runtime but omitted from TypeScript's declarations.
 
 @typedef {TypeChecker & {
-	getPromisedTypeOfPromise(type: Type): Type | undefined,
 	getTypeOfPropertyOfType(type: Type, name: string): Type | undefined,
-	getUnionType(types: readonly Type[]): Type,
 }} CompilerTypeChecker
 */
 
@@ -119,6 +117,27 @@ const isUnknownType = type => unknownTypeNames.has(type.intrinsicName ?? '');
 const isNullishType = type => nullishTypeNames.has(type.intrinsicName ?? '');
 
 /**
+Check assignability to `{}` with an optional null or undefined exception, without constructing a union through private compiler APIs.
+
+@param {Type} type
+@param {TypeChecker} checker
+@param {Type} [allowedType]
+*/
+function isAssignableToNonNullishType(type, checker, allowedType) {
+	const constraint = checker.getBaseConstraintOfType(type) ?? type;
+	if (isUnknownType(constraint)) {
+		return false;
+	}
+
+	if (constraint.isUnion()) {
+		return constraint.types.every(member => isAssignableToNonNullishType(member, checker, allowedType));
+	}
+
+	return checker.isTypeAssignableTo(constraint, checker.getNonNullableType(checker.getUnknownType()))
+		|| (allowedType !== undefined && checker.isTypeAssignableTo(constraint, allowedType));
+}
+
+/**
 @param {Program | null | undefined} program
 */
 function hasStrictNullChecks(program) {
@@ -190,6 +209,7 @@ export {
 	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
+	isAssignableToNonNullishType,
 	isConstEnumSymbol,
 	isDefaultLibrarySymbol,
 	isInterfaceOnlySymbol,

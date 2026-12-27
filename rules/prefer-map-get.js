@@ -9,10 +9,10 @@ import {
 	getLinebreak,
 	getTypeSymbol,
 	hasStrictNullChecks,
+	isAssignableToNonNullishType,
 	isDefaultLibrarySymbol,
 	isSameBinding,
 	isTypeScriptExpressionWrapper,
-	isUnknownType,
 	withTypeInformation,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -33,14 +33,12 @@ const hasSupportedMapValues = (receiver, allowNull, context) => withTypeInformat
 	}
 
 	const [, valueType] = checker.getTypeArguments(/** @type {import('typescript').TypeReference} */ (type));
-	if (!valueType || isUnknownType(valueType)) {
+	if (!valueType) {
 		return false;
 	}
 
 	// `NonNullable<unknown>` is `{}`. Only plain lookups can preserve null in the result's type.
-	const nonNullishType = checker.getNonNullableType(checker.getUnknownType());
-	const supportedType = allowNull ? checker.getUnionType([nonNullishType, checker.getNullType()]) : nonNullishType;
-	return checker.isTypeAssignableTo(valueType, supportedType);
+	return isAssignableToNonNullishType(valueType, checker, allowNull ? checker.getNullType() : undefined);
 }) ?? false;
 
 const isLookupCall = (node, method) => isMethodCall(node, {

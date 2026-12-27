@@ -105,6 +105,7 @@ export {
 	default as isTypeScriptFile,
 	hasTypeScriptSvelteScript,
 	isTypeScriptDeclarationFile,
+	isTypeScriptFileOrComponent,
 	isTypeScriptSource,
 } from './is-typescript-file.js';
 export {default as isVirtualFilename} from './is-virtual-filename.js';
@@ -174,7 +175,7 @@ export {default as isNodeValueNotFunction} from './is-node-value-not-function.js
 export {default as isNodeContainsLexicalThis} from './is-node-contains-lexical-this.js';
 export {default as getClassOrExplicitThisBinding} from './get-class-or-explicit-this-binding.js';
 export {default as isOnSameLine} from './is-on-same-line.js';
-export {default as isPromiseType, isKnownNonPromise} from './is-promise-type.js';
+export {default as isPromiseType, getPromisedType, isKnownNonPromise} from './is-promise-type.js';
 export {default as isReactHookName} from './is-react-hook-name.js';
 export {default as isSameIdentifier} from './is-same-identifier.js';
 export {default as isSameBinding} from './is-same-binding.js';
@@ -210,6 +211,7 @@ export {
 	getJSDocumentTypeAnnotation,
 	getJSDocumentReturnType,
 	getJSDocumentParameterNameRange,
+	hasExplicitCallbackType,
 	hasFunctionJSDocumentComment,
 	hasJSDocumentExpressionComment,
 	hasJSDocumentExpressionType,
@@ -259,6 +261,7 @@ export {
 	hasCustomMethodSignatures,
 	hasStrictNullChecks,
 	isAliasSymbol,
+	isAssignableToNonNullishType,
 	isOptionalSymbol,
 	isDefaultLibrarySymbol,
 	isNullishType,

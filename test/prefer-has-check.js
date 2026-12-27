@@ -1,4 +1,6 @@
+import path from 'node:path';
 import {outdent} from 'outdent';
+import typescript from 'typescript';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester} from './utils/test.js';
 
@@ -67,6 +69,10 @@ test.snapshot({
 		typeAware('declare const map: Map<string, object | null>; map.get(key) != void 0'),
 		typeAware('declare const map: Map<string, object | null>; map.get(key) == void 0'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) === undefined'),
+		typeAware('declare const map: Map<string, number> | Map<string, string | undefined>; map.get(key) !== undefined'),
+		typeAware('function read<T extends {value: string | undefined}>(map: Map<string, number> | Map<string, T["value"]>, key: string) { return map.get(key) !== undefined; }'),
+		typeAware('function read<T, K extends keyof T>(map: Map<string, T[K]>, key: string) { return map.get(key) !== undefined; }'),
+		typeAware('function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.get(key) != null; }'),
 		typeAware('declare const map: Map<string, object>; map.get(key) === null'),
 		typeAware('declare const map: Map<string, object>; map.get(key) !== null'),
 		typeAware('declare const map: Map<string, object | undefined>; map.get(key) !== void 0'),
@@ -265,12 +271,30 @@ test.snapshot({
 		typeAware('declare const map: Map<string, object>; if (map.get(/* comment */ key)) {}'),
 		'if (new Map([["key", {}]]).get(/* lookup key */ "key")) {}',
 		'if (new Map([["key", {}]]).get(// lookup key\n"key")) {}',
+		typeAware('declare const map: Map<string, number> | Map<string, string>; map.get("key") !== undefined'),
 	],
 });
 
+// Without strict null checks, TypeScript erases `undefined` from the map's value type.
+const filename = path.resolve('file.ts').replaceAll('\\', '/');
+const nonStrictCode = 'function read(map: Map<string, object | undefined> | ReadonlyMap<string, object>, key: string) { return Boolean(map.get(key)); }';
+const options = {strictNullChecks: false, target: typescript.ScriptTarget.ESNext, types: []};
+const host = typescript.createCompilerHost(options);
+const {readFile} = host;
+host.readFile = file => file === filename ? nonStrictCode : readFile(file);
+const program = typescript.createProgram([filename], options, host);
+
 test({
-	valid: [],
+	valid: [{
+		code: nonStrictCode,
+		filename,
+		languageOptions: {parser: typescriptEslintParser, parserOptions: {programs: [program]}},
+	}],
 	invalid: [{
+		...typeAware('function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.get(key) !== undefined; }'),
+		output: 'function read<T extends {value: string | null}>(map: Map<string, T["value"]>, key: string) { return map.has(key); }',
+		errors: 1,
+	}, {
 		...typeAware('({value: new Map([[1, 2]])}.value.get(1)) !== undefined;'),
 		output: '({value: new Map([[1, 2]])}.value).has(1);',
 		errors: 1,

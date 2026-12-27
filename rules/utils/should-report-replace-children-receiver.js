@@ -10,7 +10,13 @@ import isGlobalIdentifier from './is-global-identifier.js';
 const hasZeroArgumentReplaceChildrenCallSignature = (type, checker) =>
 	checker.getTypeOfPropertyOfType(type, 'replaceChildren')
 		?.getCallSignatures()
-		.some(signature => signature.minArgumentCount === 0) ?? false;
+		.some(signature => signature.getParameters().every(parameter => {
+			const declaration = parameter.valueDeclaration;
+			return declaration?.questionToken
+				|| declaration?.initializer
+				// A rest tuple can require arguments. Only accept ordinary rest arrays.
+				|| (declaration?.dotDotDotToken && checker.isArrayType(checker.getTypeOfSymbol(parameter)));
+		})) ?? false;
 
 const hasInnerHTMLProperty = (type, checker) =>
 	Boolean(checker.getTypeOfPropertyOfType(type, 'innerHTML'));

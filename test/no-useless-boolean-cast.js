@@ -51,12 +51,12 @@ nodeTest('coercion rules preserve a checked JavaScript predicate during autofix'
 	t.assert.deepStrictEqual(messages.map(message => message.suggestions.length), [1, 1]);
 });
 
-const typeAware = code => ({
+const typeAware = (code, filename = 'file.ts') => ({
 	code,
-	filename: 'file.ts',
+	filename,
 	languageOptions: {
 		parser: typescriptEslintParser,
-		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
+		parserOptions: {projectService: {allowDefaultProject: ['*.ts', '*.js']}},
 	},
 });
 
@@ -86,10 +86,13 @@ nodeTest('JSDoc return tags do not authorize TypeScript predicate autofixes', t 
 	}
 });
 
-nodeTest('fixing a predicate preserves narrowing through a non-null assertion', t => {
-	const {code, filename, languageOptions} = typeAware(
-		'declare const flags: (boolean | undefined)[]; const kept: true[] = flags.filter(value => !!value!);',
-	);
+nodeTest('coercion rules preserve narrowing through non-null assertions', t => {
+	const {code, filename, languageOptions} = typeAware(outdent`
+		declare const bits: (0 | 1 | undefined)[];
+		const ones: 1[] = bits.filter(bit => !!bit!);
+		declare const flags: (boolean | undefined)[];
+		const kept: true[] = flags.filter(flag => !!flag!);
+	`);
 	const linter = new Linter();
 	const {output, messages} = linter.verifyAndFix(
 		code,
@@ -97,7 +100,7 @@ nodeTest('fixing a predicate preserves narrowing through a non-null assertion', 
 		{filename},
 	);
 
-	t.assert.strictEqual(output, code.replace('!!value!', 'value!'));
+	t.assert.strictEqual(output, code.replace('!!flag!', 'flag!'));
 	t.assert.deepStrictEqual(messages, []);
 });
 
@@ -139,6 +142,13 @@ nodeTest('fixing a predicate preserves the selected filter overload', t => {
 	t.assert.deepStrictEqual(messages, []);
 });
 
+const checkedJavaScriptPredicate = outdent`
+	// @ts-check
+	/** @type {(0 | 1)[]} */
+	const bits = [0, 1];
+	/** @type {1[]} */
+	const ones = bits.filter(value => !!value);
+`;
 const guardedPredicate = 'const bits: (0 | 1 | 2)[] = [0, 1, 2]; const ones: 1[] = bits.filter(value => {if (value === 0) {throw new Error();} return !!(value !== 2);});';
 const guardedPropertyPredicate = outdent`
 	type Item = {kind: 'a'; flag: true} | {kind: 'b'; flag: false} | {kind: 'mixed'; flag: boolean};
@@ -216,8 +226,17 @@ test.snapshot({
 			languageOptions: {parser: parsers.typescript},
 		},
 		typeAware('const bits: (0 | 1 | null)[] = [0, 1]; bits.filter(value => !!value);'),
+		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);'),
+		typeAware('declare const rows: readonly ({id: 0} | {id: 1})[]; rows.filter(row => !!row.id);'),
+		typeAware('const bits: (0 | 1)[] = [0, 1]; if (bits.every(value => !!value)) { const ones: 1[] = bits; }'),
+		typeAware('declare const items: ({name: string} | false)[]; const first = items.find(item => !!item);'),
+		typeAware('declare const items: ({name: string} | false)[]; const last = items.findLast(function (item) {return !!item;});'),
 		typeAware('new Uint8Array([0, 1]).findIndex(value => !!value);'),
+		typeAware('const match: 1 | undefined = new Uint8Array([0, 1]).findLast(value => !!(value && value === 1));'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!value);'),
+		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
+		typeAware(guardedPredicate),
+		typeAware(checkedJavaScriptPredicate, 'file.js'),
 		typeAware('[0]?.some(() => Boolean<(value: number) => number>(value => value));'),
 	],
 	invalid: [
@@ -225,8 +244,6 @@ test.snapshot({
 		'items.findIndex(item => {return!!item.label;});',
 		'items.some(item => !!({label: item.label}));',
 		'items.some(item => !/* keep */!item.label);',
-		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);'),
-		typeAware('const bits: (0 | 1)[] = [0, 1]; if (bits.every(value => !!value)) { const ones: 1[] = bits; }'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.some(value => !!value);'),
 		typeAware('const words: string[] = [""]; words.filter(word => !!word);'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!(value === 1));'),
@@ -235,9 +252,7 @@ test.snapshot({
 			code: 'const bits: (0 | 1)[] = [0, 1]; bits.filter(value => !!value);',
 			languageOptions: {parser: parsers.typescript},
 		},
-		typeAware('function filter<T extends true>(items: (false | T)[]) { const result: T[] = items.filter(item => !!item); }'),
 		typeAware('const bits: (0 | 1)[] = [0, 1]; bits.filter<1>(value => !!(value === 1));'),
-		typeAware(guardedPredicate),
 		{
 			code: guardedPredicate,
 			languageOptions: {parser: parsers.typescript},
@@ -259,6 +274,10 @@ test.snapshot({
 			const preserved: 1 | undefined = items.findLast(value => !!(value === 1));
 			const possiblyNumber = items.findLast(value => Boolean(value === 1));
 		`),
+		typeAware('declare const rows: readonly ({id: 0} | {id: 1})[]; rows.filter(({id}) => !!id);'),
+		typeAware('declare const items: ({name: string} | false)[]; const firstIndex = items.findIndex(item => !!item);'),
+		typeAware('declare const items: ({name: string} | false)[]; const lastIndex = items.findLastIndex(function (item) {return !!item;});'),
+		typeAware('declare function isString(value: unknown): value is string; declare const values: unknown[]; values.filter(value => !!isString(value));'),
 	],
 });
 
@@ -276,6 +295,9 @@ test.snapshot({
 		typeAware('function keep<T extends string | null>(items: T[]) {return items.some(item => !!item);}'),
 		typeAware('function keep<T extends string | undefined>(items: {name: T | number}[]) {return items.some(item => !!item.name);}'),
 		typeAware('function keep<T, U extends string | null>(items: (T | U)[]) {return items.some(item => !!item);}'),
+		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {console.log(value); return !!value;});}'),
+		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.filter(value => !!value);}'),
+		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.["filter"](value => !!value);}'),
 		'items[method](item => !!item.name);',
 		'items[`some${suffix}`](item => !!item.name);', // eslint-disable-line no-template-curly-in-string
 		'items[tag`some`](item => !!item.name);',
@@ -303,24 +325,15 @@ test.snapshot({
 			code: 'items.filter((item): item is "one" => !!(item === "one"));',
 			languageOptions: {parser: parsers.typescript},
 		},
-		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {console.log(value); return !!value;});}'),
 		typeAware('function keep(bits: (0 | 1)[]) {return bits.filter(value => {if (value === 0) {return false;} return !!value;});}'),
-		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.filter(value => !!value);}'),
 		'records["filter"](record => !!record.name);',
 		'records[`some`](record => !!record.name);',
-		typeAware('function keep(bits?: (0 | 1)[]) {return bits?.["filter"](value => !!value);}'),
 		['items.some(item => {', '  return!!item.name;', '});'].join('\r\n'),
 		{
 			code: 'items.some(item => !!((log(item), /* keep */ item.name) as string));',
 			languageOptions: {parser: parsers.typescript},
 		},
-		outdent`
-			// @ts-check
-			/** @type {(0 | 1)[]} */
-			const bits = [0, 1];
-			/** @type {1[]} */
-			const ones = bits.filter(value => !!value);
-		`,
+		checkedJavaScriptPredicate,
 		'records.find(function (record) {return !!this.normalize(record.name);}, options);',
 	],
 });

@@ -20,10 +20,13 @@ const messages = {
 const ADJACENT_COMMENT_GAP = /^[\t ]*(?:\r\n|[\n\r])[\t ]*$/v;
 const MERGE_SENSITIVE_PATTERNS = [
 	// Rspack accepts quoted keys and spaces before the colon.
-	/\b(?:webpack|rspack)[A-Z][A-Za-z]*["']?\s*:/v,
+	/\b(?:webpack|rspack|turbopack)[A-Z][A-Za-z]*["']?\s*:/v,
 	/^@/v,
 	/^(?:todo|fixme|xxx)\b/iv,
+	// The ts-prune analyzer searches only the last leading comment.
+	/ts-prune-ignore-next/v,
 	/\bautoprefixer(?:\s+grid)?\s*:/iv,
+	/font-magician:\s*ignore(?:-|\s+)next/iv,
 	/^!?\s*rtl\s*:/v,
 	/purgecss\s+(?:(?:start|end)\s+)?ignore/v,
 	/^(?:©|copyright\b)/iv,

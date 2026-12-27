@@ -375,3 +375,12 @@ With the above config, these would pass:
 const value = true;
 const completed = true;
 ```
+
+### ignoreExports
+
+Type: `Array<string | RegExp>`\
+Default: `[]`
+
+Like [`ignore`](#ignore), but only for variables and functions declared directly as named exports.
+
+For example, `ignoreExports: ['^instant$']` allows `export const instant = false` in [Next.js](https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant) while still flagging `const instant = false`.

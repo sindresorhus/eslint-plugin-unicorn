@@ -29,6 +29,24 @@ ruleTest({
 			'/* @__PURE__ extra */',
 			'/* */',
 			'/* prettier-ignore */',
+			'/* ignore coverage */',
+			'/* ignore file coverage */',
+			'/* oxfmt-ignore */',
+			'/* sort-imports-ignore */',
+			'/* svelte-ignore state_referenced_locally */',
+			'/* Stryker disable next-line EqualityOperator */',
+			'/* Stryker restore all */',
+			'/* fallow-ignore-next-line unused-export */',
+			'/* fallow-ignore-file */',
+			'/* fallow-ignore-start code-duplication */',
+			'/* fallow-ignore-end code-duplication */',
+			'/* i18next-extract-disable-next-line */',
+			'/* i18next-extract-disable */',
+			'/* i18next-extract-enable */',
+			'/* beautify ignore:start */',
+			'/* beautify ignore:end */',
+			'/* beautify preserve:start */',
+			'/* beautify preserve:end */',
 			'/* @format */',
 			'/* * @prettier */',
 			'/*/ @ts-expect-error: Intentional fixture. */',
@@ -47,14 +65,43 @@ ruleTest({
 		'/* First. */\n/* Second. */ doSomething();',
 		'/*\nFirst.\nSecond.\n*/\n/* Third. */',
 		'/* v8 */\n/* ignore next */',
+		'/* falls */\n/* through */',
+		'/* Intentional. */\n/* react-doctor-disable-next-line no-eval */\neval(code);',
+		'/* ts-prune-ignore-next */\n/* Public API. */\nexport const value = 1;',
+		'/* Web only. */\n/* #ifdef H5 */\nrender();\n/* End of web code. */\n/* #endif */',
+		'/* Choose a build. */\n/* #if DEBUG */\ninspect();\n/* Production. */\n/* #else */\nrun();\n/* #endif */',
 		'/* node:coverage */\n/* ignore file for this module. */',
 		{
 			code: '/* Notes on @jsx*/\n/* h */\nconst view = <div />;',
 			languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}},
 		},
 		'/* Begin: purgecss start ignore */\n/* End: purgecss end ignore */',
+		...[
+			'clean-css ignore:start',
+			'clean-css ignore:end',
+			'beasties:exclude',
+			'beasties:include start',
+			'beasties:exclude end',
+			'postcss-pxtransform disable',
+			'postcss-pxtransform rn eject enable',
+			'postcss-pxtransform rn eject disable',
+			'font-magician: ignore-next',
+			'#ifndef rn',
+			'#endif',
+		].map(directive => ({
+			code: `/* First. */\n/* ${directive} */\n/* Second. */\na {}`,
+			language: languages.css.language,
+			plugins: languages.css.plugins,
+		})),
+		{
+			code: 'a {\n/* font-magician: */\n/* ignore next */\nfont-family: Alice;\n}',
+			language: languages.css.language,
+			plugins: languages.css.plugins,
+		},
 		'import(\n  /* webpackChunkName: "details" */\n  /* webpackMode: "lazy" */\n  "./details.js"\n);',
 		...[
+			'turbopackIgnore: true',
+			'turbopackOptional: true',
 			'rspackChunkName: "details"',
 			'webpackChunkName : "details"',
 			'"webpackChunkName": "details"',
@@ -186,6 +233,17 @@ test('recommended formats each block separately when fixes are limited to layout
 	const [result] = await eslint.lintText('/* First. */\n/* Second. */\nexport default true;\n');
 	t.assert.strictEqual(result.output, '/*\nFirst.\n*/\n/*\nSecond.\n*/\nexport default true;\n');
 	t.assert.deepStrictEqual(result.messages.map(({ruleId}) => ruleId), [mergeRule]);
+});
+
+test('merging comments does not suppress ESLint fallthrough warnings', t => {
+	const code = 'switch (value) {\ncase 1:\nprepare();\n/* Falls through. */\n/* Next case. */\ncase 2:\nrun();\n}';
+	const result = new Linter().verifyAndFix(code, {
+		plugins: {unicorn},
+		rules: {[mergeRule]: 'error', 'no-fallthrough': 'error'},
+	});
+
+	t.assert.strictEqual(result.output, code);
+	t.assert.deepStrictEqual(result.messages.map(({ruleId}) => ruleId), ['no-fallthrough']);
 });
 
 test('recommended preserves ESLint warning comments', t => {

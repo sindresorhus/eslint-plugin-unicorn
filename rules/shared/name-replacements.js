@@ -298,13 +298,19 @@ export const defaultAllowList = {
 	// `package.json` field
 	// https://docs.npmjs.com/specifying-dependencies-and-devdependencies-in-a-package-json-file
 	devDependencies: true,
+	// Next.js App Router configuration
+	// https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/dynamicParams
+	dynamicParams: true,
 	// Ember class name
 	// https://api.emberjs.com/ember/3.10/classes/Ember.EmberENV/properties
 	EmberENV: true,
+	// Next.js App Router function
+	// https://nextjs.org/docs/app/api-reference/functions/generate-static-params
+	generateStaticParams: true,
 	// React.Component static method
 	// https://reactjs.org/docs/react-component.html#static-getderivedstatefromprops
 	getDerivedStateFromProps: true,
-	// Next.js function
+	// Next.js Pages Router functions
 	// https://nextjs.org/learn/basics/fetching-data-for-pages
 	getInitialProps: true,
 	getServerSideProps: true,

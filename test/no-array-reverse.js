@@ -1,3 +1,4 @@
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
@@ -6,6 +7,20 @@ const FORBID_EXPRESSION_OPTIONS = [{allowExpressionStatement: false}];
 
 test.snapshot({
 	valid: [
+		'const buffer = Buffer.from("foobar"); const reversed = buffer.reverse();',
+		{
+			code: 'function reverse(bytes: Buffer) { return bytes.reverse(); }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'function reverse(bytes?: Buffer) { return bytes?.reverse(); }',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			code: 'interface Buffer extends Uint8Array { toString(encoding?: string): string; } declare function readFile(): Promise<Buffer>; (await readFile()).reverse().toString("hex");',
+			filename: 'file.ts',
+			languageOptions: {parser: typescriptEslintParser, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}},
+		},
 		// Known non-array receiver (type information)
 		{
 			code: 'function f(foo: Set<number>) { foo.reverse(); }',
@@ -54,5 +69,6 @@ test.snapshot({
 		// A comment inside the argument is kept by the unwrap
 		'reversed = [...a /* keep */ .b].reverse()',
 		'[...array,].reverse()',
+		'const reversed = new Uint8Array(2).reverse();',
 	],
 });

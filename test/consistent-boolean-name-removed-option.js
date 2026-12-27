@@ -2,7 +2,7 @@ import test from 'node:test';
 import {Linter} from 'eslint';
 import unicorn from '../index.js';
 
-test('consistent-boolean-name rejects the removed checkProperties option', t => {
+test('consistent-boolean-name rejects removed and invalid options', t => {
 	const linter = new Linter({configType: 'flat'});
 	const verify = options => linter.verify('const completed = true;', {
 		languageOptions: {
@@ -24,4 +24,8 @@ test('consistent-boolean-name rejects the removed checkProperties option', t => 
 
 	t.assert.throws(() => verify({checkVariables: true}), {message: /Value true should be equal to one of the allowed values/u});
 	t.assert.throws(() => verify({checkMethods: 'invalid'}), {message: /Value "invalid" should be equal to one of the allowed values/u});
+
+	for (const option of ['ignore', 'ignoreExports']) {
+		t.assert.throws(() => verify({[option]: [{}]}), {message: /only accepts strings and regular expressions/u});
+	}
 });

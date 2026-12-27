@@ -140,6 +140,8 @@ const tests = {
 		'const a11y = {}',
 		'const iOS = true',
 		'const jQueryEvent = true',
+		'export const dynamicParams = false;',
+		'export async function generateStaticParams() {}',
 		outdent`
 			(class {
 				error() {}
@@ -273,6 +275,11 @@ const tests = {
 	],
 
 	invalid: [
+		{
+			code: 'const params = {}; const dynamicParamsSchema = {};',
+			output: 'const parameters = {}; const dynamicParametersSchema = {};',
+			errors: 2,
+		},
 		{
 			code: 'let e',
 			errors: [
