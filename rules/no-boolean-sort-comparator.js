@@ -76,9 +76,7 @@ const getSuggestion = (comparator, returnExpression, context) => {
 	if (
 		!returnExpression
 		|| comparator.params.length !== 2
-		|| comparator.params.some(parameter => parameter.type !== 'Identifier')
-		|| comparator.params.some(parameter => parameter.typeAnnotation)
-		|| comparator.params.some(parameter => parameter.optional)
+		|| comparator.params.some(parameter => parameter.type !== 'Identifier' || parameter.typeAnnotation || parameter.optional)
 		|| comparator.typeParameters
 		|| comparator.returnType
 		|| context.sourceCode.getCommentsInside(comparator).length > 0
