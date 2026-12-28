@@ -717,3 +717,21 @@ test('unannotated synchronous callback defaults retain their documented return c
 	const code = '/** @param {() => boolean} predicate */ function run(predicate = () => true) { inspect(predicate()); }';
 	t.assert.deepStrictEqual(getResults(code), [true]);
 });
+
+test('destructured booleans require a declared property or a default', t => {
+	for (const [binding, type, expected] of [
+		['{active}', 'Record<string, boolean>', false],
+		['{active}', '{active?: boolean}', false],
+		['{enabled: active}', '{enabled: boolean}', true],
+		['{active = false}', 'Record<string, boolean>', true],
+		['[active]', 'boolean[]', false],
+	]) {
+		const code = `function update(${binding}: ${type}) { inspect(active); } declare const options: ${type}; const ${binding} = options; inspect(active);`;
+		t.assert.deepStrictEqual(getResults(code, {typeAware: true}), [expected, expected], code);
+	}
+});
+
+test('unchanged aliases of unchecked reads can be undefined', t => {
+	const code = 'declare const options: Record<string, boolean>; const first = options.active; let second = options.active; inspect(first); inspect(second);';
+	t.assert.deepStrictEqual(getResults(code, {typeAware: true}), [false, false]);
+});

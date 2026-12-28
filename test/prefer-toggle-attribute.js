@@ -426,5 +426,9 @@ test.snapshot({
 				return!condition ? element.setAttribute('hidden', '') : element.removeAttribute('hidden')
 			}
 		`,
+		'if (options.active) { element.setAttribute("active", ""); } else { element.removeAttribute("active"); }',
+		'!/* keep */ options.active ? element.removeAttribute("active") : element.setAttribute("active", "");',
+		'!options?.active ? element.removeAttribute("active") : element.setAttribute("active", "");',
+		'Array.isArray(items) ? element.setAttribute("active", "") : element.removeAttribute("active");',
 	],
 });

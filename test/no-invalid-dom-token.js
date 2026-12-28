@@ -218,7 +218,7 @@ test('invalid tokens remain detectable after sibling-rule autofixes', t => {
 		[
 			'prefer-classlist-toggle',
 			'if (condition) { element.classList.add("primary active"); } else { element.classList.remove("primary active"); }',
-			'element.classList.toggle("primary active", condition);',
+			'element.classList.toggle("primary active", Boolean(condition));',
 		],
 	];
 	for (const [rule, code, output] of cases) {
