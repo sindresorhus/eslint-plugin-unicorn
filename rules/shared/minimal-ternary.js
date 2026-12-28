@@ -1,17 +1,15 @@
 import {getPropertyName, hasSideEffect} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isFunction} from '../ast/index.js';
+import {getStaticStringValue} from '../ast/index.js';
 import {
-	containsNode,
 	getConditionalExpressionChildText,
 	getParenthesizedText,
-	getTokenStore,
 	getVisitorChildNodes,
 	hasOptionalChainElement,
 	hasSameTypeArguments,
 	hasTypeArguments,
 	isConstEnumReference,
 	isParenthesized,
-	isSameTokens,
+	isSameExpression,
 	isTypeScriptFile,
 	isValueNotUsable,
 	unwrapTypeScriptExpression,
@@ -24,46 +22,6 @@ const safeSharedExpressionTypes = new Set([
 	'Super',
 	'ThisExpression',
 ]);
-
-function getExpressionTokens(node, context) {
-	// JSX text entities and literal whitespace can produce different rendered text even when their decoded token values match.
-	const tokens = getTokenStore(context, node).getTokens(node).map(token => token.type === 'JSXText'
-		? {...token, value: context.sourceCode.getText(token)}
-		: token);
-	if (node.type === 'ObjectExpression' && tokens.at(-2)?.value === ',') {
-		return [...tokens.slice(0, -2), tokens.at(-1)];
-	}
-
-	return tokens;
-}
-
-function isSameExpression(left, right, context) {
-	const leftStringValue = getStaticStringValue(left);
-	if (leftStringValue !== undefined) {
-		return leftStringValue === getStaticStringValue(right);
-	}
-
-	const {sourceCode} = context;
-	if (sourceCode.getText(left) === sourceCode.getText(right)) {
-		return true;
-	}
-
-	if (
-		left.type === 'MemberExpression'
-		&& right.type === 'MemberExpression'
-		&& left.computed === right.computed
-		&& left.optional === right.optional
-		&& isSameExpression(left.property, right.property, context)
-	) {
-		return isSameExpression(left.object, right.object, context);
-	}
-
-	const isFunctionOrClass = node => isFunction(node) || node.type === 'ClassExpression';
-	// Line breaks can change behavior inside statement bodies through automatic semicolon insertion.
-	return isSameTokens(getExpressionTokens(left, context), getExpressionTokens(right, context))
-		&& !containsNode(left, context, isFunctionOrClass)
-		&& !containsNode(right, context, isFunctionOrClass);
-}
 
 function isSafeSharedExpression(node) {
 	return safeSharedExpressionTypes.has(node.type) || getStaticStringValue(node) !== undefined;
