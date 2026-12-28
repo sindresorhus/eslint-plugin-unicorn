@@ -289,10 +289,12 @@ const create = context => {
 			&& keys.every(key => key !== undefined)
 			&& uniqueKeyCount === keys.length
 			&& !hasCommentInRange(context, range)
-			// Reindenting a line inside a template literal, line-continued string or JSX attribute would change its value. Comments already block the fix.
-			&& calls.every(call => !hasMultilineToken(call.arguments[2], context))
-			// A later invalid descriptor would prevent earlier properties from being defined.
-			&& calls.every(call => hasValidDescriptor(call, context))
+			&& calls.every(call =>
+				// Reindenting a line inside a template literal, line-continued string or JSX attribute would change its value. Comments already block the fix.
+				!hasMultilineToken(call.arguments[2], context)
+				// A later invalid descriptor would prevent earlier properties from being defined.
+				&& hasValidDescriptor(call, context),
+			)
 			&& !hasReorderedKeys(keys)
 			// The first descriptor must also be safe: it could change the target of a later call.
 			&& calls.every(call => canEvaluateBeforeWrites(call.arguments[2], context))

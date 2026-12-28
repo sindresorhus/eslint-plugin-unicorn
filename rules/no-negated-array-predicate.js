@@ -28,6 +28,7 @@ import {
 	fixSpaceAroundKeyword,
 } from './fix/index.js';
 import {isFunction, isMethodCall, isReturnOrThrowStatement} from './ast/index.js';
+import {getArrayPredicateNarrowing} from './shared/array-predicate-methods.js';
 
 const MESSAGE_ID = 'no-negated-array-predicate';
 const SUGGESTION_ID = 'swap-array-predicate';
@@ -100,14 +101,13 @@ const create = context => {
 				return 'suggest';
 			}
 
-			// Check the method signature because `Uint8Array#every()`, for example, ignores the callback's type predicate.
-			const signature = checker.getResolvedSignature(esTreeNodeToTSNodeMap.get(call));
-			if (!signature) {
+			const narrowsArray = getArrayPredicateNarrowing(call, context, checker);
+			if (narrowsArray === undefined) {
 				return;
 			}
 
 			// Skip the report when replacing `every()` with `some()` would discard the narrowing.
-			return checker.getTypePredicateOfSignature(signature) ? 'keep' : 'fix';
+			return narrowsArray ? 'keep' : 'fix';
 		}) ?? 'suggest';
 	}
 

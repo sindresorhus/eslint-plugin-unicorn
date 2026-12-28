@@ -818,6 +818,32 @@ const typeAwareComputedMemberAccess = code => ({
 	options: [{checkComputedMemberAccess: true}],
 });
 
+test({
+	valid: [
+		'test ? call(a, ...args) : call(b, ...args);',
+		'test ? a?.nested?.value : b?.nested?.value;',
+		'test ? a.get?.(key) : b.get?.(key);',
+	],
+	invalid: [
+		...[
+			['test ? a?.nested?.value : b?.value;', '(test ? a?.nested : b)?.value;'],
+			['test ? a?.items?.[0] : b?.items?.[0];', '(test ? a?.items : b?.items)?.[0];'],
+			['test ? a.get?.(key) : b.get?.(key);', '(test ? a : b).get?.(key);'],
+			['test ? a?.get?.(key) : b?.get?.(key);', '(test ? a : b)?.get?.(key);'],
+			['test ? a?.get(...keys) : b?.get(...keys);', '(test ? a : b)?.get(...keys);'],
+			['test ? a(key, ...args) : b(key, ...args);', '(test ? a : b)(key, ...args);'],
+		].map(([code, output]) => ({
+			code, output, options: [{checkVaryingBase: true}], errors: 1,
+		})),
+		{
+			code: 'test ? object.add(...items) : object.remove(...items);',
+			output: 'object[test ? "add" : "remove"](...items);',
+			options: [{checkComputedMemberAccess: true}],
+			errors: 1,
+		},
+	],
+});
+
 test.snapshot({
 	valid: [
 		'test ? a : b;',
@@ -911,15 +937,28 @@ test.snapshot({
 		'test ? Math.min(a, 100) : Math.max(a, 100);',
 		// Zero-argument method-call swaps are off by default.
 		'test ? c.a() : c.b();',
-		// Optional chaining is never reported, even when the option is on.
+		// Optional function calls, mismatched chains, and optional property name swaps stay ignored.
 		{
 			code: 'test ? a?.() : b?.();',
 			options: [{checkVaryingBase: true}],
 		},
-		{
-			code: 'test ? a?.foo : b?.foo;',
-			options: [{checkVaryingBase: true}],
-		},
+		...[
+			'test ? a?.nested.value : b?.nested.value;',
+			'test ? a?.nested.value : b?.value;',
+			'test ? a?.get(key) : b?.nested.get(key);',
+			'test ? a.get?.(key) : b.get(key);',
+			'test ? a.get?.(key) : b?.get?.(key);',
+			'test ? a?.get?.(key) : b?.get?.(other);',
+			'test ? a?.nested.get?.(key) : b?.nested.get?.(key);',
+			'test ? a?.get(key) : b?.get(other);',
+			'test ? a?.get(...keys) : b?.get(...other);',
+			'test ? a?.get(...keys) : b?.get(keys);',
+			'test ? a?.value : a.value;',
+			'test ? a?.[key] : b?.[key];',
+		].map(code => ({code, options: [{checkVaryingBase: true}]})),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string}; const code: string = typeof a.code === "string" ? a.code : b.code;'),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string} | undefined; const code: string | undefined = typeof a.code === "string" ? a.code : b?.code;'),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string} | undefined; const code: string | undefined = typeof a.code === "string" ? a?.code : b?.code;'),
 		{
 			code: 'test ? Promise?.allSettled(values) : Promise?.all(values);',
 			options: [{checkComputedMemberAccess: true}],
@@ -1203,5 +1242,24 @@ test.snapshot({
 		].map(code => ({code, languageOptions: {parser: parsers.typescript}})),
 		'test ? {__proto__, a: 1} : {__proto__, a: 2};',
 		'test ? [a, other ? b : c] : [d, other ? b : c];',
+	],
+});
+
+test.snapshot({
+	valid: [],
+	invalid: [
+		...[
+			'test ? a?.foo : b?.foo;',
+			'previous()\ntest ? a?.get(key) : b?.get(key);',
+			'test ? (a.b)?.["value"] : c?.value;',
+			'test ? a.value : b?.value;',
+			'test ? a?.get(key) : b.get(key);',
+			'test ? (a.get)(key) : b?.get(key);',
+			'(test ? a?.method : b?.method)();',
+			'delete (test ? a?.value : b.value);',
+			'test ? a?.value : b./* keep */value;',
+		].map(code => ({code, options: [{checkVaryingBase: true}]})),
+		typeAwareVaryingBase('declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value;'),
+		typeAwareVaryingBase('declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value;'),
 	],
 });
