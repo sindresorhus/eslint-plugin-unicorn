@@ -69,6 +69,18 @@ const date = new Date(test ? a : b);
 
 Shared values before the varying value must be simple expressions or member chains without optional chaining or calls.
 
+JSX elements can differ in one attribute or child. With spreads, both the spreads and attribute order must match.
+
+```jsx
+// ❌
+const icon = copied ? <Icon name="check" /> : <Icon name="copy" />;
+
+// ✅
+const icon = <Icon name={copied ? 'check' : 'copy'} />;
+```
+
+A spread before the varying part prevents autofixing, as do tabs or line breaks in the varying JSX text. Component text gets a suggestion because translation tools may need static text.
+
 Only shallow cases are reported; nested expressions are not recursively minimized. JavaScript and TypeScript expressions are supported, including Vue and Svelte templates.
 
 Matching ignores comments and whitespace between tokens, including in TypeScript type arguments, and trailing commas in directly shared object literals. Member access ignores redundant receiver parentheses and equivalent string or static template keys. String, template, regex, and JSX text contents and other punctuation remain significant. Shared function and class expressions require identical source text.
@@ -81,7 +93,7 @@ With [type information](https://typescript-eslint.io/getting-started/typed-linti
 
 For calls to the same function or constructor with rest parameters, both branches must resolve to the same instantiation of a single visible signature. The rule supports arrays, `any`, and tuples with positional elements and at most one trailing array rest element. It skips rest unions such as `string[] | number[]`.
 
-Without type information, TypeScript objects with shared non-literal values, even safe identifiers, receive suggestions instead of autofixes. Suggestions are subject to runtime and comment safeguards; review them for lost narrowing.
+Without type information, TypeScript objects and JSX elements with shared non-literal values, even safe identifiers, receive suggestions instead of autofixes. Suggestions are subject to runtime and comment safeguards; review them for lost narrowing.
 
 TypeScript `const enum` receivers are ignored when type information is available, since conditional receivers and keys would not compile.
 

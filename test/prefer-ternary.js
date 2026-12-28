@@ -1498,3 +1498,25 @@ test({
 		},
 	],
 });
+
+test({
+	testerOptions: {languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
+	valid: [],
+	invalid: [
+		{
+			code: 'function render() { if (test) return <p>A</p>; return <p>B</p>; }',
+			output: 'function render() { return <p>{test ? \'A\' : \'B\'}</p>; }',
+			errors,
+		},
+		{
+			code: 'function render() { if (test) return <Trans>A</Trans>; return <Trans>B</Trans>; }',
+			output: 'function render() { return test ? <Trans>A</Trans> : <Trans>B</Trans>; }',
+			errors,
+		},
+		{
+			code: 'function render() { if (test) return <A x={getX()} y={1} />; return <A x={getX()} y={2} />; }',
+			output: 'function render() { return test ? <A x={getX()} y={1} /> : <A x={getX()} y={2} />; }',
+			errors,
+		},
+	],
+});
