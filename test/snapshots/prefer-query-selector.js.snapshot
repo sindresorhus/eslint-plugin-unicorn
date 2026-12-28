@@ -87,7 +87,7 @@ Message:
     |         ^^^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByClassName()\`.
 
 Output:
-  1 | element.querySelectorAll(":scope .foo");
+  1 | element.querySelectorAll(".foo");
 
 `;
 
@@ -197,7 +197,7 @@ Message:
     |         ^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByTagName()\`.
 
 Output:
-  1 | element.querySelectorAll(":scope foo");
+  1 | element.querySelectorAll("foo");
 
 `;
 
@@ -400,7 +400,7 @@ Message:
     |         ^^^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByClassName()\`.
 
 Output:
-  1 | element.querySelectorAll(\`:scope .foo\`);
+  1 | element.querySelectorAll(\`.foo\`);
 
 `;
 
@@ -451,7 +451,7 @@ Message:
     |         ^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByTagName()\`.
 
 Output:
-  1 | element.querySelectorAll(\`:scope foo\`);
+  1 | element.querySelectorAll(\`foo\`);
 
 `;
 
@@ -604,7 +604,7 @@ Message:
   3 | }
 
 Output:
-  1 | for (const div of document.body.querySelector(":scope #id").getElementsByClassName("class")) {
+  1 | for (const div of document.body.querySelector("#id").getElementsByClassName("class")) {
   2 | 	console.log(div.getElementsByTagName("div"));
   3 | }
 
@@ -619,7 +619,7 @@ Message:
   3 | }
 
 Output:
-  1 | for (const div of document.body.getElementById("id").querySelectorAll(":scope .class")) {
+  1 | for (const div of document.body.getElementById("id").querySelectorAll(".class")) {
   2 | 	console.log(div.getElementsByTagName("div"));
   3 | }
 
@@ -635,7 +635,7 @@ Message:
 
 Output:
   1 | for (const div of document.body.getElementById("id").getElementsByClassName("class")) {
-  2 | 	console.log(div.querySelectorAll(":scope div"));
+  2 | 	console.log(div.querySelectorAll("div"));
   3 | }
 
 `;
@@ -1404,7 +1404,7 @@ Message:
     |              ^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementById()\`.
 
 Output:
-  1 | window.frame.querySelector(":scope #bar");
+  1 | window.frame.querySelector("#bar");
 
 `;
 
@@ -1421,7 +1421,7 @@ Message:
     |                                                        ^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementById()\`.
 
 Output:
-  1 | class Foo { #document; bar() { return window.#document.querySelector(":scope #bar"); } }
+  1 | class Foo { #document; bar() { return window.#document.querySelector("#bar"); } }
 
 `;
 
@@ -1442,6 +1442,40 @@ Output:
 
 `;
 
+exports[`prefer-query-selector > invalid(88): this.shadowRoot.getElementById(\"button\"); 1`] = `
+
+  1 | this.shadowRoot.getElementById("button");
+
+`;
+
+exports[`prefer-query-selector > invalid(88): this.shadowRoot.getElementById(\"button\"); 2`] = `
+
+Message:
+> 1 | this.shadowRoot.getElementById("button");
+    |                 ^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementById()\`.
+
+Output:
+  1 | this.shadowRoot.querySelector("#button");
+
+`;
+
+exports[`prefer-query-selector > invalid(89): template.content.getElementById(\`title\`); 1`] = `
+
+  1 | template.content.getElementById(\`title\`);
+
+`;
+
+exports[`prefer-query-selector > invalid(89): template.content.getElementById(\`title\`); 2`] = `
+
+Message:
+> 1 | template.content.getElementById(\`title\`);
+    |                  ^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementById()\`.
+
+Output:
+  1 | template.content.querySelector(\`#title\`);
+
+`;
+
 exports[`prefer-query-selector > invalid(9): document.getElementsByClassName(\".foo\"); 1`] = `
 
   1 | document.getElementsByClassName(".foo");
@@ -1453,5 +1487,73 @@ exports[`prefer-query-selector > invalid(9): document.getElementsByClassName(\".
 Message:
 > 1 | document.getElementsByClassName(".foo");
     |          ^^^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByClassName()\`.
+
+`;
+
+exports[`prefer-query-selector > invalid(90): xmlDocument.getElementsByTagName(\"svg\")[0]; 1`] = `
+
+  1 | xmlDocument.getElementsByTagName("svg")[0];
+
+`;
+
+exports[`prefer-query-selector > invalid(90): xmlDocument.getElementsByTagName(\"svg\")[0]; 2`] = `
+
+Message:
+> 1 | xmlDocument.getElementsByTagName("svg")[0];
+    |             ^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementsByTagName()\`.
+
+Output:
+  1 | xmlDocument.querySelector("svg");
+
+`;
+
+exports[`prefer-query-selector > invalid(91): xmlDocument.getElementsByTagName(\`*\`); 1`] = `
+
+  1 | xmlDocument.getElementsByTagName(\`*\`);
+
+`;
+
+exports[`prefer-query-selector > invalid(91): xmlDocument.getElementsByTagName(\`*\`); 2`] = `
+
+Message:
+> 1 | xmlDocument.getElementsByTagName(\`*\`);
+    |             ^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByTagName()\`.
+
+Output:
+  1 | xmlDocument.querySelectorAll(\`*\`);
+
+`;
+
+exports[`prefer-query-selector > invalid(92): iframe.contentDocument.getElementsByName(\"first name\"); 1`] = `
+
+  1 | iframe.contentDocument.getElementsByName("first name");
+
+`;
+
+exports[`prefer-query-selector > invalid(92): iframe.contentDocument.getElementsByName(\"first name\"); 2`] = `
+
+Message:
+> 1 | iframe.contentDocument.getElementsByName("first name");
+    |                        ^^^^^^^^^^^^^^^^^ Prefer \`.querySelectorAll()\` over \`.getElementsByName()\`.
+
+Output:
+  1 | iframe.contentDocument.querySelectorAll("[name='first name']");
+
+`;
+
+exports[`prefer-query-selector > invalid(93): element.getElementsByClassName(/* keep */ \`foo bar\` as const).item(0); 1`] = `
+
+  1 | element.getElementsByClassName(/* keep */ \`foo bar\` as const).item(0);
+
+`;
+
+exports[`prefer-query-selector > invalid(93): element.getElementsByClassName(/* keep */ \`foo bar\` as const).item(0); 2`] = `
+
+Message:
+> 1 | element.getElementsByClassName(/* keep */ \`foo bar\` as const).item(0);
+    |         ^^^^^^^^^^^^^^^^^^^^^^ Prefer \`.querySelector()\` over \`.getElementsByClassName()\`.
+
+Output:
+  1 | element.querySelector(/* keep */ \`.foo.bar\` as const);
 
 `;
