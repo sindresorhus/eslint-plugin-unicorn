@@ -79,7 +79,7 @@ const icon = copied ? <Icon name="check" /> : <Icon name="copy" />;
 const icon = <Icon name={copied ? 'check' : 'copy'} />;
 ```
 
-A spread before the varying part prevents autofixing, as do tabs or line breaks in the varying JSX text. Component text, including text inside markup, gets a suggestion because translation tools may need static text.
+A spread before the varying part prevents autofixing, as do tabs or line breaks in the varying JSX text. When a component contains text, changes to its children get a suggestion to preserve translation messages and placeholders.
 
 Only shallow cases are reported; nested expressions are not recursively minimized. JavaScript and TypeScript expressions are supported, including Vue and Svelte templates.
 

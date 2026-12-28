@@ -1406,6 +1406,7 @@ test({
 			['test ? <Trans>Click <b>Create</b></Trans> : <Trans>Click <b>Save</b></Trans>;', '<Trans>Click {test ? <b>Create</b> : <b>Save</b>}</Trans>;'],
 			['test ? <Trans>{"Create"}</Trans> : <Trans>{`Save`}</Trans>;', '<Trans>{test ? "Create" : `Save`}</Trans>;'],
 			['test ? <Trans>Create</Trans> : <Trans>Save</Trans>;', '<Trans>{test ? \'Create\' : \'Save\'}</Trans>;'],
+			['test ? <Trans>Hello {firstName}</Trans> : <Trans>Hello {lastName}</Trans>;', '<Trans>Hello {test ? firstName : lastName}</Trans>;'],
 			['test ? <Trans>{`Hi ${name}`}</Trans> : <Trans>{`Bye ${name}`}</Trans>;', '<Trans>{test ? `Hi ${name}` : `Bye ${name}`}</Trans>;'], // eslint-disable-line no-template-curly-in-string
 		].map(([code, output]) => ({
 			code,

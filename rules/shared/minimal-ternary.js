@@ -397,10 +397,10 @@ function getJsxDifference(left, right, context) {
 		otherParts,
 		index,
 		reordered: aligned.some((attribute, index) => attribute !== otherAttributes[index]),
-		// Translation macros may extract component text at build time.
+		// Translation macros may extract component text and placeholder names at build time.
 		componentText: index >= attributes.length
 			&& !(name.type === 'JSXIdentifier' && /^[a-z]/u.test(name.name))
-			&& values.some(value => hasJsxText(value, context)),
+			&& (hasJsxText(left, context) || hasJsxText(right, context)),
 	};
 }
 
