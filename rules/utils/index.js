@@ -82,6 +82,7 @@ export {
 } from './get-const-variable-initializer.js';
 export {default as getFunctionFromIdentifier, getFunctionFromDefinition} from './get-function-from-identifier.js';
 export {default as getPrimitiveLiteralValue} from './get-primitive-literal-value.js';
+export {default as getStringPrefixedExpression} from './get-string-prefixed-expression.js';
 export {default as hasJavaScriptTypeAnnotations, hasJavaScriptTypeChecking} from './has-javascript-type-annotations.js';
 export {isImportOf, isRequireOf} from './module-references.js';
 export {

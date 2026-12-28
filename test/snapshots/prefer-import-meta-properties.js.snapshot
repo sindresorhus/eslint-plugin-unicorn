@@ -318,6 +318,218 @@ Output:
 
 `;
 
+exports[`prefer-import-meta-properties > invalid(20): import {fileURLToPath} from 'node:url';\nif (process.argv[1] === fileURLToPath(import.meta.url)) {\n\tmain();\n} 1`] = `
+
+  1 | import {fileURLToPath} from 'node:url';
+  2 | if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  3 | 	main();
+  4 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(20): import {fileURLToPath} from 'node:url';\nif (process.argv[1] === fileURLToPath(import.meta.url)) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {fileURLToPath} from 'node:url';
+> 2 | if (process.argv[1] === fileURLToPath(import.meta.url)) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  3 | 	main();
+  4 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {fileURLToPath} from 'node:url';
+  2 | if (import.meta.main) {
+  3 | 	main();
+  4 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(21): import {resolve} from 'node:path';\nimport {pathToFileURL} from 'node:url';\nif (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {\n\tmain();\n} 1`] = `
+
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(21): import {resolve} from 'node:path';\nimport {pathToFileURL} from 'node:url';\nif (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+> 3 | if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  4 | 	main();
+  5 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | if (import.meta.main) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(22): import process from 'node:process';\nimport {pathToFileURL} from 'node:url';\nif (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && enabled) {\n\tmain();\n} 1`] = `
+
+  1 | import process from 'node:process';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && enabled) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(22): import process from 'node:process';\nimport {pathToFileURL} from 'node:url';\nif (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && enabled) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import process from 'node:process';
+  2 | import {pathToFileURL} from 'node:url';
+> 3 | if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && enabled) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  4 | 	main();
+  5 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import process from 'node:process';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | if (import.meta.main && enabled) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(23): if (import.meta.filename === process.argv[1]) { main(); } 1`] = `
+
+  1 | if (import.meta.filename === process.argv[1]) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(23): if (import.meta.filename === process.argv[1]) { main(); } 2`] = `
+
+Message:
+> 1 | if (import.meta.filename === process.argv[1]) { main(); }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(24): import url from \"url\"; if (enabled && url.pathToFileURL(process.argv[1]).href === import.meta.url) { main(); } 1`] = `
+
+  1 | import url from "url"; if (enabled && url.pathToFileURL(process.argv[1]).href === import.meta.url) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(24): import url from \"url\"; if (enabled && url.pathToFileURL(process.argv[1]).href === import.meta.url) { main(); } 2`] = `
+
+Message:
+> 1 | import url from "url"; if (enabled && url.pathToFileURL(process.argv[1]).href === import.meta.url) { main(); }
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import url from "url"; if (enabled && import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(25): import {fileURLToPath as convert} from \"url\"; if (convert(new URL(import.meta.url)) === process.argv[1]) { main(); } 1`] = `
+
+  1 | import {fileURLToPath as convert} from "url"; if (convert(new URL(import.meta.url)) === process.argv[1]) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(25): import {fileURLToPath as convert} from \"url\"; if (convert(new URL(import.meta.url)) === process.argv[1]) { main(); } 2`] = `
+
+Message:
+> 1 | import {fileURLToPath as convert} from "url"; if (convert(new URL(import.meta.url)) === process.argv[1]) { main(); }
+    |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {fileURLToPath as convert} from "url"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(26): if (process.argv[1] && /* keep */ import.meta.filename === process.argv[1]) { main(); } 1`] = `
+
+  1 | if (process.argv[1] && /* keep */ import.meta.filename === process.argv[1]) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(26): if (process.argv[1] && /* keep */ import.meta.filename === process.argv[1]) { main(); } 2`] = `
+
+Message:
+> 1 | if (process.argv[1] && /* keep */ import.meta.filename === process.argv[1]) { main(); }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(27): import {resolve as absolute} from 'path';\nimport * as url from 'node:url';\nif (process.argv[\`1\`] && url.pathToFileURL(absolute(process.argv['1']))['href'] === import.meta[\`url\`]) {\n\tmain();\n} 1`] = `
+
+  1 | import {resolve as absolute} from 'path';
+  2 | import * as url from 'node:url';
+  3 | if (process.argv[\`1\`] && url.pathToFileURL(absolute(process.argv['1']))['href'] === import.meta[\`url\`]) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(27): import {resolve as absolute} from 'path';\nimport * as url from 'node:url';\nif (process.argv[\`1\`] && url.pathToFileURL(absolute(process.argv['1']))['href'] === import.meta[\`url\`]) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {resolve as absolute} from 'path';
+  2 | import * as url from 'node:url';
+> 3 | if (process.argv[\`1\`] && url.pathToFileURL(absolute(process.argv['1']))['href'] === import.meta[\`url\`]) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  4 | 	main();
+  5 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve as absolute} from 'path';
+  2 | import * as url from 'node:url';
+  3 | if (import.meta.main) {
+  4 | 	main();
+  5 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(28): const isMain = process.argv[1] === import.meta.filename; 1`] = `
+
+  1 | const isMain = process.argv[1] === import.meta.filename;
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(28): const isMain = process.argv[1] === import.meta.filename; 2`] = `
+
+Message:
+> 1 | const isMain = process.argv[1] === import.meta.filename;
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | const isMain = import.meta.main;
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(29): import {fileURLToPath} from \"node:url\"; if (process.argv[1] !== fileURLToPath(import.meta.url)) { throw new Error(); } 1`] = `
+
+  1 | import {fileURLToPath} from "node:url"; if (process.argv[1] !== fileURLToPath(import.meta.url)) { throw new Error(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(29): import {fileURLToPath} from \"node:url\"; if (process.argv[1] !== fileURLToPath(import.meta.url)) { throw new Error(); } 2`] = `
+
+Message:
+> 1 | import {fileURLToPath} from "node:url"; if (process.argv[1] !== fileURLToPath(import.meta.url)) { throw new Error(); }
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`!import.meta.main\`.:
+  1 | import {fileURLToPath} from "node:url"; if (!import.meta.main) { throw new Error(); }
+
+`;
+
 exports[`prefer-import-meta-properties > invalid(3): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst directory = dirname(fileURLToPath(new URL(import.meta.url))); 1`] = `
 
   1 | import {dirname} from 'node:path';
@@ -341,6 +553,176 @@ Output:
 
 `;
 
+exports[`prefer-import-meta-properties > invalid(30): if (process.argv[1] && import.meta.filename !== process.argv[1]) { imported(); } 1`] = `
+
+  1 | if (process.argv[1] && import.meta.filename !== process.argv[1]) { imported(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(30): if (process.argv[1] && import.meta.filename !== process.argv[1]) { imported(); } 2`] = `
+
+Message:
+> 1 | if (process.argv[1] && import.meta.filename !== process.argv[1]) { imported(); }
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`!import.meta.main\`.:
+  1 | if (process.argv[1] && !import.meta.main) { imported(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(31): import path from \"node:path\"; if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { main(); } 1`] = `
+
+  1 | import path from "node:path"; if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(31): import path from \"node:path\"; if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { main(); } 2`] = `
+
+Message:
+> 1 | import path from "node:path"; if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { main(); }
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import path from "node:path"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(32): import {pathToFileURL} from \"node:url\"; if (import.meta.url === pathToFileURL(process.argv[1]).toString()) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "node:url"; if (import.meta.url === pathToFileURL(process.argv[1]).toString()) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(32): import {pathToFileURL} from \"node:url\"; if (import.meta.url === pathToFileURL(process.argv[1]).toString()) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "node:url"; if (import.meta.url === pathToFileURL(process.argv[1]).toString()) { main(); }
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "node:url"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(33): if (import.meta.url === \`file://\${process.argv[1]}\`) { main(); } 1`] = `
+
+  1 | if (import.meta.url === \`file://\${process.argv[1]}\`) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(33): if (import.meta.url === \`file://\${process.argv[1]}\`) { main(); } 2`] = `
+
+Message:
+> 1 | if (import.meta.url === \`file://\${process.argv[1]}\`) { main(); }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(34): if (\"file://\" + process.argv[1] === import.meta.url) { main(); } 1`] = `
+
+  1 | if ("file://" + process.argv[1] === import.meta.url) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(34): if (\"file://\" + process.argv[1] === import.meta.url) { main(); } 2`] = `
+
+Message:
+> 1 | if ("file://" + process.argv[1] === import.meta.url) { main(); }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(35): if (new URL(import.meta.url).pathname === process.argv[1]) { main(); } 1`] = `
+
+  1 | if (new URL(import.meta.url).pathname === process.argv[1]) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(35): if (new URL(import.meta.url).pathname === process.argv[1]) { main(); } 2`] = `
+
+Message:
+> 1 | if (new URL(import.meta.url).pathname === process.argv[1]) { main(); }
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(36): const filename = import.meta.filename; if (filename === process.argv[1]) { main(); } 1`] = `
+
+  1 | const filename = import.meta.filename; if (filename === process.argv[1]) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(36): const filename = import.meta.filename; if (filename === process.argv[1]) { main(); } 2`] = `
+
+Message:
+> 1 | const filename = import.meta.filename; if (filename === process.argv[1]) { main(); }
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | const filename = import.meta.filename; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(37): import {argv as argumentsList} from \"node:process\"; if (argumentsList[1] === import.meta.filename) { main(); } 1`] = `
+
+  1 | import {argv as argumentsList} from "node:process"; if (argumentsList[1] === import.meta.filename) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(37): import {argv as argumentsList} from \"node:process\"; if (argumentsList[1] === import.meta.filename) { main(); } 2`] = `
+
+Message:
+> 1 | import {argv as argumentsList} from "node:process"; if (argumentsList[1] === import.meta.filename) { main(); }
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {argv as argumentsList} from "node:process"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(38): import {pathToFileURL} from \"url\"; if (import.meta.url === pathToFileURL(process.argv[1]!).href) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "url"; if (import.meta.url === pathToFileURL(process.argv[1]!).href) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(38): import {pathToFileURL} from \"url\"; if (import.meta.url === pathToFileURL(process.argv[1]!).href) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "url"; if (import.meta.url === pathToFileURL(process.argv[1]!).href) { main(); }
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "url"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(39): import {pathToFileURL} from \"node:url\"; if (import.meta.url === pathToFileURL(process.argv[1] ?? \"\").href) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "node:url"; if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(39): import {pathToFileURL} from \"node:url\"; if (import.meta.url === pathToFileURL(process.argv[1] ?? \"\").href) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "node:url"; if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) { main(); }
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "node:url"; if (import.meta.main) { main(); }
+
+`;
+
 exports[`prefer-import-meta-properties > invalid(4): import path from \"node:path\"; const directory = path[\`dirname\`](import.meta[\"filename\"]); 1`] = `
 
   1 | import path from "node:path"; const directory = path[\`dirname\`](import.meta["filename"]);
@@ -355,6 +737,240 @@ Message:
 
 Output:
   1 | import path from "node:path"; const directory = import.meta.dirname;
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(40): import {resolve} from \"node:path\"; if (import.meta.filename === resolve(process.argv[1] || \`\`)) { main(); } 1`] = `
+
+  1 | import {resolve} from "node:path"; if (import.meta.filename === resolve(process.argv[1] || \`\`)) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(40): import {resolve} from \"node:path\"; if (import.meta.filename === resolve(process.argv[1] || \`\`)) { main(); } 2`] = `
+
+Message:
+> 1 | import {resolve} from "node:path"; if (import.meta.filename === resolve(process.argv[1] || \`\`)) { main(); }
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from "node:path"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(41): import {realpathSync} from \"node:fs\"; import {fileURLToPath} from \"node:url\"; if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) { main(); } 1`] = `
+
+  1 | import {realpathSync} from "node:fs"; import {fileURLToPath} from "node:url"; if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(41): import {realpathSync} from \"node:fs\"; import {fileURLToPath} from \"node:url\"; if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) { main(); } 2`] = `
+
+Message:
+> 1 | import {realpathSync} from "node:fs"; import {fileURLToPath} from "node:url"; if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) { main(); }
+    |                                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {realpathSync} from "node:fs"; import {fileURLToPath} from "node:url"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(42): import {pathToFileURL} from \"url\"; const script = process.argv[1]; if (script && import.meta.url === pathToFileURL(script).href) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "url"; const script = process.argv[1]; if (script && import.meta.url === pathToFileURL(script).href) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(42): import {pathToFileURL} from \"url\"; const script = process.argv[1]; if (script && import.meta.url === pathToFileURL(script).href) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "url"; const script = process.argv[1]; if (script && import.meta.url === pathToFileURL(script).href) { main(); }
+    |                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "url"; const script = process.argv[1]; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(43): function isMain() {return(process.argv[1]) === import.meta.filename;} 1`] = `
+
+  1 | function isMain() {return(process.argv[1]) === import.meta.filename;}
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(43): function isMain() {return(process.argv[1]) === import.meta.filename;} 2`] = `
+
+Message:
+> 1 | function isMain() {return(process.argv[1]) === import.meta.filename;}
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | function isMain() {return import.meta.main;}
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(44): const isMain = () => import.meta.filename === process.argv[1]; 1`] = `
+
+  1 | const isMain = () => import.meta.filename === process.argv[1];
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(44): const isMain = () => import.meta.filename === process.argv[1]; 2`] = `
+
+Message:
+> 1 | const isMain = () => import.meta.filename === process.argv[1];
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | const isMain = () => import.meta.main;
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(45): const {argv} = process; if (argv[1] === import.meta.filename || force) { main(); } 1`] = `
+
+  1 | const {argv} = process; if (argv[1] === import.meta.filename || force) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(45): const {argv} = process; if (argv[1] === import.meta.filename || force) { main(); } 2`] = `
+
+Message:
+> 1 | const {argv} = process; if (argv[1] === import.meta.filename || force) { main(); }
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | const {argv} = process; if (import.meta.main || force) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(46): const script = process.argv[1] ?? \"\"; if (script === import.meta.filename) { main(); } 1`] = `
+
+  1 | const script = process.argv[1] ?? ""; if (script === import.meta.filename) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(46): const script = process.argv[1] ?? \"\"; if (script === import.meta.filename) { main(); } 2`] = `
+
+Message:
+> 1 | const script = process.argv[1] ?? ""; if (script === import.meta.filename) { main(); }
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | const script = process.argv[1] ?? ""; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(47): import {pathToFileURL} from \"node:url\"; const script = process.argv[1]; if (import.meta.url === pathToFileURL(script!).href) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "node:url"; const script = process.argv[1]; if (import.meta.url === pathToFileURL(script!).href) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(47): import {pathToFileURL} from \"node:url\"; const script = process.argv[1]; if (import.meta.url === pathToFileURL(script!).href) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "node:url"; const script = process.argv[1]; if (import.meta.url === pathToFileURL(script!).href) { main(); }
+    |                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "node:url"; const script = process.argv[1]; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 1`] = `
+
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+> 3 | const filename = fileURLToPath(import.meta.url);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not construct filename using \`fileURLToPath()\`.
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+Output:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = import.meta.filename;
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 3`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+> 4 | const directory = dirname(filename);
+    |                   ^^^^^^^^^^^^^^^^^ Do not construct dirname.
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+Output:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = import.meta.dirname;
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 4`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+> 5 | if (options.main && filename === process.argv[1]) {
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  6 | 	main();
+  7 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+  5 | if (options.main && import.meta.main) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(49): import {resolve} from \"node:path\"; if (import.meta.url === \`file://\${resolve(process.argv[1])}\`) { main(); } 1`] = `
+
+  1 | import {resolve} from "node:path"; if (import.meta.url === \`file://\${resolve(process.argv[1])}\`) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(49): import {resolve} from \"node:path\"; if (import.meta.url === \`file://\${resolve(process.argv[1])}\`) { main(); } 2`] = `
+
+Message:
+> 1 | import {resolve} from "node:path"; if (import.meta.url === \`file://\${resolve(process.argv[1])}\`) { main(); }
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from "node:path"; if (import.meta.main) { main(); }
 
 `;
 
@@ -375,6 +991,123 @@ Message:
 Output:
   1 | import { fileURLToPath } from "url";
   2 | const filename = import.meta.filename;
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(50): import path from \"node:path\"; if (process.argv[1] && import.meta.url === new URL(\"file://\" + path.resolve(process.argv[1])).href) { main(); } 1`] = `
+
+  1 | import path from "node:path"; if (process.argv[1] && import.meta.url === new URL("file://" + path.resolve(process.argv[1])).href) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(50): import path from \"node:path\"; if (process.argv[1] && import.meta.url === new URL(\"file://\" + path.resolve(process.argv[1])).href) { main(); } 2`] = `
+
+Message:
+> 1 | import path from "node:path"; if (process.argv[1] && import.meta.url === new URL("file://" + path.resolve(process.argv[1])).href) { main(); }
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import path from "node:path"; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(51): function isMain() { return new URL(\"file://\" + process.argv[1]).toString() === import.meta.url; } 1`] = `
+
+  1 | function isMain() { return new URL("file://" + process.argv[1]).toString() === import.meta.url; }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(51): function isMain() { return new URL(\"file://\" + process.argv[1]).toString() === import.meta.url; } 2`] = `
+
+Message:
+> 1 | function isMain() { return new URL("file://" + process.argv[1]).toString() === import.meta.url; }
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | function isMain() { return import.meta.main; }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(52): import {resolve} from \"node:path\"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); } 1`] = `
+
+  1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(52): import {resolve} from \"node:path\"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); } 2`] = `
+
+Message:
+> 1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }
+    |                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(53): import {pathToFileURL} from \"node:url\"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(53): import {pathToFileURL} from \"node:url\"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }
+    |                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(54): import {resolve} from 'node:path';\nimport {pathToFileURL} from 'node:url';\nconst entry = resolve(process.argv[1]);\nif (import.meta.url === pathToFileURL(entry).href) {\n\tmain();\n} 1`] = `
+
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | const entry = resolve(process.argv[1]);
+  4 | if (import.meta.url === pathToFileURL(entry).href) {
+  5 | 	main();
+  6 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(54): import {resolve} from 'node:path';\nimport {pathToFileURL} from 'node:url';\nconst entry = resolve(process.argv[1]);\nif (import.meta.url === pathToFileURL(entry).href) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | const entry = resolve(process.argv[1]);
+> 4 | if (import.meta.url === pathToFileURL(entry).href) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  5 | 	main();
+  6 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from 'node:path';
+  2 | import {pathToFileURL} from 'node:url';
+  3 | const entry = resolve(process.argv[1]);
+  4 | if (import.meta.main) {
+  5 | 	main();
+  6 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(55): function isMain() { const status = () => import.meta.main; return import.meta.filename === process.argv[1]; } 1`] = `
+
+  1 | function isMain() { const status = () => import.meta.main; return import.meta.filename === process.argv[1]; }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(55): function isMain() { const status = () => import.meta.main; return import.meta.filename === process.argv[1]; } 2`] = `
+
+Message:
+> 1 | function isMain() { const status = () => import.meta.main; return import.meta.filename === process.argv[1]; }
+    |                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | function isMain() { const status = () => import.meta.main; return import.meta.main; }
 
 `;
 

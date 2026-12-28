@@ -11,6 +11,7 @@ import {
 	getOutermostTypeScriptExpression,
 	getParenthesizedRange,
 	getParenthesizedText,
+	getStringPrefixedExpression,
 	isArrayPrototypeProperty,
 	isString,
 	needsSemicolon,
@@ -94,27 +95,6 @@ function getCallback(node) {
 	return {parameter: node.params[0], expression: unwrapTypeScriptExpression(expression)};
 }
 
-const isZeroPrefix = value => value === '0' || value === '00';
-
-function getZeroPrefixedExpression(node) {
-	if (
-		node.type === 'BinaryExpression'
-		&& node.operator === '+'
-		&& isZeroPrefix(getStaticStringValue(node.left))
-	) {
-		return node.right;
-	}
-
-	if (
-		node.type === 'TemplateLiteral'
-		&& node.expressions.length === 1
-		&& isZeroPrefix(node.quasis[0].value.cooked)
-		&& node.quasis[1].value.cooked === ''
-	) {
-		return node.expressions[0];
-	}
-}
-
 function isEncodingCallback(node) {
 	const callback = getCallback(node);
 	if (!callback) {
@@ -135,7 +115,7 @@ function isEncodingCallback(node) {
 			return false;
 		}
 
-		numberToString = getZeroPrefixedExpression(expression.callee.object);
+		numberToString = getStringPrefixedExpression(expression.callee.object, '0', '00');
 	} else {
 		return false;
 	}
