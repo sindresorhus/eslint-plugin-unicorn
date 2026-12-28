@@ -784,6 +784,57 @@ Output:
 
 `;
 
+exports[`prefer-single-conditional-spread > invalid(51): const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)}; 1`] = `
+
+  1 | const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(51): const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)}; 2`] = `
+
+Message:
+> 1 | const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(signedIn && isAdmin ? admin : canRead && guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(52): const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})}; 1`] = `
+
+  1 | const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(52): const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})}; 2`] = `
+
+Message:
+> 1 | const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})};
+    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(signedIn && isAdmin ? (canEdit ? editor : {}) : guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(53): const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))}; 1`] = `
+
+  1 | const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(53): const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))}; 2`] = `
+
+Message:
+> 1 | const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))};
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(isAdmin ? admin : signedIn && (compact ? small : full))};
+
+`;
+
 exports[`prefer-single-conditional-spread > invalid(6): const options = {...(typeof raw.timeout !== \"number\" && typeof raw.timeoutSec === \"number\" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === \"number\" && {timeout: raw.timeout})}; 1`] = `
 
   1 | const options = {...(typeof raw.timeout !== "number" && typeof raw.timeoutSec === "number" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === "number" && {timeout: raw.timeout})};

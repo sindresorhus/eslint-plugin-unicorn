@@ -3,7 +3,6 @@ import {getConditionalSpreadParts} from './shared/conditional-object-spread.js';
 import {
 	getCommentSafeProblem,
 	getConditionalExpressionChildText,
-	getLogicalExpressionOperands,
 	getParenthesizedRange,
 	getParenthesizedText,
 	hasJavaScriptTypeChecking,
@@ -97,23 +96,23 @@ function hasGuards(spread) {
 	return !spread.negated && spread.test.type === 'LogicalExpression' && spread.test.operator === '&&';
 }
 
-function getLeadingSpread(spread, context) {
-	if (!hasGuards(spread)) {
-		return spread;
-	}
+function * getLeadingSpreads(spread, context) {
+	// Compare whole conditions before treating subsequent operands as branch-specific guards.
+	// For `a && b && c`, the opposite test can be either `!(a && b)` or `!a`.
+	while (spread) {
+		yield spread;
+		if (!hasGuards(spread)) {
+			return;
+		}
 
-	const [test, ...guards] = getLogicalExpressionOperands(spread.test, '&&');
-	return normalizeSpread({...spread, test}, context, guards);
+		const {left, right} = spread.test;
+		spread = normalizeSpread({...spread, test: left}, context, [right, ...spread.guards]);
+	}
 }
 
 function getRelatedPair(first, second, context) {
 	if (!first || !second) {
 		return;
-	}
-
-	// Compare whole conditions before treating subsequent operands as branch-specific guards.
-	if (isSameTest(first, second, context)) {
-		return {first, second};
 	}
 
 	// In `ready && flag` and `ready && !flag`, keep `ready` outside the choice.
@@ -125,11 +124,22 @@ function getRelatedPair(first, second, context) {
 		}
 	}
 
-	const left = getLeadingSpread(first, context);
-	const right = getLeadingSpread(second, context);
-	if (left && right && isSameTest(left, right, context)) {
-		return {first: left, second: right};
+	const candidates = [...getLeadingSpreads(second, context)];
+	for (const left of getLeadingSpreads(first, context)) {
+		const right = candidates.find(candidate => isSameTest(left, candidate, context));
+		if (right) {
+			return {first: left, second: right};
+		}
 	}
+}
+
+function wouldNestTooDeep({test, value, guards, fallback}, sharedGuard) {
+	// Avoid conflicts with `no-nested-ternary`. A shared guard can become an outer ternary with the ternary spread style.
+	return [test, value, ...guards].some(node => node.type === 'ConditionalExpression' && (
+		sharedGuard
+		|| (fallback && guards.length > 0)
+		|| [node.test, node.consequent, node.alternate].some(child => child.type === 'ConditionalExpression')
+	));
 }
 
 function getGuardedText(condition, text, fallback, context) {
@@ -153,6 +163,10 @@ function getBranchText({fallback, guards, value}, context) {
 }
 
 function getProblem({first, second, sharedGuard}, context) {
+	if (wouldNestTooDeep(first, sharedGuard) || wouldNestTooDeep(second, sharedGuard)) {
+		return;
+	}
+
 	const {sourceCode} = context;
 	const [consequent, alternate] = first.negated ? [second, first] : [first, second];
 	const {test, equalityOperator} = consequent;

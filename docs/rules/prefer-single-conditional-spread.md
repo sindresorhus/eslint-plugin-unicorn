@@ -71,7 +71,7 @@ const options = {
 };
 ```
 
-The rule skips groups of three or more consecutive spreads with the same leading test. It never moves a spread past another property.
+The rule skips groups of three or more consecutive spreads with the same leading test. It never moves a spread past another property. It also skips merges that could nest ternaries more than one level deep.
 
 The rule offers a suggestion when the condition or first branch may have side effects. It also uses suggestions in TypeScript and type-checked JavaScript because merging can change inferred types, even when both branches have the same keys.
 
