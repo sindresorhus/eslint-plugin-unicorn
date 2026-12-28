@@ -9,7 +9,7 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-Combine adjacent object spreads with opposite conditions. A single ternary makes the choice explicit and evaluates the condition once.
+Combine adjacent object spreads with opposite conditions into one ternary to evaluate the condition once.
 
 ## Examples
 
@@ -26,7 +26,7 @@ const style = {
 };
 ```
 
-The rule also recognizes `===` and `!==` comparisons, loose equality checks against `null` or `undefined`, and ternaries with an empty object, `null`, or `undefined` as the fallback. A literal or `undefined` can appear on either side of the comparison.
+The rule recognizes `===` and `!==`, plus `==` and `!=` with `null` or `undefined`. Literals and `undefined` can appear on either side. Ternary fallbacks can be `{}`, `null`, or `undefined`.
 
 ```js
 // ❌
@@ -41,7 +41,7 @@ const options = {
 };
 ```
 
-The rule treats `Boolean(value)` and `!!value` like `value` in a condition. Additional conditions stay in the branch where they apply.
+The rule treats `value`, `Boolean(value)`, and `!!value` as equivalent conditions. Extra checks stay in their own branch.
 
 ```js
 // ❌
@@ -56,7 +56,7 @@ const query = {
 };
 ```
 
-When both spreads start with the same guard and end with opposite tests, the guard stays outside the ternary.
+A shared leading guard stays outside the ternary.
 
 ```js
 // ❌
@@ -71,9 +71,9 @@ const options = {
 };
 ```
 
-The rule skips groups of three or more consecutive spreads with the same leading test. It never moves a spread past another property. It also skips merges that could nest ternaries more than one level deep.
+The rule skips groups of three or more consecutive spreads with the same leading test. It also avoids nesting ternaries more than one level deep.
 
-The rule offers a suggestion when the condition or first branch may have side effects. It also uses suggestions in TypeScript and type-checked JavaScript because merging can change inferred types, even when both branches have the same keys.
+The rule suggests a fix when the condition or first branch may have side effects. In TypeScript and type-checked JavaScript, it only suggests fixes because merging can change inferred types even with identical keys.
 
 ## Related rules
 
