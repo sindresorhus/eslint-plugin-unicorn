@@ -235,7 +235,7 @@ function isMainFallback(comparison, context) {
 		condition = getBooleanAncestor(condition.parent, context).node;
 	}
 
-	return containsNode(condition, context, node => isMemberNamed(node, 'main') && isImportMeta(node.object));
+	return containsNode(condition, context, node => isMemberNamed(node, 'main') && isImportMeta(unwrapTypeScriptExpression(node.object)));
 }
 
 function getMainProblem(node, matchesEntry, context) {
@@ -249,9 +249,11 @@ function getMainProblem(node, matchesEntry, context) {
 		return;
 	}
 
-	// Keep compatibility fallbacks for runtimes without `import.meta.main`.
 	const other = comparison.left === node ? comparison.right : comparison.left;
-	if (!matchesEntry(other, context) || isMainFallback(comparison, context)) {
+	const entry = getConstVariableInitializer(other, context) ?? other;
+
+	// Keep compatibility fallbacks for runtimes without `import.meta.main`.
+	if (!matchesEntry(entry, context) || isMainFallback(comparison, context)) {
 		return;
 	}
 

@@ -1028,6 +1028,40 @@ Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
 
 `;
 
+exports[`prefer-import-meta-properties > invalid(52): import {resolve} from \"node:path\"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); } 1`] = `
+
+  1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(52): import {resolve} from \"node:path\"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); } 2`] = `
+
+Message:
+> 1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }
+    |                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (import.meta.main) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(53): import {pathToFileURL} from \"node:url\"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); } 1`] = `
+
+  1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(53): import {pathToFileURL} from \"node:url\"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); } 2`] = `
+
+Message:
+> 1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }
+    |                                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.main) { main(); }
+
+`;
+
 exports[`prefer-import-meta-properties > invalid(6): import { fileURLToPath } from \"url\";\nconst filename = fileURLToPath(new URL(import.meta.url)); 1`] = `
 
   1 | import { fileURLToPath } from "url";

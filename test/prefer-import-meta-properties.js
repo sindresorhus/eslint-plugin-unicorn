@@ -221,6 +221,10 @@ test.snapshot({
 		'if (import.meta.main || (process.argv[1] && Boolean(process.argv[1] === import.meta.filename))) { main(); }',
 		'const isMain = import.meta.main ?? process.argv[1] === import.meta.filename;',
 		'const isMain = import.meta.main ?? Boolean(process.argv[1] && import.meta.filename === process.argv[1]);',
+		{
+			code: 'if ((import.meta as ImportMeta & {main?: boolean}).main || process.argv[1] === import.meta.filename) { main(); }',
+			languageOptions: {parser: parsers.typescript},
+		},
 		'const filename = anotherFile; if (process.argv[1] === filename) { main(); }',
 		'function run(argv) { if (argv[1] === import.meta.filename) { main(); } }',
 		'function run(process) { return process.argv[1] === import.meta.filename; }',
@@ -259,6 +263,8 @@ test.snapshot({
 		'import fs from "node:fs"; if (import.meta.filename === fs.realpathSync(process.argv[1], "buffer")) { main(); }',
 		'let script = process.argv[1]; script = other; if (script === import.meta.filename) { main(); }',
 		'const script = process.argv[1]; function run(script) { return script === import.meta.filename; }',
+		'import {pathToFileURL} from "node:url"; let entry = pathToFileURL(process.argv[1]).href; entry = other; if (import.meta.url === entry) { main(); }',
+		'import {resolve} from "node:path"; const entry = resolve(process.argv[2]); if (entry === import.meta.filename) { main(); }',
 	],
 	invalid: [
 		outdent`
@@ -420,5 +426,7 @@ test.snapshot({
 		'import {resolve} from "node:path"; if (import.meta.url === `file://${resolve(process.argv[1])}`) { main(); }', // eslint-disable-line no-template-curly-in-string
 		'import path from "node:path"; if (process.argv[1] && import.meta.url === new URL("file://" + path.resolve(process.argv[1])).href) { main(); }',
 		'function isMain() { return new URL("file://" + process.argv[1]).toString() === import.meta.url; }',
+		'import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }',
+		'import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }',
 	],
 });
