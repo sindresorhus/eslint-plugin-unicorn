@@ -251,6 +251,33 @@ function hasBooleanType(node, context) {
 		&& !isKnownNonBoolean(node, context);
 }
 
+function canTrustBooleanBindingType(node, operand, binding, context) {
+	const {sourceCode} = context;
+	const variable = findVariable(sourceCode.getScope(binding), binding);
+	// TypeScript can retain a narrowed type across a call that writes to the binding.
+	if (variable?.references.some(reference => reference.isWrite() && reference.from.variableScope !== variable.scope.variableScope)) {
+		return false;
+	}
+
+	const parent = variable?.defs[0]?.name.parent;
+	if (parent?.type === 'ArrayPattern') {
+		return false;
+	}
+
+	if (parent?.type === 'Property' && parent.parent.type === 'ObjectPattern') {
+		return withTypeInformation(binding, context, typeInformation => hasBooleanPropertyType(node, parent, context, typeInformation)) ?? false;
+	}
+
+	if (binding === operand && !hasStrictNullChecks(sourceCode.parserServices?.program)) {
+		const annotation = getJSDocumentTypeAnnotation(binding, context);
+		// Loose checker types can erase nullability from explicit annotations.
+		return !variable?.defs.some(({name}) => name.optional || hasNullishTypeAnnotation(name.typeAnnotation, context))
+			&& !(annotation && getJSDocumentBooleanState(annotation, {allowNullish: true}) === 'boolean');
+	}
+
+	return true;
+}
+
 function isBooleanTypeInformation(node, context) {
 	const {sourceCode} = context;
 	if (!hasBooleanType(node, context)) {
@@ -293,27 +320,7 @@ function isBooleanTypeInformation(node, context) {
 	const operand = node.type === 'AwaitExpression' ? node.argument : node;
 	const binding = operand.type === 'LogicalExpression' ? unwrapChainAndTypeScriptExpression(operand.left) : operand;
 	if (binding.type === 'Identifier') {
-		const variable = findVariable(sourceCode.getScope(binding), binding);
-		// TypeScript can retain a narrowed type across a call that writes to the binding.
-		if (variable?.references.some(reference => reference.isWrite() && reference.from.variableScope !== variable.scope.variableScope)) {
-			return false;
-		}
-
-		const parent = variable?.defs[0]?.name.parent;
-		if (parent?.type === 'ArrayPattern') {
-			return false;
-		}
-
-		if (parent?.type === 'Property' && parent.parent.type === 'ObjectPattern') {
-			return withTypeInformation(binding, context, typeInformation => hasBooleanPropertyType(node, parent, context, typeInformation)) ?? false;
-		}
-
-		if (binding === operand && !hasStrictNullChecks(sourceCode.parserServices?.program)) {
-			const annotation = getJSDocumentTypeAnnotation(binding, context);
-			// Loose checker types can erase nullability from explicit annotations.
-			return !variable?.defs.some(({name}) => name.optional || hasNullishTypeAnnotation(name.typeAnnotation, context))
-				&& !(annotation && getJSDocumentBooleanState(annotation, {allowNullish: true}) === 'boolean');
-		}
+		return canTrustBooleanBindingType(node, operand, binding, context);
 	}
 
 	return binding.type !== 'MemberExpression'
