@@ -1,3 +1,4 @@
+import globals from 'globals';
 import {isIdentifierNamed, isMemberExpression, isMethodCall} from '../ast/index.js';
 import {unwrapChainAndTypeScriptExpression} from '../utils/index.js';
 import {createTypeCheckers} from '../utils/type-helpers.js';
@@ -29,6 +30,9 @@ const {isTarget: isDocumentOrFragment} = createTypeCheckers({
 		'ShadowRoot',
 		'XMLDocument',
 	]),
+	// Without a TypeScript program, an explicit element type still overrides a name like `shadowRoot`.
+	nonTargetTypeNames: new Set(Object.keys(globals.browser).filter(name => name === 'Element' || /^(?:HTML|SVG|MathML)\w*Element$/.test(name))),
+	treatMixedUnionAsNonTarget: true,
 	allowNullishInMixedUnion: true,
 	checkClassSyntax: true,
 	preferTypeReferenceDefinitions: true,

@@ -422,6 +422,23 @@ Suggestion 1/1: Prefix the selector with \`:scope\`.:
 
 `;
 
+exports[`prefer-scoped-selector > invalid(33): (node.getRootNode() as SVGElement).querySelector(\".a .b\"); 1`] = `
+
+  1 | (node.getRootNode() as SVGElement).querySelector(".a .b");
+
+`;
+
+exports[`prefer-scoped-selector > invalid(33): (node.getRootNode() as SVGElement).querySelector(\".a .b\"); 2`] = `
+
+Message:
+> 1 | (node.getRootNode() as SVGElement).querySelector(".a .b");
+    |                                    ^^^^^^^^^^^^^ Use \`:scope\` in element selector queries.
+
+Suggestion 1/1: Prefix the selector with \`:scope\`.:
+  1 | (node.getRootNode() as SVGElement).querySelector(":scope .a .b");
+
+`;
+
 exports[`prefer-scoped-selector > invalid(4): element?.querySelector(\".outer .inner\"); 1`] = `
 
   1 | element?.querySelector(".outer .inner");

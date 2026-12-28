@@ -207,19 +207,17 @@ test({
 		},
 	],
 	invalid: [
-		{
-			code: 'type Root = Document | DocumentFragment; declare const root: Root; root.querySelector("a").querySelector("b");',
-			errors: [{
-				messageId: 'merge-query-selector',
-				suggestions: [{messageId: 'suggestion-merge-query-selector', output: 'type Root = Document | DocumentFragment; declare const root: Root; root.querySelector("a b");'}],
-			}],
-		},
 		...[
-			['declare const template: HTMLTemplateElement; template.content', 'a b'],
-			['declare const view: {shadowRoot: HTMLElement}; view.shadowRoot', ':scope a b'],
-			['declare const view: {shadowRoot: ShadowRoot | Element}; view.shadowRoot', ':scope a b'],
-		].map(([receiver, selector]) => ({
-			...typeAwareOptions,
+			['type Root = Document | DocumentFragment; declare const root: Root; root', 'a b'],
+			['const root = node.getRootNode() as Element; root', ':scope a b'],
+			['const root: HTMLDivElement = view.shadowRoot; root', ':scope a b'],
+			['const root: HTMLElement | ShadowRoot = view.shadowRoot; root', ':scope a b'],
+			['const root = node.getRootNode() as ParentNode; root', 'a b'],
+			['declare const template: HTMLTemplateElement; template.content', 'a b', typeAwareOptions],
+			['declare const view: {shadowRoot: HTMLElement}; view.shadowRoot', ':scope a b', typeAwareOptions],
+			['declare const view: {shadowRoot: ShadowRoot | Element}; view.shadowRoot', ':scope a b', typeAwareOptions],
+		].map(([receiver, selector, options]) => ({
+			...options,
 			code: `${receiver}.querySelector("a").querySelector("b");`,
 			errors: [{
 				messageId: 'merge-query-selector',

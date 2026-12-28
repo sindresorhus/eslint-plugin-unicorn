@@ -187,5 +187,6 @@ test.snapshot({
 		String.raw`element.querySelector("[data-foo='a\\' :scope'] .x");`,
 		// Only calls that return a non-element root are skipped
 		'foo.getElement().querySelector("div > span");',
+		{code: '(node.getRootNode() as SVGElement).querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 	],
 });
