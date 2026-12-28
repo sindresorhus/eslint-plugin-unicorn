@@ -1,0 +1,904 @@
+exports[`prefer-single-conditional-spread > invalid(1): const style = {...(isDragging && {opacity: 0.5}), ...(!isDragging && {cursor: \"grab\"})}; 1`] = `
+
+  1 | const style = {...(isDragging && {opacity: 0.5}), ...(!isDragging && {cursor: "grab"})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(1): const style = {...(isDragging && {opacity: 0.5}), ...(!isDragging && {cursor: \"grab\"})}; 2`] = `
+
+Message:
+> 1 | const style = {...(isDragging && {opacity: 0.5}), ...(!isDragging && {cursor: "grab"})};
+    |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const style = {...(isDragging ? {opacity: 0.5} : {cursor: "grab"})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(10): const object = {...(flag ? first : undefined), ...(!flag ? second : null)}; 1`] = `
+
+  1 | const object = {...(flag ? first : undefined), ...(!flag ? second : null)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(10): const object = {...(flag ? first : undefined), ...(!flag ? second : null)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag ? first : undefined), ...(!flag ? second : null)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(11): const object = {...(flag && first), ...(!flag && extra ? second : {})}; 1`] = `
+
+  1 | const object = {...(flag && first), ...(!flag && extra ? second : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(11): const object = {...(flag && first), ...(!flag && extra ? second : {})}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && first), ...(!flag && extra ? second : {})};
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : (extra ? second : {}))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(12): const object = {...(flag ? {} : second), ...(flag && first)}; 1`] = `
+
+  1 | const object = {...(flag ? {} : second), ...(flag && first)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(12): const object = {...(flag ? {} : second), ...(flag && first)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag ? {} : second), ...(flag && first)};
+    |                                          ^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(13): const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right }; 1`] = `
+
+  1 | const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right };
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(13): const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right }; 2`] = `
+
+Message:
+> 1 | const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right };
+    |                                    ^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = { ...(flag ? first : second), ...other && left, ...!other && right };
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(13): const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right }; 3`] = `
+
+Message:
+> 1 | const object = { ...flag && first, ...!flag && second, ...other && left, ...!other && right };
+    |                                                                          ^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = { ...flag && first, ...!flag && second, ...(other ? left : right) };
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(14): const object = {...((flag) && (one, two)), ...(!(flag) && (other ? a : b))}; 1`] = `
+
+  1 | const object = {...((flag) && (one, two)), ...(!(flag) && (other ? a : b))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(14): const object = {...((flag) && (one, two)), ...(!(flag) && (other ? a : b))}; 2`] = `
+
+Message:
+> 1 | const object = {...((flag) && (one, two)), ...(!(flag) && (other ? a : b))};
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...((flag) ? (one, two) : (other ? a : b))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(15): const element = <Component style={{...(flag && first), ...(!flag && second)}} />; 1`] = `
+
+  1 | const element = <Component style={{...(flag && first), ...(!flag && second)}} />;
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(15): const element = <Component style={{...(flag && first), ...(!flag && second)}} />; 2`] = `
+
+Message:
+> 1 | const element = <Component style={{...(flag && first), ...(!flag && second)}} />;
+    |                                                        ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const element = <Component style={{...(flag ? first : second)}} />;
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(16): const object = {...(flag && {/* keep */ first}), ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...(flag && {/* keep */ first}), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(16): const object = {...(flag && {/* keep */ first}), ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && {/* keep */ first}), ...(!flag && second)};
+    |                                                  ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? {/* keep */ first} : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(17): const object = {...(flag && first), /* keep */ ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...(flag && first), /* keep */ ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(17): const object = {...(flag && first), /* keep */ ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && first), /* keep */ ...(!flag && second)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(18): const object = {...(flag && first), ...(!/* keep */flag && second)}; 1`] = `
+
+  1 | const object = {...(flag && first), ...(!/* keep */flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(18): const object = {...(flag && first), ...(!/* keep */flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && first), ...(!/* keep */flag && second)};
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(19): const object = {...(enabled() && first), ...(!enabled() && second)}; 1`] = `
+
+  1 | const object = {...(enabled() && first), ...(!enabled() && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(19): const object = {...(enabled() && first), ...(!enabled() && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(enabled() && first), ...(!enabled() && second)};
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...(enabled() ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(2): const options = {timeout: 1000, ...(!isServer && {baseURL: publicUrl}), ...(isServer && {baseURL: internalUrl}),}; 1`] = `
+
+  1 | const options = {timeout: 1000, ...(!isServer && {baseURL: publicUrl}), ...(isServer && {baseURL: internalUrl}),};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(2): const options = {timeout: 1000, ...(!isServer && {baseURL: publicUrl}), ...(isServer && {baseURL: internalUrl}),}; 2`] = `
+
+Message:
+> 1 | const options = {timeout: 1000, ...(!isServer && {baseURL: publicUrl}), ...(isServer && {baseURL: internalUrl}),};
+    |                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {timeout: 1000, ...(isServer ? {baseURL: internalUrl} : {baseURL: publicUrl}),};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(20): const object = {...(flag && {a: disable()}), ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...(flag && {a: disable()}), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(20): const object = {...(flag && {a: disable()}), ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && {a: disable()}), ...(!flag && second)};
+    |                                              ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...(flag ? {a: disable()} : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(21): const object = {...(flag && check() && first), ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...(flag && check() && first), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(21): const object = {...(flag && check() && first), ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && check() && first), ...(!flag && second)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...(flag ? check() && first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(22): const object = {...(flag && first), ...(!flag && createSecond())}; 1`] = `
+
+  1 | const object = {...(flag && first), ...(!flag && createSecond())};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(22): const object = {...(flag && first), ...(!flag && createSecond())}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && first), ...(!flag && createSecond())};
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : createSecond())};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(23): declare const flag: boolean; const shape = {...(flag && {radius: 1}), ...(!flag && {width: 2})}; 1`] = `
+
+  1 | declare const flag: boolean; const shape = {...(flag && {radius: 1}), ...(!flag && {width: 2})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(23): declare const flag: boolean; const shape = {...(flag && {radius: 1}), ...(!flag && {width: 2})}; 2`] = `
+
+Message:
+> 1 | declare const flag: boolean; const shape = {...(flag && {radius: 1}), ...(!flag && {width: 2})};
+    |                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | declare const flag: boolean; const shape = {...(flag ? {radius: 1} : {width: 2})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(24): const options = {...(flag && {url: a}), ...(!flag && {url: b})}; delete options.url; 1`] = `
+
+Filename: options.ts
+
+  1 | const options = {...(flag && {url: a}), ...(!flag && {url: b})}; delete options.url;
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(24): const options = {...(flag && {url: a}), ...(!flag && {url: b})}; delete options.url; 2`] = `
+
+Message:
+> 1 | const options = {...(flag && {url: a}), ...(!flag && {url: b})}; delete options.url;
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const options = {...(flag ? {url: a} : {url: b})}; delete options.url;
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(25): const object = {...((flag as boolean) && first!), ...(!(flag as boolean) && (second satisfies Options))}; 1`] = `
+
+  1 | const object = {...((flag as boolean) && first!), ...(!(flag as boolean) && (second satisfies Options))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(25): const object = {...((flag as boolean) && first!), ...(!(flag as boolean) && (second satisfies Options))}; 2`] = `
+
+Message:
+> 1 | const object = {...((flag as boolean) && first!), ...(!(flag as boolean) && (second satisfies Options))};
+    |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...((flag as boolean) ? first! : (second satisfies Options))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(26): const object = {...(ready && enabled ? first : {}), ...(ready && enabled ? {} : second)}; 1`] = `
+
+  1 | const object = {...(ready && enabled ? first : {}), ...(ready && enabled ? {} : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(26): const object = {...(ready && enabled ? first : {}), ...(ready && enabled ? {} : second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(ready && enabled ? first : {}), ...(ready && enabled ? {} : second)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(ready && enabled ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(27): const object = {...(!(ready && enabled) && second), ...(ready && enabled && first)}; 1`] = `
+
+  1 | const object = {...(!(ready && enabled) && second), ...(ready && enabled && first)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(27): const object = {...(!(ready && enabled) && second), ...(ready && enabled && first)}; 2`] = `
+
+Message:
+> 1 | const object = {...(!(ready && enabled) && second), ...(ready && enabled && first)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(ready && enabled ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(28): const object = {...(theme !== \"dark\" ? {} : dark), ...(theme !== \"dark\" && light)}; 1`] = `
+
+  1 | const object = {...(theme !== "dark" ? {} : dark), ...(theme !== "dark" && light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(28): const object = {...(theme !== \"dark\" ? {} : dark), ...(theme !== \"dark\" && light)}; 2`] = `
+
+Message:
+> 1 | const object = {...(theme !== "dark" ? {} : dark), ...(theme !== "dark" && light)};
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(theme === "dark" ? dark : light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(29): // @ts-check\nconst options = {...(flag && first), ...(!flag && second)}; 1`] = `
+
+  1 | // @ts-check
+  2 | const options = {...(flag && first), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(29): // @ts-check\nconst options = {...(flag && first), ...(!flag && second)}; 2`] = `
+
+Message:
+  1 | // @ts-check
+> 2 | const options = {...(flag && first), ...(!flag && second)};
+    |                                      ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | // @ts-check
+  2 | const options = {...(flag ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(3): const style = {...(theme !== \"dark\" && light), ...(theme === \`dark\` && dark)}; 1`] = `
+
+  1 | const style = {...(theme !== "dark" && light), ...(theme === \`dark\` && dark)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(3): const style = {...(theme !== \"dark\" && light), ...(theme === \`dark\` && dark)}; 2`] = `
+
+Message:
+> 1 | const style = {...(theme !== "dark" && light), ...(theme === \`dark\` && dark)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const style = {...(theme === \`dark\` ? dark : light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(30): const object = {...(!(flag && extra) ? {} : first), ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...(!(flag && extra) ? {} : first), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(30): const object = {...(!(flag && extra) ? {} : first), ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(!(flag && extra) ? {} : first), ...(!flag && second)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? (extra ? first : {}) : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(31): const object = {...(value != null && {value}), ...(value == null && fallback)}; 1`] = `
+
+  1 | const object = {...(value != null && {value}), ...(value == null && fallback)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(31): const object = {...(value != null && {value}), ...(value == null && fallback)}; 2`] = `
+
+Message:
+> 1 | const object = {...(value != null && {value}), ...(value == null && fallback)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(value == null ? fallback : {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(32): const object = {...(null == value && fallback), ...(value != null && ready && {value})}; 1`] = `
+
+  1 | const object = {...(null == value && fallback), ...(value != null && ready && {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(32): const object = {...(null == value && fallback), ...(value != null && ready && {value})}; 2`] = `
+
+Message:
+> 1 | const object = {...(null == value && fallback), ...(value != null && ready && {value})};
+    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(null == value ? fallback : ready && {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(33): const object = {...(value != null ? {} : fallback), ...(value != null ? {value} : {})}; 1`] = `
+
+  1 | const object = {...(value != null ? {} : fallback), ...(value != null ? {value} : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(33): const object = {...(value != null ? {} : fallback), ...(value != null ? {value} : {})}; 2`] = `
+
+Message:
+> 1 | const object = {...(value != null ? {} : fallback), ...(value != null ? {value} : {})};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(value == null ? fallback : {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(34): const object = {...(mode === \"dark\" && dark), ...(\"dark\" !== mode && light)}; 1`] = `
+
+  1 | const object = {...(mode === "dark" && dark), ...("dark" !== mode && light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(34): const object = {...(mode === \"dark\" && dark), ...(\"dark\" !== mode && light)}; 2`] = `
+
+Message:
+> 1 | const object = {...(mode === "dark" && dark), ...("dark" !== mode && light)};
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(mode === "dark" ? dark : light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(35): const object = {...(Boolean(user.id) && {id: user.id}), ...(!user.id && fallback)}; 1`] = `
+
+  1 | const object = {...(Boolean(user.id) && {id: user.id}), ...(!user.id && fallback)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(35): const object = {...(Boolean(user.id) && {id: user.id}), ...(!user.id && fallback)}; 2`] = `
+
+Message:
+> 1 | const object = {...(Boolean(user.id) && {id: user.id}), ...(!user.id && fallback)};
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(user.id ? {id: user.id} : fallback)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(36): const object = {...(flag && first), ...(!Boolean(flag) && ready && second)}; 1`] = `
+
+  1 | const object = {...(flag && first), ...(!Boolean(flag) && ready && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(36): const object = {...(flag && first), ...(!Boolean(flag) && ready && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && first), ...(!Boolean(flag) && ready && second)};
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : ready && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(37): const object = {...(Boolean(read()) ? first : {}), ...(!read() && second)}; 1`] = `
+
+  1 | const object = {...(Boolean(read()) ? first : {}), ...(!read() && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(37): const object = {...(Boolean(read()) ? first : {}), ...(!read() && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(Boolean(read()) ? first : {}), ...(!read() && second)};
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...(read() ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(38): const options = {...(active && local && localOptions), ...(active && !local && remoteOptions)}; 1`] = `
+
+  1 | const options = {...(active && local && localOptions), ...(active && !local && remoteOptions)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(38): const options = {...(active && local && localOptions), ...(active && !local && remoteOptions)}; 2`] = `
+
+Message:
+> 1 | const options = {...(active && local && localOptions), ...(active && !local && remoteOptions)};
+    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(active && (local ? localOptions : remoteOptions))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(39): const style = {...(!disabled && theme !== \"dark\" && light), ...(!disabled && theme === \"dark\" && dark)}; 1`] = `
+
+  1 | const style = {...(!disabled && theme !== "dark" && light), ...(!disabled && theme === "dark" && dark)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(39): const style = {...(!disabled && theme !== \"dark\" && light), ...(!disabled && theme === \"dark\" && dark)}; 2`] = `
+
+Message:
+> 1 | const style = {...(!disabled && theme !== "dark" && light), ...(!disabled && theme === "dark" && dark)};
+    |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const style = {...(!disabled && (theme === "dark" ? dark : light))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(4): const object = {...(a === b && first), ...(a !== b && second)}; 1`] = `
+
+  1 | const object = {...(a === b && first), ...(a !== b && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(4): const object = {...(a === b && first), ...(a !== b && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(a === b && first), ...(a !== b && second)};
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(a === b ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(40): const object = {...((ready || cached) && flag ? first : {}), ...((ready || cached) && !flag ? second : {})}; 1`] = `
+
+  1 | const object = {...((ready || cached) && flag ? first : {}), ...((ready || cached) && !flag ? second : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(40): const object = {...((ready || cached) && flag ? first : {}), ...((ready || cached) && !flag ? second : {})}; 2`] = `
+
+Message:
+> 1 | const object = {...((ready || cached) && flag ? first : {}), ...((ready || cached) && !flag ? second : {})};
+    |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...((ready || cached) ? (flag ? first : second) : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(41): const object = {...(ready() && flag && first), ...(ready() && !flag && second)}; 1`] = `
+
+  1 | const object = {...(ready() && flag && first), ...(ready() && !flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(41): const object = {...(ready() && flag && first), ...(ready() && !flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(ready() && flag && first), ...(ready() && !flag && second)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | const object = {...(ready() && (flag ? first : second))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(42): const object = {...(ready && flag && first), ...(ready /* keep */ && !flag && second)}; 1`] = `
+
+  1 | const object = {...(ready && flag && first), ...(ready /* keep */ && !flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(42): const object = {...(ready && flag && first), ...(ready /* keep */ && !flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(ready && flag && first), ...(ready /* keep */ && !flag && second)};
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(43): declare const ready: unknown; const object = {...(ready && flag ? first : {}), ...(ready && !flag ? second : {})}; 1`] = `
+
+  1 | declare const ready: unknown; const object = {...(ready && flag ? first : {}), ...(ready && !flag ? second : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(43): declare const ready: unknown; const object = {...(ready && flag ? first : {}), ...(ready && !flag ? second : {})}; 2`] = `
+
+Message:
+> 1 | declare const ready: unknown; const object = {...(ready && flag ? first : {}), ...(ready && !flag ? second : {})};
+    |                                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Suggestion 1/1: Combine the spreads and evaluate the condition once.:
+  1 | declare const ready: unknown; const object = {...(ready ? (flag ? first : second) : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(44): const object = {...(user[\"enabled\"] && first), ...(!user[\`enabled\`] && second)}; 1`] = `
+
+  1 | const object = {...(user["enabled"] && first), ...(!user[\`enabled\`] && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(44): const object = {...(user[\"enabled\"] && first), ...(!user[\`enabled\`] && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(user["enabled"] && first), ...(!user[\`enabled\`] && second)};
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(user["enabled"] ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(45): const object = {...((user).id && first), ...(!user.id && second)}; 1`] = `
+
+  1 | const object = {...((user).id && first), ...(!user.id && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(45): const object = {...((user).id && first), ...(!user.id && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...((user).id && first), ...(!user.id && second)};
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...((user).id ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(46): const object = {...(!!flag && first), ...(!flag && check() && second)}; 1`] = `
+
+  1 | const object = {...(!!flag && first), ...(!flag && check() && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(46): const object = {...(!!flag && first), ...(!flag && check() && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(!!flag && first), ...(!flag && check() && second)};
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : check() && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(47): const object = {...((/* test */ flag) && (/* value */ first)), ...(!flag && second)}; 1`] = `
+
+  1 | const object = {...((/* test */ flag) && (/* value */ first)), ...(!flag && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(47): const object = {...((/* test */ flag) && (/* value */ first)), ...(!flag && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...((/* test */ flag) && (/* value */ first)), ...(!flag && second)};
+    |                                                                ^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...((/* test */ flag) ? (/* value */ first) : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(48): const object = {...((/* keep */ mode !== \"dark\") ? {} : dark), ...(mode !== \"dark\" && light)}; 1`] = `
+
+  1 | const object = {...((/* keep */ mode !== "dark") ? {} : dark), ...(mode !== "dark" && light)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(48): const object = {...((/* keep */ mode !== \"dark\") ? {} : dark), ...(mode !== \"dark\" && light)}; 2`] = `
+
+Message:
+> 1 | const object = {...((/* keep */ mode !== "dark") ? {} : dark), ...(mode !== "dark" && light)};
+    |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(49): const object = {...(value != undefined && {value}), ...(undefined == value && fallback)}; 1`] = `
+
+  1 | const object = {...(value != undefined && {value}), ...(undefined == value && fallback)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(49): const object = {...(value != undefined && {value}), ...(undefined == value && fallback)}; 2`] = `
+
+Message:
+> 1 | const object = {...(value != undefined && {value}), ...(undefined == value && fallback)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(undefined == value ? fallback : {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(5): const query = {...(user.id && {id: user.id}), ...(!user.id && user.email && {email: user.email})}; 1`] = `
+
+  1 | const query = {...(user.id && {id: user.id}), ...(!user.id && user.email && {email: user.email})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(5): const query = {...(user.id && {id: user.id}), ...(!user.id && user.email && {email: user.email})}; 2`] = `
+
+Message:
+> 1 | const query = {...(user.id && {id: user.id}), ...(!user.id && user.email && {email: user.email})};
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const query = {...(user.id ? {id: user.id} : user.email && {email: user.email})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(50): const object = {...(undefined === value && fallback), ...(value !== undefined && {value})}; 1`] = `
+
+  1 | const object = {...(undefined === value && fallback), ...(value !== undefined && {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(50): const object = {...(undefined === value && fallback), ...(value !== undefined && {value})}; 2`] = `
+
+Message:
+> 1 | const object = {...(undefined === value && fallback), ...(value !== undefined && {value})};
+    |                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(undefined === value ? fallback : {value})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(51): const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)}; 1`] = `
+
+  1 | const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(51): const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)}; 2`] = `
+
+Message:
+> 1 | const options = {...(signedIn && isAdmin && admin), ...(!(signedIn && isAdmin) && canRead && guest)};
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(signedIn && isAdmin ? admin : canRead && guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(52): const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})}; 1`] = `
+
+  1 | const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(52): const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})}; 2`] = `
+
+Message:
+> 1 | const options = {...(!(signedIn && isAdmin) && guest), ...(signedIn && isAdmin && canEdit ? editor : {})};
+    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(signedIn && isAdmin ? (canEdit ? editor : {}) : guest)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(53): const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))}; 1`] = `
+
+  1 | const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(53): const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))}; 2`] = `
+
+Message:
+> 1 | const options = {...(isAdmin && admin), ...(!isAdmin && signedIn && (compact ? small : full))};
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(isAdmin ? admin : signedIn && (compact ? small : full))};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(6): const options = {...(typeof raw.timeout !== \"number\" && typeof raw.timeoutSec === \"number\" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === \"number\" && {timeout: raw.timeout})}; 1`] = `
+
+  1 | const options = {...(typeof raw.timeout !== "number" && typeof raw.timeoutSec === "number" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === "number" && {timeout: raw.timeout})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(6): const options = {...(typeof raw.timeout !== \"number\" && typeof raw.timeoutSec === \"number\" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === \"number\" && {timeout: raw.timeout})}; 2`] = `
+
+Message:
+> 1 | const options = {...(typeof raw.timeout !== "number" && typeof raw.timeoutSec === "number" && {timeout: raw.timeoutSec}), ...(typeof raw.timeout === "number" && {timeout: raw.timeout})};
+    |                                                                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const options = {...(typeof raw.timeout === "number" ? {timeout: raw.timeout} : typeof raw.timeoutSec === "number" && {timeout: raw.timeoutSec})};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(7): const object = {...(flag && ready && first), ...(!flag && (a || b) && second)}; 1`] = `
+
+  1 | const object = {...(flag && ready && first), ...(!flag && (a || b) && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(7): const object = {...(flag && ready && first), ...(!flag && (a || b) && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag && ready && first), ...(!flag && (a || b) && second)};
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? ready && first : (a || b) && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(8): const object = {...(options?.[key] && first), ...(!options?.[key] && second)}; 1`] = `
+
+  1 | const object = {...(options?.[key] && first), ...(!options?.[key] && second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(8): const object = {...(options?.[key] && first), ...(!options?.[key] && second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(options?.[key] && first), ...(!options?.[key] && second)};
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(options?.[key] ? first : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(9): const object = {...(flag ? first : {}), ...(flag ? {} : second)}; 1`] = `
+
+  1 | const object = {...(flag ? first : {}), ...(flag ? {} : second)};
+
+`;
+
+exports[`prefer-single-conditional-spread > invalid(9): const object = {...(flag ? first : {}), ...(flag ? {} : second)}; 2`] = `
+
+Message:
+> 1 | const object = {...(flag ? first : {}), ...(flag ? {} : second)};
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^ Prefer a single object spread with a ternary over two spreads with opposite conditions.
+
+Output:
+  1 | const object = {...(flag ? first : second)};
+
+`;

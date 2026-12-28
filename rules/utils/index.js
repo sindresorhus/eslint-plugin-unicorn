@@ -179,6 +179,7 @@ export {default as isPromiseType, getPromisedType, isKnownNonPromise} from './is
 export {default as isReactHookName} from './is-react-hook-name.js';
 export {default as isSameIdentifier} from './is-same-identifier.js';
 export {default as isSameBinding} from './is-same-binding.js';
+export {default as isSameExpression} from './is-same-expression.js';
 export {default as isSameStatement} from './is-same-statement.js';
 export {default as isSameTokens} from './is-same-tokens.js';
 export {default as isFirstTokenOfExpressionStatement} from './is-first-token-of-expression-statement.js';
