@@ -56,6 +56,6 @@ root.querySelector('.outer .inner');
 
 The rule only checks selectors written as a string literal or a template literal without expressions. Dynamic selectors are ignored.
 
-The rule assumes the receiver is an element if it cannot identify the root or if the type can also be an element.
+The rule assumes the receiver is an element if it cannot identify the root or if the type explicitly includes an element, as in `Element | ShadowRoot`. It still recognizes `node.getRootNode() as ParentNode` as a non-element root.
 
 It does not look inside functional pseudo-classes like `:is()`, `:where()`, `:not()`, and `:has()`, so a branch counts as scoped as long as it contains `:scope` somewhere. For example, `:scope div:is(.a, div b)` is accepted even though `div b` is not scoped.
