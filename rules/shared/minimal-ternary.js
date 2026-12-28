@@ -616,10 +616,10 @@ function hasPreservedPropertyTypes(left, right, context, checker) {
 
 function hasCompatibleJsxTypes({consequent, alternate, jsx}, {checker, parserServices, areTypesCompatible, hasCompatibleExpressionTypes}) {
 	// Separate overloads and generic instantiations can accept each branch while rejecting their combined props.
-	const getPropsType = node => checker.getContextualType(parserServices.esTreeNodeToTSNodeMap.get(node.openingElement).attributes);
-	const leftProps = getPropsType(consequent);
-	const rightProps = getPropsType(alternate);
-	if (leftProps !== rightProps && (!leftProps || !rightProps || !areTypesCompatible(leftProps, rightProps))) {
+	const getAttributesType = node => checker.getContextualType(parserServices.esTreeNodeToTSNodeMap.get(node.openingElement).attributes);
+	const leftType = getAttributesType(consequent);
+	const rightType = getAttributesType(alternate);
+	if (leftType !== rightType && (!leftType || !rightType || !areTypesCompatible(leftType, rightType))) {
 		return false;
 	}
 
