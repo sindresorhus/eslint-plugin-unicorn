@@ -418,7 +418,7 @@ const config = {
 	meta: {
 		type: 'suggestion',
 		docs: {
-			description: 'Prefer `import.meta.dirname`, `import.meta.filename`, and `import.meta.main` over legacy techniques.',
+			description: 'Prefer `import.meta` properties over legacy techniques.',
 			recommended: false,
 		},
 		fixable: 'code',

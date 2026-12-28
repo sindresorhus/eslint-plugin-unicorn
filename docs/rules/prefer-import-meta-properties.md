@@ -1,6 +1,6 @@
 # prefer-import-meta-properties
 
-📝 Prefer `import.meta.dirname`, `import.meta.filename`, and `import.meta.main` over legacy techniques.
+📝 Prefer `import.meta` properties over legacy techniques.
 
 🚫 Disabled by default.
 
