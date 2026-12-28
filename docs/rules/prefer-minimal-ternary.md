@@ -79,7 +79,7 @@ const icon = copied ? <Icon name="check" /> : <Icon name="copy" />;
 const icon = <Icon name={copied ? 'check' : 'copy'} />;
 ```
 
-A spread before the varying part prevents autofixing, as do tabs or line breaks in the varying JSX text. Component text gets a suggestion because translation tools may need static text.
+A spread before the varying part prevents autofixing, as do tabs or line breaks in the varying JSX text. Component text, including text inside markup, gets a suggestion because translation tools may need static text.
 
 Only shallow cases are reported; nested expressions are not recursively minimized. JavaScript and TypeScript expressions are supported, including Vue and Svelte templates.
 
@@ -89,7 +89,7 @@ Matching ignores comments and whitespace between tokens, including in TypeScript
 
 Comments, unsafe evaluation reordering, Vue directive attributes, and statement bodies inside Vue interpolations prevent autofixes.
 
-With [type information](https://typescript-eslint.io/getting-started/typed-linting/), the rule skips rewrites that could change narrowing, reachability, overload resolution, generic inference, or type correlations. Review type-sensitive fixes.
+With [type information](https://typescript-eslint.io/getting-started/typed-linting/), the rule skips rewrites that could change narrowing, reachability, overload resolution, generic inference, or type correlations. If JSX props are typed as a union of objects, the varying values must be literals of the same type. Review type-sensitive fixes.
 
 For calls to the same function or constructor with rest parameters, both branches must resolve to the same instantiation of a single visible signature. The rule supports arrays, `any`, and tuples with positional elements and at most one trailing array rest element. It skips rest unions such as `string[] | number[]`.
 

@@ -327,6 +327,14 @@ function getJsxChildren(element, context) {
 	});
 }
 
+function hasJsxText(value, context) {
+	if (value.type === 'JSXElement' || value.type === 'JSXFragment') {
+		return getJsxChildren(value, context).some(child => hasJsxText(getJsxValue(child), context));
+	}
+
+	return value.type === 'JSXText' || getStaticStringValue(value) !== undefined;
+}
+
 function getAlignedJsxAttributes(attributes, otherAttributes) {
 	// Spreads can override earlier attributes, so their presence makes attribute order significant.
 	const hasSpread = attributes.some(attribute => attribute.type === 'JSXSpreadAttribute');
@@ -392,7 +400,7 @@ function getJsxDifference(left, right, context) {
 		// Translation macros may extract component text at build time.
 		componentText: index >= attributes.length
 			&& !(name.type === 'JSXIdentifier' && /^[a-z]/u.test(name.name))
-			&& values.some(value => value.type === 'JSXText' || getStaticStringValue(value) !== undefined),
+			&& values.some(value => hasJsxText(value, context)),
 	};
 }
 
@@ -614,13 +622,21 @@ function hasPreservedPropertyTypes(left, right, context, checker) {
 	});
 }
 
-function hasCompatibleJsxTypes({consequent, alternate, jsx}, {checker, parserServices, areTypesCompatible, hasCompatibleExpressionTypes}) {
+function hasCompatibleJsxTypes({consequent, alternate, jsx}, {checker, context, areTypesCompatible, hasCompatibleExpressionTypes}) {
 	// Separate overloads and generic instantiations can accept each branch while rejecting their combined props.
-	const getAttributesType = node => checker.getContextualType(parserServices.esTreeNodeToTSNodeMap.get(node.openingElement).attributes);
+	const getAttributesType = node => checker.getContextualType(context.sourceCode.parserServices.esTreeNodeToTSNodeMap.get(node.openingElement).attributes);
 	const leftType = getAttributesType(consequent);
 	const rightType = getAttributesType(alternate);
 	if (leftType !== rightType && (!leftType || !rightType || !areTypesCompatible(leftType, rightType))) {
 		return false;
+	}
+
+	// A union of props can accept each branch separately but reject a union in one prop.
+	if (leftType?.isUnion() || rightType?.isUnion()) {
+		const [left, right] = [jsx.parts, jsx.otherParts].map(parts => getJsxLiteralValue(getJsxValue(parts[jsx.index]), context));
+		if (left === undefined || typeof left !== typeof right) {
+			return false;
+		}
 	}
 
 	return hasCompatibleExpressionTypes(consequent.openingElement.name, alternate.openingElement.name)
@@ -673,7 +689,7 @@ function getTypeSafetyToMinimize(match, context) {
 
 		if (match.jsx) {
 			return hasCompatibleJsxTypes(match, {
-				checker, parserServices, areTypesCompatible, hasCompatibleExpressionTypes,
+				checker, context, areTypesCompatible, hasCompatibleExpressionTypes,
 			});
 		}
 

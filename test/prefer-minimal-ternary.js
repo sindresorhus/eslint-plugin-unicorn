@@ -1297,6 +1297,18 @@ test({
 		},
 		{
 			...typeAwareJsx,
+			code: 'declare function Badge(props: {value: string} | {value: number}): JSX.Element; const badge = test ? <Badge value="a" /> : <Badge value={1} />;',
+		},
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function List(props: {items: string[]} | {items: number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = test ? <List items={strings} /> : <List items={numbers} />;
+			`,
+		},
+		{
+			...typeAwareJsx,
 			code: outdent`
 				declare function List<T>(props: {items: T[]}): JSX.Element;
 				declare const strings: string[], numbers: number[];
@@ -1313,6 +1325,26 @@ test({
 		},
 	],
 	invalid: [
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function List(props: {items: string[] | number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = test ? <List items={strings} /> : <List items={numbers} />;
+			`,
+			output: outdent`
+				declare function List(props: {items: string[] | number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = <List items={test ? strings : numbers} />;
+			`,
+			errors: 1,
+		},
+		{
+			...typeAwareJsx,
+			code: 'declare function Icon(props: {name: "copy"} | {name: "edit"}): JSX.Element; const icon = test ? <Icon name="copy" /> : <Icon name="edit" />;',
+			output: 'declare function Icon(props: {name: "copy"} | {name: "edit"}): JSX.Element; const icon = <Icon name={test ? \'copy\' : \'edit\'} />;',
+			errors: 1,
+		},
 		{
 			...typeAwareJsx,
 			code: 'declare function A(props: {disabled: boolean; x: number}): JSX.Element; const a = test ? <A disabled={true} x={1} /> : <A disabled x={2} />;',
@@ -1353,6 +1385,7 @@ test({
 			['test ? <A x={a}><Icon /></A> : <A x={b}>\r\n\t<Icon />\r\n</A>;', '<A x={test ? a : b}><Icon /></A>;'],
 			['test ? <p>Value: {a}</p> : <p>Value: {b}</p>;', '<p>Value: {test ? a : b}</p>;'],
 			['test ? <A disabled /> : <A disabled={false} />;', '<A disabled={test ? true : false} />;'],
+			['test ? <Button><Icon name="a" /></Button> : <Button><Icon name="b" /></Button>;', '<Button>{test ? <Icon name="a" /> : <Icon name="b" />}</Button>;'],
 			['test ? <p><A /></p> : <p><B /></p>;', '<p>{test ? <A /> : <B />}</p>;'],
 			['test ? <a title="A&amp;B" /> : <a title={title} />;', '<a title={test ? \'A&B\' : title} />;'],
 		].map(([code, output]) => ({code, output, errors: 1})),
@@ -1368,6 +1401,10 @@ test({
 			'test ? <p>{/* keep */}Yes</p> : <p>No</p>;',
 			'test ? <A key="one" value={next()} /> : <A key="two" value={next()} />;',
 		].map(code => ({code, errors: [{messageId: 'prefer-minimal-ternary'}]})),
+		{
+			code: 'test ? <Trans>Click <b>Create</b></Trans> : <Trans>Click <b>Save</b></Trans>;',
+			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<Trans>Click {test ? <b>Create</b> : <b>Save</b>}</Trans>;'}]}],
+		},
 		{
 			code: 'test ? <Trans>{"Create"}</Trans> : <Trans>{`Save`}</Trans>;',
 			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<Trans>{test ? "Create" : `Save`}</Trans>;'}]}],
