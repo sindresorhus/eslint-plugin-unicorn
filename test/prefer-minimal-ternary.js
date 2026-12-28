@@ -1383,6 +1383,7 @@ test({
 			['test ? <A title="A&amp;B" x={a} /> : <A title={`A&B`} x={b} />;', '<A title="A&amp;B" x={test ? a : b} />;'],
 			['test ? <p>\n  <Icon />\n  {a}\n</p> : <p><Icon />{b}</p>;', '<p>\n  <Icon />\n  {test ? a : b}\n</p>;'],
 			['test ? <A x={a}><Icon /></A> : <A x={b}>\r\n\t<Icon />\r\n</A>;', '<A x={test ? a : b}><Icon /></A>;'],
+			['test ? <p>{`Hi ${name}`}</p> : <p>{`Bye ${name}`}</p>;', '<p>{test ? `Hi ${name}` : `Bye ${name}`}</p>;'], // eslint-disable-line no-template-curly-in-string
 			['test ? <p>Value: {a}</p> : <p>Value: {b}</p>;', '<p>Value: {test ? a : b}</p>;'],
 			['test ? <A disabled /> : <A disabled={false} />;', '<A disabled={test ? true : false} />;'],
 			['test ? <Button><Icon name="a" /></Button> : <Button><Icon name="b" /></Button>;', '<Button>{test ? <Icon name="a" /> : <Icon name="b" />}</Button>;'],
@@ -1401,17 +1402,14 @@ test({
 			'test ? <p>{/* keep */}Yes</p> : <p>No</p>;',
 			'test ? <A key="one" value={next()} /> : <A key="two" value={next()} />;',
 		].map(code => ({code, errors: [{messageId: 'prefer-minimal-ternary'}]})),
-		{
-			code: 'test ? <Trans>Click <b>Create</b></Trans> : <Trans>Click <b>Save</b></Trans>;',
-			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<Trans>Click {test ? <b>Create</b> : <b>Save</b>}</Trans>;'}]}],
-		},
-		{
-			code: 'test ? <Trans>{"Create"}</Trans> : <Trans>{`Save`}</Trans>;',
-			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<Trans>{test ? "Create" : `Save`}</Trans>;'}]}],
-		},
-		{
-			code: 'test ? <Trans>Create</Trans> : <Trans>Save</Trans>;',
-			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<Trans>{test ? \'Create\' : \'Save\'}</Trans>;'}]}],
-		},
+		...[
+			['test ? <Trans>Click <b>Create</b></Trans> : <Trans>Click <b>Save</b></Trans>;', '<Trans>Click {test ? <b>Create</b> : <b>Save</b>}</Trans>;'],
+			['test ? <Trans>{"Create"}</Trans> : <Trans>{`Save`}</Trans>;', '<Trans>{test ? "Create" : `Save`}</Trans>;'],
+			['test ? <Trans>Create</Trans> : <Trans>Save</Trans>;', '<Trans>{test ? \'Create\' : \'Save\'}</Trans>;'],
+			['test ? <Trans>{`Hi ${name}`}</Trans> : <Trans>{`Bye ${name}`}</Trans>;', '<Trans>{test ? `Hi ${name}` : `Bye ${name}`}</Trans>;'], // eslint-disable-line no-template-curly-in-string
+		].map(([code, output]) => ({
+			code,
+			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output}]}],
+		})),
 	],
 });

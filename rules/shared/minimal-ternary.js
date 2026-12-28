@@ -1,5 +1,5 @@
 import {getPropertyName, hasSideEffect} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isFunction} from '../ast/index.js';
+import {getStaticStringValue, isFunction, isStringLiteral} from '../ast/index.js';
 import {
 	containsNode,
 	escapeString,
@@ -332,7 +332,7 @@ function hasJsxText(value, context) {
 		return getJsxChildren(value, context).some(child => hasJsxText(getJsxValue(child), context));
 	}
 
-	return value.type === 'JSXText' || getStaticStringValue(value) !== undefined;
+	return value.type === 'JSXText' || isStringLiteral(value) || value.type === 'TemplateLiteral';
 }
 
 function getAlignedJsxAttributes(attributes, otherAttributes) {
