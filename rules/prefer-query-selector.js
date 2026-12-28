@@ -38,83 +38,25 @@ const disallowedIdentifierNames = new Map([
 	['getElementsByName', 'querySelectorAll'],
 ]);
 
-const getReplacementForId = value => `#${value}`;
-const getReplacementForClass = value => value.match(/\S+/gv).map(className => `.${className}`).join('');
-const getReplacementForName = (value, originQuote) => `[name=${wrapQuoted(value, originQuote)}]`;
-const getScopedSelector = value => `:scope ${value}`;
-
-const getQuotedReplacement = (node, value) => {
-	const leftQuote = node.raw.charAt(0);
-	const rightQuote = node.raw.at(-1);
-	return `${leftQuote}${value}${rightQuote}`;
-};
-
-const wrapQuoted = (value, originalQuote) => {
-	switch (originalQuote) {
-		case '\'': {
-			return `"${value}"`;
-		}
-
-		case '"': {
-			return `'${value}'`;
-		}
-
-		// No default
-	}
-};
-
-function * getLiteralFix(fixer, node, identifierName, shouldScopeSelector) {
-	let replacementValue = identifierName === 'getElementById' ? getReplacementForId(node.value) : node.value;
-
-	if (identifierName === 'getElementsByClassName') {
-		replacementValue = getReplacementForClass(node.value);
-	} else if (identifierName === 'getElementsByName') {
-		const quoted = node.raw.charAt(0);
-		replacementValue = getReplacementForName(node.value, quoted);
-	}
-
-	if (shouldScopeSelector) {
-		replacementValue = getScopedSelector(replacementValue);
-	}
-
-	yield fixer.replaceText(node, getQuotedReplacement(node, replacementValue));
-}
-
-function getTemplateElementReplacement(identifierName, value, prefix) {
+// These selectors have no combinators, so matching cannot depend on ancestors outside the query root. Adding `:scope` can break queries on shadow roots and document fragments or exclude the document element. See #4130.
+function getSelector(identifierName, value, quote) {
 	switch (identifierName) {
 		case 'getElementById': {
-			return prefix + getReplacementForId(value);
+			return `#${value}`;
 		}
 
 		case 'getElementsByClassName': {
-			return prefix + getReplacementForClass(value);
+			return value.match(/\S+/gv).map(className => `.${className}`).join('');
 		}
 
 		case 'getElementsByName': {
-			// The selector stays inside the template literal, so its quote does not matter
-			return prefix + getReplacementForName(value, '"');
+			// Use the opposite quote for strings. Either quote works inside a template literal.
+			const attributeQuote = quote === '\'' ? '"' : '\'';
+			return `[name=${attributeQuote}${value}${attributeQuote}]`;
 		}
 
-		// `getElementsByTagName`
-		default: {
-			return prefix + value;
-		}
-	}
-}
-
-function * getTemplateLiteralFix(fixer, node, identifierName, shouldScopeSelector) {
-	yield fixer.insertTextAfter(node, '`');
-	yield fixer.insertTextBefore(node, '`');
-
-	for (const [index, templateElement] of node.quasis.entries()) {
-		const prefix = shouldScopeSelector && index === 0 ? ':scope ' : '';
-		const replacement = getTemplateElementReplacement(
-			identifierName,
-			templateElement.value.cooked,
-			prefix,
-		);
-
-		yield fixer.replaceText(templateElement, replacement);
+		// The validated tag name or `*` in `getElementsByTagName` is already a selector.
+		// No default
 	}
 }
 
@@ -146,13 +88,6 @@ const nameValueNeedsEscaping = node => {
 
 	return false;
 };
-
-const isStaticSelector = node =>
-	isStringLiteral(node)
-	|| (
-		node.type === 'TemplateLiteral'
-		&& node.expressions.length === 0
-	);
 
 const selectorArgumentMethods = new Set(['getElementById', 'getElementsByClassName', 'getElementsByTagName']);
 const simpleCssIdentifierPattern = /^-?[A-Z_a-z][\w-]*$/u;
@@ -186,37 +121,7 @@ const canBeFixed = (node, identifierName) => {
 
 	return canUseSelectorArgument(unwrappedNode, identifierName)
 		&& !(identifierName === 'getElementsByName' && nameValueNeedsEscaping(unwrappedNode))
-		&& (
-			isNullLiteral(unwrappedNode)
-			|| (isStringLiteral(unwrappedNode) && Boolean(unwrappedNode.value.trim()))
-			|| (
-				unwrappedNode.type === 'TemplateLiteral'
-				&& unwrappedNode.expressions.length === 0
-				&& unwrappedNode.quasis.some(templateElement => templateElement.value.cooked.trim())
-			)
-		);
-};
-
-const isDocumentObject = node =>
-	(
-		node.type === 'Identifier'
-		&& node.name === 'document'
-	)
-	|| (
-		node.type === 'MemberExpression'
-		&& !node.computed
-		&& node.object.type === 'Identifier'
-		&& ['globalThis', 'window'].includes(node.object.name)
-		&& node.property.type === 'Identifier'
-		&& node.property.name === 'document'
-	);
-
-const hasValue = node => {
-	if (node.type === 'Literal') {
-		return node.value;
-	}
-
-	return true;
+		&& (isNullLiteral(unwrappedNode) || Boolean(getStaticStringValue(unwrappedNode)?.trim()));
 };
 
 const isZeroLiteral = node => node.type === 'Literal' && node.value === 0;
@@ -261,26 +166,19 @@ const removeFirstElementAccess = (fixer, node, context) => node.type === 'Member
 	: removeMethodCall(fixer, node, context);
 
 const fix = ({node, identifierName, preferredSelector, firstElementAccess, context}) => {
-	const nodeToBeFixed = unwrapTypeScriptExpression(node.arguments[0]);
-	const shouldScopeSelector = !isDocumentObject(node.callee.object) && isStaticSelector(nodeToBeFixed);
+	const argument = unwrapTypeScriptExpression(node.arguments[0]);
 
-	if (
-		!shouldScopeSelector
-		&& (identifierName === 'getElementsByTagName' || !hasValue(nodeToBeFixed))
-	) {
-		return function * (fixer) {
-			yield fixer.replaceText(node.callee.property, preferredSelector);
-
-			if (firstElementAccess) {
-				yield removeFirstElementAccess(fixer, firstElementAccess, context);
-			}
-		};
-	}
-
-	const getArgumentFix = nodeToBeFixed.type === 'Literal' ? getLiteralFix : getTemplateLiteralFix;
 	return function * (fixer) {
-		yield getArgumentFix(fixer, nodeToBeFixed, identifierName, shouldScopeSelector);
 		yield fixer.replaceText(node.callee.property, preferredSelector);
+
+		const value = getStaticStringValue(argument);
+		if (value !== undefined) {
+			const quote = context.sourceCode.getText(argument)[0];
+			const selector = getSelector(identifierName, value, quote);
+			if (selector !== undefined) {
+				yield fixer.replaceText(argument, `${quote}${selector}${quote}`);
+			}
+		}
 
 		if (firstElementAccess) {
 			yield removeFirstElementAccess(fixer, firstElementAccess, context);

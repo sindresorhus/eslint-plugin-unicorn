@@ -118,6 +118,7 @@ test('fixes selector-style DOM names before prefer-query-selector', t => {
 		rules: {
 			'unicorn/no-selector-as-dom-name': 'error',
 			'unicorn/prefer-query-selector': 'error',
+			'unicorn/prefer-scoped-selector': 'error',
 		},
 	};
 
@@ -132,7 +133,7 @@ test('fixes selector-style DOM names before prefer-query-selector', t => {
 		],
 		[
 			'element.getElementsByClassName(".foo");',
-			'element.querySelectorAll(":scope .foo");',
+			'element.querySelectorAll(".foo");',
 		],
 		[
 			'document.getElementById("#foo");',
