@@ -19,6 +19,8 @@ Node.js 22.18 and 24.2 introduced [`import.meta.main`](https://nodejs.org/api/es
 
 The rule detects strict comparisons (`===` and `!==`) between the module’s path or URL and `process.argv[1]` when you use the comparison as a condition, initialize a variable with it, or return it directly. It offers an editor suggestion because the result can change when you run a script through a symlink.
 
+To preserve fallbacks for older runtimes, the rule skips entry point comparisons when the same function or top-level statement already uses `import.meta.main`.
+
 ## Examples
 
 ```js

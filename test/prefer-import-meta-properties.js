@@ -221,6 +221,16 @@ test.snapshot({
 		'if (import.meta.main || (process.argv[1] && Boolean(process.argv[1] === import.meta.filename))) { main(); }',
 		'const isMain = import.meta.main ?? process.argv[1] === import.meta.filename;',
 		'const isMain = import.meta.main ?? Boolean(process.argv[1] && import.meta.filename === process.argv[1]);',
+		'const isMain = typeof import.meta.main === "boolean" ? import.meta.main : Boolean(process.argv[1] && import.meta.filename === process.argv[1]);',
+		outdent`
+			function isMain() {
+				if (typeof import.meta.main === 'boolean') {
+					return import.meta.main;
+				}
+
+				return process.argv[1] === import.meta.filename;
+			}
+		`,
 		{
 			code: 'if ((import.meta as ImportMeta & {main?: boolean}).main || process.argv[1] === import.meta.filename) { main(); }',
 			languageOptions: {parser: parsers.typescript},
@@ -428,5 +438,14 @@ test.snapshot({
 		'function isMain() { return new URL("file://" + process.argv[1]).toString() === import.meta.url; }',
 		'import {resolve} from "node:path"; const entry = resolve(process.argv[1]); if (entry === import.meta.filename) { main(); }',
 		'import {pathToFileURL} from "node:url"; const entry = pathToFileURL(process.argv[1]).href; if (import.meta.url === entry) { main(); }',
+		outdent`
+			import {resolve} from 'node:path';
+			import {pathToFileURL} from 'node:url';
+			const entry = resolve(process.argv[1]);
+			if (import.meta.url === pathToFileURL(entry).href) {
+				main();
+			}
+		`,
+		'function isMain() { const status = () => import.meta.main; return import.meta.filename === process.argv[1]; }',
 	],
 });

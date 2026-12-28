@@ -1,6 +1,7 @@
 import {findVariable} from '@eslint-community/eslint-utils';
 import {
 	getStaticStringValue,
+	isFunction,
 	isLiteral,
 	isMemberExpression,
 	isCallExpression,
@@ -10,7 +11,6 @@ import {
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	containsNode,
-	getBooleanAncestor,
 	getCommentSafeProblem,
 	getConstVariableInitializer,
 	getOutermostTypeScriptExpression,
@@ -198,6 +198,7 @@ function isEntryArgument(node, context) {
 }
 
 function isEntryPath(node, context) {
+	node = getConstVariableInitializer(node, context) ?? node;
 	const argument = isPathResolutionCall(node, context.sourceCode) ? node.arguments[0] : node;
 	return isEntryArgument(argument, context);
 }
@@ -208,6 +209,7 @@ function isFilePrefixedEntryPath(node, context) {
 }
 
 function isEntryUrl(node, context) {
+	node = getConstVariableInitializer(node, context) ?? node;
 	let url;
 	if (isMemberNamed(node, 'href')) {
 		url = node.object;
@@ -230,12 +232,13 @@ function isEntryUrl(node, context) {
 }
 
 function isMainFallback(comparison, context) {
-	let condition = getBooleanAncestor(comparison, context).node;
-	while (condition.parent.type === 'LogicalExpression') {
-		condition = getBooleanAncestor(condition.parent, context).node;
+	// A helper can return `import.meta.main` before reaching the fallback comparison.
+	let scope = comparison;
+	while (scope.parent && scope.parent.type !== 'Program' && !isFunction(scope.parent)) {
+		scope = scope.parent;
 	}
 
-	return containsNode(condition, context, node => isMemberNamed(node, 'main') && isImportMeta(unwrapTypeScriptExpression(node.object)));
+	return containsNode(scope, context, node => isMemberNamed(node, 'main') && isImportMeta(unwrapTypeScriptExpression(node.object)), isFunction);
 }
 
 function getMainProblem(node, matchesEntry, context) {
@@ -250,10 +253,9 @@ function getMainProblem(node, matchesEntry, context) {
 	}
 
 	const other = comparison.left === node ? comparison.right : comparison.left;
-	const entry = getConstVariableInitializer(other, context) ?? other;
 
 	// Keep compatibility fallbacks for runtimes without `import.meta.main`.
-	if (!matchesEntry(entry, context) || isMainFallback(comparison, context)) {
+	if (!matchesEntry(other, context) || isMainFallback(comparison, context)) {
 		return;
 	}
 
