@@ -233,6 +233,10 @@ test.snapshot({
 		'if (import.meta.url === `file://${process.argv[1]}?worker`) { main(); }', // eslint-disable-line no-template-curly-in-string
 		'if (import.meta.url === `file://${process.argv[2]}`) { main(); }', // eslint-disable-line no-template-curly-in-string
 		'if (import.meta.url === "file:///" + process.argv[1]) { main(); }',
+		'import {resolve} from "./path.js"; if (import.meta.url === "file://" + resolve(process.argv[1])) { main(); }',
+		'if (import.meta.url === new URL("file://" + process.argv[1], base).href) { main(); }',
+		'if (import.meta.url === new URL("file://" + process.argv[2]).href) { main(); }',
+		'if (import.meta.url === new URL("file://" + process.argv[1])) { main(); }',
 		'if (new URL(".", import.meta.url).pathname === process.argv[1]) { main(); }',
 		'import path from "node:path"; if (path.resolve(process.argv[1], "index.js") === import.meta.filename) { main(); }',
 		'import {pathToFileURL} from "node:url"; if (import.meta.url === pathToFileURL(process.argv[1]).toString(options)) { main(); }',
@@ -413,5 +417,8 @@ test.snapshot({
 				main();
 			}
 		`,
+		'import {resolve} from "node:path"; if (import.meta.url === `file://${resolve(process.argv[1])}`) { main(); }', // eslint-disable-line no-template-curly-in-string
+		'import path from "node:path"; if (process.argv[1] && import.meta.url === new URL("file://" + path.resolve(process.argv[1])).href) { main(); }',
+		'function isMain() { return new URL("file://" + process.argv[1]).toString() === import.meta.url; }',
 	],
 });

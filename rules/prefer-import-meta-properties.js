@@ -202,12 +202,12 @@ function isEntryPath(node, context) {
 	return isEntryArgument(argument, context);
 }
 
-function isEntryUrl(node, context) {
+function isFilePrefixedEntryPath(node, context) {
 	const path = getStringPrefixedExpression(node, 'file://');
-	if (path) {
-		return isEntryArgument(path, context);
-	}
+	return Boolean(path && isEntryPath(path, context));
+}
 
+function isEntryUrl(node, context) {
 	let url;
 	if (isMemberNamed(node, 'href')) {
 		url = node.object;
@@ -219,7 +219,11 @@ function isEntryUrl(node, context) {
 	})) {
 		url = node.callee.object;
 	} else {
-		return false;
+		return isFilePrefixedEntryPath(node, context);
+	}
+
+	if (isNewExpression(url, {name: 'URL', argumentsLength: 1})) {
+		return isFilePrefixedEntryPath(url.arguments[0], context);
 	}
 
 	return isBuiltinCall(url, 'url', 'pathToFileURL', context.sourceCode) && isEntryPath(url.arguments[0], context);
