@@ -5,50 +5,23 @@ import {
 } from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
-	getNegatedExpressionText,
 	getParenthesizedText,
 	getSingleStatement,
 	isKnownNonDomNode,
 	isNodeValueNotDomNode,
-	isParenthesized,
 	isSameReference,
 	needsSemicolon,
 	getMemberExpressionObjectText,
 	wouldRemoveComments,
 	hasOptionalChainElement,
 } from './utils/index.js';
+import getToggleForceText from './shared/get-toggle-force-text.js';
 
 const MESSAGE_ID_ERROR = 'prefer-toggle-attribute/error';
 const MESSAGE_ID_SUGGESTION = 'prefer-toggle-attribute/suggestion';
 const messages = {
 	[MESSAGE_ID_ERROR]: 'Prefer using `Element#toggleAttribute()` to toggle attributes.',
 	[MESSAGE_ID_SUGGESTION]: 'Replace with `Element#toggleAttribute()`.',
-};
-
-const getConditionText = (node, context, isNegative) => {
-	if (isNegative) {
-		if (
-			node.type === 'UnaryExpression'
-			&& node.operator === '!'
-			&& node.prefix
-			&& context.sourceCode.getCommentsInside(node).length === context.sourceCode.getCommentsInside(node.argument).length
-		) {
-			return getConditionText(node.argument, context, false);
-		}
-
-		return getNegatedExpressionText(node, context);
-	}
-
-	const text = getParenthesizedText(node, context);
-
-	if (
-		!isParenthesized(node, context.sourceCode)
-		&& node.type === 'SequenceExpression'
-	) {
-		return `(${text})`;
-	}
-
-	return text;
 };
 
 const isAttributeMethodCall = (node, methods, argumentsLength) =>
@@ -205,7 +178,7 @@ const create = context => {
 		}
 
 		const shouldToggleWithoutForce = Boolean(hasAttributeCondition) && isSetWhenTrue === hasAttributeCondition.isNegative;
-		const conditionText = shouldToggleWithoutForce ? '' : getConditionText(node.test, context, !isSetWhenTrue);
+		const conditionText = shouldToggleWithoutForce ? '' : getToggleForceText(node.test, context, !isSetWhenTrue);
 		const hasSafeAttributeValue = setCall.hasEmptyAttributeValue || getStaticStringValue(setCall.attributeValue) !== undefined;
 		const shouldReportOnly = (Boolean(conditionText) && setCall.isOptional) || !hasSafeAttributeValue;
 

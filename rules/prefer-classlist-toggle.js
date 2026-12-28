@@ -11,13 +11,12 @@ import {
 } from './fix/index.js';
 import {
 	isSameReference,
-	isParenthesized,
 	getParenthesizedRange,
-	getNegatedExpressionText,
 	getParenthesizedText,
 	getSingleStatement,
 	needsSemicolon,
 } from './utils/index.js';
+import getToggleForceText from './shared/get-toggle-force-text.js';
 
 const MESSAGE_ID_ERROR = 'prefer-classlist-toggle/error';
 const MESSAGE_ID_SUGGESTION = 'prefer-classlist-toggle/suggestion';
@@ -52,23 +51,6 @@ const getProblem = (valueNode, fix, reportNode = valueNode) => {
 	}
 
 	return problem;
-};
-
-const getConditionText = (node, context, isNegative) => {
-	if (isNegative) {
-		return getNegatedExpressionText(node, context);
-	}
-
-	const text = getParenthesizedText(node, context);
-
-	if (
-		!isParenthesized(node, context.sourceCode)
-		&& node.type === 'SequenceExpression'
-	) {
-		return `(${text})`;
-	}
-
-	return text;
 };
 
 const isClassListMethodCall = (node, methods) =>
@@ -171,7 +153,7 @@ const create = context => {
 			const isNegative = consequent.callee.property.name === 'remove';
 			const conditionNode = node.test;
 			const classListContainsCall = getClassListContainsCall(conditionNode, isNegative, consequent);
-			const conditionText = classListContainsCall ? '' : getConditionText(conditionNode, context, isNegative);
+			const conditionText = classListContainsCall ? '' : getToggleForceText(conditionNode, context, isNegative);
 			const isOptional = consequent.callee.object.optional || alternate.callee.object.optional || classListContainsCall?.callee.object.optional;
 
 			let text = `${elementText}${isOptional ? '?' : ''}.classList.toggle(${classNameText}${conditionText ? `, ${conditionText}` : ''})`;
@@ -227,7 +209,7 @@ const create = context => {
 			const isNegative = methods[0] === 'remove';
 			const conditionNode = conditionalExpression.test;
 			const classListContainsCall = getClassListContainsCall(conditionNode, isNegative, callExpression);
-			const conditionText = classListContainsCall ? '' : getConditionText(conditionNode, context, isNegative);
+			const conditionText = classListContainsCall ? '' : getToggleForceText(conditionNode, context, isNegative);
 
 			if (conditionText) {
 				// A parenthesized argument is only one argument while it keeps its parentheses, so the condition goes after the closing one

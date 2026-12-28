@@ -11,7 +11,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute("hidden", condition)
+  1 | element.toggleAttribute("hidden", Boolean(condition))
 
 `;
 
@@ -40,7 +40,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute('hidden', condition);
+  1 | element.toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -186,7 +186,7 @@ Message:
     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | const toggle = element.toggleAttribute("hidden", condition)
+  1 | const toggle = element.toggleAttribute("hidden", Boolean(condition))
 
 `;
 
@@ -337,6 +337,40 @@ Output:
 
 `;
 
+exports[`prefer-toggle-attribute > invalid(16): if (options.active) { element.setAttribute(\"active\", \"\"); } else { element.removeAttribute(\"active\"); } 1`] = `
+
+  1 | if (options.active) { element.setAttribute("active", ""); } else { element.removeAttribute("active"); }
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(16): if (options.active) { element.setAttribute(\"active\", \"\"); } else { element.removeAttribute(\"active\"); } 2`] = `
+
+Message:
+> 1 | if (options.active) { element.setAttribute("active", ""); } else { element.removeAttribute("active"); }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
+
+Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
+  1 | element.toggleAttribute("active", Boolean(options.active));
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(17): !/* keep */ options.active ? element.removeAttribute(\"active\") : element.setAttribute(\"active\", \"\"); 1`] = `
+
+  1 | !/* keep */ options.active ? element.removeAttribute("active") : element.setAttribute("active", "");
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(17): !/* keep */ options.active ? element.removeAttribute(\"active\") : element.setAttribute(\"active\", \"\"); 2`] = `
+
+Message:
+> 1 | !/* keep */ options.active ? element.removeAttribute("active") : element.setAttribute("active", "");
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
+
+Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
+  1 | element.toggleAttribute("active", !!/* keep */ options.active);
+
+`;
+
 exports[`prefer-toggle-attribute > invalid(17): if (element.hasAttribute(/* comment */ 'hidden')) {\n\telement.removeAttribute('hidden');\n} else {\n\telement.setAttribute('hidden', '');\n} 1`] = `
 
   1 | if (element.hasAttribute(/* comment */ 'hidden')) {
@@ -360,6 +394,23 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 > 5 | }
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(18): !options?.active ? element.removeAttribute(\"active\") : element.setAttribute(\"active\", \"\"); 1`] = `
+
+  1 | !options?.active ? element.removeAttribute("active") : element.setAttribute("active", "");
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(18): !options?.active ? element.removeAttribute(\"active\") : element.setAttribute(\"active\", \"\"); 2`] = `
+
+Message:
+> 1 | !options?.active ? element.removeAttribute("active") : element.setAttribute("active", "");
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
+
+Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
+  1 | element.toggleAttribute("active", Boolean(options?.active));
 
 `;
 
@@ -392,6 +443,23 @@ Output:
 
 `;
 
+exports[`prefer-toggle-attribute > invalid(19): Array.isArray(items) ? element.setAttribute(\"active\", \"\") : element.removeAttribute(\"active\"); 1`] = `
+
+  1 | Array.isArray(items) ? element.setAttribute("active", "") : element.removeAttribute("active");
+
+`;
+
+exports[`prefer-toggle-attribute > invalid(19): Array.isArray(items) ? element.setAttribute(\"active\", \"\") : element.removeAttribute(\"active\"); 2`] = `
+
+Message:
+> 1 | Array.isArray(items) ? element.setAttribute("active", "") : element.removeAttribute("active");
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
+
+Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
+  1 | element.toggleAttribute("active", Array.isArray(items));
+
+`;
+
 exports[`prefer-toggle-attribute > invalid(19): if (element.hasAttribute('hidden')) {\n\telement.setAttribute('hidden', '');\n} else {\n\telement.removeAttribute('hidden');\n} 1`] = `
 
   1 | if (element.hasAttribute('hidden')) {
@@ -417,7 +485,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute('hidden', element.hasAttribute('hidden'));
+  1 | element.toggleAttribute('hidden', Boolean(element.hasAttribute('hidden')));
 
 `;
 
@@ -486,7 +554,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | (( element )).toggleAttribute('hidden', condition);
+  1 | (( element )).toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -521,7 +589,7 @@ Message:
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
   1 | foo
   2 |
-  3 | ;(( element )).toggleAttribute('hidden', condition);
+  3 | ;(( element )).toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -550,7 +618,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute(name, condition);
+  1 | element.toggleAttribute(name, Boolean(condition));
 
 `;
 
@@ -608,7 +676,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | (element as Element).toggleAttribute('hidden', condition);
+  1 | (element as Element).toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -637,7 +705,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element!.toggleAttribute('hidden', condition);
+  1 | element!.toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -746,7 +814,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute("hidden", condition)
+  1 | element.toggleAttribute("hidden", Boolean(condition))
 
 `;
 
@@ -775,7 +843,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute('hidden', condition);
+  1 | element.toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -907,7 +975,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute('hidden', condition);
+  1 | element.toggleAttribute('hidden', Boolean(condition));
 
 `;
 
@@ -953,7 +1021,7 @@ Message:
     | ^ Prefer using \`Element#toggleAttribute()\` to toggle attributes.
 
 Suggestion 1/1: Replace with \`Element#toggleAttribute()\`.:
-  1 | element.toggleAttribute('hidden', (0, condition));
+  1 | element.toggleAttribute('hidden', Boolean((0, condition)));
 
 `;
 
