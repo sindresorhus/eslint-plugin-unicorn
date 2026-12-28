@@ -39,15 +39,23 @@ The rule skips queries on recognized shadow roots, document fragments, and docum
 
 The rule recognizes the `shadowRoot`, `contentDocument`, and `ownerDocument` properties and the results of `attachShadow()`, `createShadowRoot()`, `createDocumentFragment()`, `createContextualFragment()`, `extractContents()`, `cloneContents()`, `parseFromString()`, and `getRootNode()`.
 
+It follows local `const` bindings and uses JSDoc and TypeScript annotations. With typed linting, it also uses the type at the query site, for example to recognize a `<template>` element's `content` as a `DocumentFragment`.
+
 ```js
 // ✅
 element.shadowRoot.querySelectorAll('.outer .inner');
+```
+
+```js
+// ✅
+const root = host.attachShadow({mode: 'open'});
+root.querySelector('.outer .inner');
 ```
 
 ## Limitations
 
 The rule only checks selectors written as a string literal or a template literal without expressions. Dynamic selectors are ignored.
 
-Other non-element roots are not recognized, so queries on them are reported. This includes a shadow root or fragment stored in a variable (`const root = element.attachShadow(…)`), a `<template>` element's `content`, and the results of `cloneNode()` and `document.importNode()`, which can also be elements.
+The rule assumes the receiver is an element if it cannot identify the root or if the type can also be an element.
 
 It does not look inside functional pseudo-classes like `:is()`, `:where()`, `:not()`, and `:has()`, so a branch counts as scoped as long as it contains `:scope` somewhere. For example, `:scope div:is(.a, div b)` is accepted even though `div b` is not scoped.

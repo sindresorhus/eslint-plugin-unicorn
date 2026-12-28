@@ -119,7 +119,6 @@ const create = context => {
 				methods: selectorMethods,
 				argumentsLength: 1,
 			})
-			|| isNonElementSelectorRoot(node.callee.object)
 			|| isNodeValueNotDomNode(node.callee.object)
 		) {
 			return;
@@ -136,7 +135,10 @@ const create = context => {
 
 		// Report only when a branch is combined and not anchored with `:scope`. Simple (single-compound) branches don't need `:scope`.
 		const branches = splitSelectorList(selector);
-		if (branches.every(branch => !hasCombinator(branch) || scopePattern.test(branch))) {
+		if (
+			branches.every(branch => !hasCombinator(branch) || scopePattern.test(branch))
+			|| isNonElementSelectorRoot(node.callee.object, context)
+		) {
 			return;
 		}
 

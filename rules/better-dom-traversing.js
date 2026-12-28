@@ -219,7 +219,7 @@ const getMergeQuerySelectorSuggestion = (node, {root, selectors, quoteNode}, con
 	}
 
 	const rootText = getMemberExpressionObjectText(root, context, node);
-	const prefix = isNonElementSelectorRoot(root) ? '' : ':scope ';
+	const prefix = isNonElementSelectorRoot(root, context) ? '' : ':scope ';
 	const selector = prefix + selectors.join(' ');
 	const replacement = `${rootText}.querySelector(${escapeString(selector, getSelectorQuote(quoteNode))})`;
 

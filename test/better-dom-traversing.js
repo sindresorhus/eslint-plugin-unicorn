@@ -208,6 +208,25 @@ test({
 	],
 	invalid: [
 		{
+			code: 'type Root = Document | DocumentFragment; declare const root: Root; root.querySelector("a").querySelector("b");',
+			errors: [{
+				messageId: 'merge-query-selector',
+				suggestions: [{messageId: 'suggestion-merge-query-selector', output: 'type Root = Document | DocumentFragment; declare const root: Root; root.querySelector("a b");'}],
+			}],
+		},
+		...[
+			['declare const template: HTMLTemplateElement; template.content', 'a b'],
+			['declare const view: {shadowRoot: HTMLElement}; view.shadowRoot', ':scope a b'],
+			['declare const view: {shadowRoot: ShadowRoot | Element}; view.shadowRoot', ':scope a b'],
+		].map(([receiver, selector]) => ({
+			...typeAwareOptions,
+			code: `${receiver}.querySelector("a").querySelector("b");`,
+			errors: [{
+				messageId: 'merge-query-selector',
+				suggestions: [{messageId: 'suggestion-merge-query-selector', output: `${receiver}.querySelector("${selector}");`}],
+			}],
+		})),
+		{
 			code: 'this.shadowRoot!.querySelector(`a`).querySelector("b");',
 			errors: [{
 				messageId: 'merge-query-selector',
@@ -285,6 +304,8 @@ test({
 	valid: [],
 	invalid: [
 		['this.shadowRoot.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.querySelector("#toolbar .button");'],
+		['const root = this.shadowRoot; root.querySelector("a").querySelector("b");', 'const root = this.shadowRoot; root.querySelector("a b");'],
+		['let root = this.shadowRoot; root = element; root.querySelector("a").querySelector("b");', 'let root = this.shadowRoot; root = element; root.querySelector(":scope a b");'],
 		['document.createDocumentFragment().querySelector("a").querySelector("b");', 'document.createDocumentFragment().querySelector("a b");'],
 		['iframe.contentDocument.querySelector("html").querySelector("body");', 'iframe.contentDocument.querySelector("html body");'],
 		['this.shadowRoot.host.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.host.querySelector(":scope #toolbar .button");'],
