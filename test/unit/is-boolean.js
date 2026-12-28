@@ -731,7 +731,15 @@ test('destructured booleans require a declared property or a default', t => {
 	}
 });
 
-test('unchanged aliases of unchecked reads can be undefined', t => {
-	const code = 'declare const options: Record<string, boolean>; const first = options.active; let second = options.active; inspect(first); inspect(second);';
-	t.assert.deepStrictEqual(getResults(code, {typeAware: true}), [false, false]);
+test('aliases of unchecked reads can be undefined even after a conditional assignment', t => {
+	for (const declaration of [
+		'const active = options.active;',
+		'let active = options.active;',
+		'let active = options.active; if (disabled) { active = false; }',
+		'let active; if (disabled) { active = false; } else { active = options.active; }',
+		'let {active = false} = options; if (!disabled) { active = options.active; }',
+	]) {
+		const code = `function update(options: Record<string, boolean>, disabled: boolean) { ${declaration} inspect(active); }`;
+		t.assert.deepStrictEqual(getResults(code, {typeAware: true}), [false], declaration);
+	}
 });

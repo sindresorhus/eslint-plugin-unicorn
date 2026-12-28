@@ -654,14 +654,15 @@ function isBooleanIdentifier(node, context, visitedVariables) {
 	const variable = findVariable(sourceCode.getScope(node), node);
 	const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
 	const name = definition?.name;
+
+	// The checker can infer `boolean` even when one of the assignments reads a missing key.
+	if (definition?.type === 'Variable' && !name.typeAnnotation && hasWriteAfterInitialization(variable)) {
+		return false;
+	}
+
 	const initializer = getVariableInitializerFromDefinition(definition);
-	if (
-		initializer
-		&& !name.typeAnnotation
-		&& definition.parent.kind !== 'var'
-		&& !hasWriteAfterInitialization(variable)
-	) {
-		if (visitedVariables.has(variable)) {
+	if (initializer && !name.typeAnnotation) {
+		if (definition.parent.kind === 'var' || visitedVariables.has(variable)) {
 			return false;
 		}
 
