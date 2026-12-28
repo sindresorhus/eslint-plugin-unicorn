@@ -876,6 +876,87 @@ Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
 
 `;
 
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 1`] = `
+
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 2`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+> 3 | const filename = fileURLToPath(import.meta.url);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not construct filename using \`fileURLToPath()\`.
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+Output:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = import.meta.filename;
+  4 | const directory = dirname(filename);
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 3`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+> 4 | const directory = dirname(filename);
+    |                   ^^^^^^^^^^^^^^^^^ Do not construct dirname.
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+Output:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = import.meta.dirname;
+  5 | if (options.main && filename === process.argv[1]) {
+  6 | 	main();
+  7 | }
+
+`;
+
+exports[`prefer-import-meta-properties > invalid(48): import {dirname} from 'node:path';\nimport {fileURLToPath} from 'node:url';\nconst filename = fileURLToPath(import.meta.url);\nconst directory = dirname(filename);\nif (options.main && filename === process.argv[1]) {\n\tmain();\n} 4`] = `
+
+Message:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+> 5 | if (options.main && filename === process.argv[1]) {
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer \`import.meta.main\` to check whether the module is the entry point.
+  6 | 	main();
+  7 | }
+
+Suggestion 1/1: Replace the comparison with \`import.meta.main\`.:
+  1 | import {dirname} from 'node:path';
+  2 | import {fileURLToPath} from 'node:url';
+  3 | const filename = fileURLToPath(import.meta.url);
+  4 | const directory = dirname(filename);
+  5 | if (options.main && import.meta.main) {
+  6 | 	main();
+  7 | }
+
+`;
+
 exports[`prefer-import-meta-properties > invalid(5): import { fileURLToPath } from \"url\";\nconst filename = fileURLToPath(import.meta.url); 1`] = `
 
   1 | import { fileURLToPath } from "url";

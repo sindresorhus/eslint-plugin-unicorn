@@ -9,11 +9,10 @@ import {
 } from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
+	containsNode,
 	getBooleanAncestor,
 	getCommentSafeProblem,
 	getConstVariableInitializer,
-	getLogicalExpressionOperands,
-	getLogicalExpressionRoot,
 	getOutermostTypeScriptExpression,
 	getStringPrefixedExpression,
 	isBooleanContext,
@@ -227,14 +226,12 @@ function isEntryUrl(node, context) {
 }
 
 function isMainFallback(comparison, context) {
-	const condition = getLogicalExpressionRoot(comparison, '&&');
-	const {parent} = getBooleanAncestor(condition, context).node;
-	if (parent.type !== 'LogicalExpression') {
-		return false;
+	let condition = getBooleanAncestor(comparison, context).node;
+	while (condition.parent.type === 'LogicalExpression') {
+		condition = getBooleanAncestor(condition.parent, context).node;
 	}
 
-	const root = getLogicalExpressionRoot(parent, parent.operator);
-	return getLogicalExpressionOperands(root, parent.operator).some(operand => isMemberNamed(operand, 'main') && isImportMeta(operand.object));
+	return containsNode(condition, context, node => isMemberNamed(node, 'main') && isImportMeta(node.object));
 }
 
 function getMainProblem(node, matchesEntry, context) {

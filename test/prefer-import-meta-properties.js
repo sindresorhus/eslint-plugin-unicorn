@@ -216,6 +216,9 @@ test.snapshot({
 		'if (process.argv[1] === import.meta.filename || import.meta.main) { main(); }',
 		'if (force || import.meta.main || process.argv[1] === import.meta.filename) { main(); }',
 		'if (import.meta.main || (process.argv[1] && process.argv[1] === import.meta.filename)) { main(); }',
+		'if (!import.meta.main && process.argv[1] !== import.meta.filename) { imported(); }',
+		'if (import.meta.main === undefined && process.argv[1] === import.meta.filename) { main(); }',
+		'if (import.meta.main || (process.argv[1] && Boolean(process.argv[1] === import.meta.filename))) { main(); }',
 		'const isMain = import.meta.main ?? process.argv[1] === import.meta.filename;',
 		'const isMain = import.meta.main ?? Boolean(process.argv[1] && import.meta.filename === process.argv[1]);',
 		'const filename = anotherFile; if (process.argv[1] === filename) { main(); }',
@@ -401,5 +404,14 @@ test.snapshot({
 			code: 'import {pathToFileURL} from "node:url"; const script = process.argv[1]; if (import.meta.url === pathToFileURL(script!).href) { main(); }',
 			languageOptions: {parser: parsers.typescript},
 		},
+		outdent`
+			import {dirname} from 'node:path';
+			import {fileURLToPath} from 'node:url';
+			const filename = fileURLToPath(import.meta.url);
+			const directory = dirname(filename);
+			if (options.main && filename === process.argv[1]) {
+				main();
+			}
+		`,
 	],
 });
