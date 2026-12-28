@@ -344,9 +344,8 @@ const create = context => {
 		const minimal = getMinimalBranches(branches.consequent, branches.alternate);
 
 		if (
-			(!result && !minimal)
+			(!result && (!minimal || [consequent, alternate].some(expression => hasDisallowedTernary(expression, context))))
 			|| [node.test, branches.consequent, branches.alternate].some(expression => hasComplexStructure(expression, sourceCode))
-			|| (!result && [consequent, alternate].some(expression => hasDisallowedTernary(expression, context)))
 		) {
 			return;
 		}
@@ -366,7 +365,7 @@ const create = context => {
 		const fix = function * (fixer, {abort}) {
 			let fixed;
 			if (minimal && (!result || minimal.canFix)) {
-				fixed = getMinimalExpressionText(minimal.consequent, minimal.alternate, {condition: node.test, context});
+				fixed = getMinimalExpressionText(minimal, {condition: node.test, context});
 			}
 
 			if (fixed !== undefined && /^let\s*\[/u.test(fixed)) {

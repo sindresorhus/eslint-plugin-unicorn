@@ -1,7 +1,7 @@
 import {createRequire} from 'node:module';
 import {getPropertyName, isCommaToken} from '@eslint-community/eslint-utils';
 import {getArgumentRemovalRange, removeObjectProperty} from './fix/index.js';
-import {getNumericCharacterReferenceCodePoint, jsxNumericCharacterReferencePattern} from './shared/numeric-character-references.js';
+import {getJsxStringValue} from './shared/numeric-character-references.js';
 import {
 	hasWriteAfterInitialization,
 	containsNode,
@@ -18,7 +18,6 @@ import {
 	isOptionalSymbol,
 	isTypeOnlyDefinition,
 	isTypeScriptFile,
-	linebreakPattern,
 	trackDynamicScope,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
@@ -93,7 +92,7 @@ function getJsxAttributes(element) {
 	return attributes;
 }
 
-function getJsxAttributeValue({value}, sourceCode) {
+function getJsxAttributeValue({value}, context) {
 	if (!value) {
 		return true;
 	}
@@ -102,29 +101,7 @@ function getJsxAttributeValue({value}, sourceCode) {
 		return getPrimitiveLiteralValue(value.expression);
 	}
 
-	// JSX transforms can normalize tabs and line breaks in quoted values.
-	if (value.type !== 'Literal' || value.value.includes('\t') || linebreakPattern.test(value.value)) {
-		return;
-	}
-
-	const raw = sourceCode.getText(value);
-	// Limit numeric references to BMP scalar values that Espree can read without truncation.
-	const rawWithoutSupportedNumericReferences = raw.replaceAll(
-		jsxNumericCharacterReferencePattern,
-		reference => {
-			const codePoint = getNumericCharacterReferenceCodePoint(reference);
-			return codePoint <= 0xFF_FF && String.fromCodePoint(codePoint).isWellFormed() ? ' ' : reference;
-		},
-	);
-	if (
-		rawWithoutSupportedNumericReferences.includes('&#')
-		// Some parsers look up inherited names such as `toString` as if they were entities.
-		|| raw.matchAll(/&(\w+);/gv).some(([, name]) => Object.hasOwn(Object.prototype, name))
-	) {
-		return;
-	}
-
-	return value.value;
+	return value.type === 'Literal' ? getJsxStringValue(value, context) : undefined;
 }
 
 /**
@@ -638,7 +615,7 @@ const create = context => {
 				['key', 'ref', '__self', '__source'].includes(name)
 				|| (name === 'children' && element.parent.children.length > 0)
 				|| defaultValue === undefined
-				|| !Object.is(defaultValue, getJsxAttributeValue(attribute, sourceCode))
+				|| !Object.is(defaultValue, getJsxAttributeValue(attribute, context))
 			) {
 				continue;
 			}

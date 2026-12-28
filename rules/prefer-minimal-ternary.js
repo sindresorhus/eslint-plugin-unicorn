@@ -17,6 +17,20 @@ const messages = {
 	[MESSAGE_ID]: 'Move the ternary into the varying part of the expression.',
 };
 
+function getReplacementTarget(node, context) {
+	const {parent} = node;
+	if (
+		node.consequent.type === 'JSXElement'
+		&& parent.type === 'JSXExpressionContainer'
+		&& ['JSXElement', 'JSXFragment'].includes(parent.parent.type)
+		&& context.sourceCode.getCommentsInside(parent).length === 0
+	) {
+		return parent;
+	}
+
+	return node;
+}
+
 function fixMinimalTernary(node, minimal, context, {fixer, abort}) {
 	const {sourceCode} = context;
 	const tokenStore = getTokenStore(context, node);
@@ -37,7 +51,7 @@ function fixMinimalTernary(node, minimal, context, {fixer, abort}) {
 		abort();
 	}
 
-	let text = getMinimalExpressionText(minimal.consequent, minimal.alternate, {condition: node.test, context});
+	let text = getMinimalExpressionText(minimal, {condition: node.test, context});
 	// A statement starting with `let[…]` is parsed as a declaration in scripts.
 	if (text === undefined || /^let\s*\[/u.test(text)) {
 		abort();
@@ -54,7 +68,7 @@ function fixMinimalTernary(node, minimal, context, {fixer, abort}) {
 		text = `;${text}`;
 	}
 
-	return fixer.replaceText(node, text);
+	return fixer.replaceText(getReplacementTarget(node, context), text);
 }
 
 /**
