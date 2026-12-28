@@ -5,7 +5,7 @@ const {test} = getTester(import.meta);
 
 test.snapshot({
 	valid: [
-		// `:scope` cannot match a `ShadowRoot` or `DocumentFragment` root
+		// Prefixing a query on a shadow root, document fragment, or document with `:scope` can exclude valid matches.
 		'element.shadowRoot.querySelectorAll(".a .b");',
 		'element.shadowRoot.querySelector(".a .b");',
 		'element.ownerDocument.querySelector(".a .b");',
@@ -21,6 +21,9 @@ test.snapshot({
 		{code: 'this.shadowRoot!.querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 		{code: '(element.shadowRoot as ShadowRoot).querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 		'element?.shadowRoot?.querySelector(".a .b");',
+		'(element?.shadowRoot)?.querySelector(".a .b");',
+		'range?.cloneContents().querySelector(".a .b");',
+		'host.attachShadow?.({mode: "open"}).querySelectorAll(".a .b");',
 		// Not `CallExpression`
 		'new element.querySelector(".outer .inner");',
 		// Not `MemberExpression`
@@ -43,6 +46,7 @@ test.snapshot({
 		'document.querySelectorAll(".outer .inner");',
 		'window.document.querySelector(".outer .inner");',
 		'globalThis.document.querySelectorAll(".outer .inner");',
+		{code: '(window.document as Document).querySelector("html body");', languageOptions: {parser: parsers.typescript}},
 		'element.querySelector(":scope .outer .inner");',
 		'element.querySelectorAll(":scope .outer .inner");',
 		'element.querySelector(".outer :scope .inner");',

@@ -208,6 +208,13 @@ test({
 	],
 	invalid: [
 		{
+			code: 'this.shadowRoot!.querySelector(`a`).querySelector("b");',
+			errors: [{
+				messageId: 'merge-query-selector',
+				suggestions: [{messageId: 'suggestion-merge-query-selector', output: 'this.shadowRoot!.querySelector(\'a b\');'}],
+			}],
+		},
+		{
 			code: 'import type {Element as DOMElement} from "./test/fixtures/better-dom-traversing/receivers.js"; declare const element: DOMElement; element.children[1];',
 			errors: [{messageId: 'query-selector'}],
 		},
@@ -277,6 +284,10 @@ test({
 test({
 	valid: [],
 	invalid: [
+		['this.shadowRoot.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.querySelector("#toolbar .button");'],
+		['document.createDocumentFragment().querySelector("a").querySelector("b");', 'document.createDocumentFragment().querySelector("a b");'],
+		['iframe.contentDocument.querySelector("html").querySelector("body");', 'iframe.contentDocument.querySelector("html body");'],
+		['this.shadowRoot.host.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.host.querySelector(":scope #toolbar .button");'],
 		['({element}.element.querySelector("a")).querySelector("b");', '({element}.element).querySelector(":scope a b");'],
 		['const result = ({element}.element.querySelector("a")).querySelector("b");', 'const result = {element}.element.querySelector(":scope a b");'],
 		['const read = () => ({element}.element.querySelector("a")).querySelector("b");', 'const read = () => ({element}.element).querySelector(":scope a b");'],

@@ -35,7 +35,9 @@ element.querySelector('.a, b');
 document.querySelectorAll('.outer .inner');
 ```
 
-A query on a shadow root, document fragment, or document is also left alone, because `:scope` cannot match a non-element root and would make the query match nothing. The rule recognizes the `shadowRoot`, `contentDocument`, and `ownerDocument` properties and the results of `attachShadow()`, `createShadowRoot()`, `createDocumentFragment()`, `createContextualFragment()`, `extractContents()`, `cloneContents()`, `parseFromString()`, and `getRootNode()`.
+The rule skips queries on recognized shadow roots, document fragments, and documents. Adding `:scope` can prevent matches in a shadow root or document fragment. On an HTML document, `:scope` refers to the `<html>` element itself, so `:scope html body` would require a second `<html>` element inside it.
+
+The rule recognizes the `shadowRoot`, `contentDocument`, and `ownerDocument` properties and the results of `attachShadow()`, `createShadowRoot()`, `createDocumentFragment()`, `createContextualFragment()`, `extractContents()`, `cloneContents()`, `parseFromString()`, and `getRootNode()`.
 
 ```js
 // ✅

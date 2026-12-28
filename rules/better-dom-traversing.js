@@ -4,6 +4,7 @@ import {
 	isMemberExpression,
 	isNumericLiteral,
 } from './ast/index.js';
+import isNonElementSelectorRoot from './shared/is-non-element-selector-root.js';
 import {
 	escapeString,
 	getMemberExpressionObjectText,
@@ -155,13 +156,6 @@ const isStaticSelector = node => getStaticStringValue(node) !== undefined;
 const getSelectorQuote = node =>
 	node.type === 'Literal' && node.raw.startsWith('"') ? '"' : '\'';
 
-const isDocumentObject = node =>
-	(
-		node.type === 'Identifier'
-		&& node.name === 'document'
-	)
-	|| isMemberExpression(node, {objects: ['globalThis', 'window'], property: 'document'});
-
 const canMergeSelectorValues = selectors =>
 	selectors.every(selector => !selector.includes(',') && !selector.includes(':scope'));
 
@@ -219,15 +213,15 @@ const getQuerySelectorChain = (node, context) => {
 	};
 };
 
-const getMergeQuerySelectorSuggestion = (node, querySelectorChain, context) => {
-	const {sourceCode} = context;
-	if (hasCommentsInside(node, sourceCode) || !canMergeSelectorValues(querySelectorChain.selectors)) {
+const getMergeQuerySelectorSuggestion = (node, {root, selectors, quoteNode}, context) => {
+	if (hasCommentsInside(node, context.sourceCode) || !canMergeSelectorValues(selectors)) {
 		return;
 	}
 
-	const root = getMemberExpressionObjectText(querySelectorChain.root, context, node);
-	const selector = `${isDocumentObject(querySelectorChain.root) ? '' : ':scope '}${querySelectorChain.selectors.join(' ')}`;
-	const replacement = `${root}.querySelector(${escapeString(selector, getSelectorQuote(querySelectorChain.quoteNode))})`;
+	const rootText = getMemberExpressionObjectText(root, context, node);
+	const prefix = isNonElementSelectorRoot(root) ? '' : ':scope ';
+	const selector = prefix + selectors.join(' ');
+	const replacement = `${rootText}.querySelector(${escapeString(selector, getSelectorQuote(quoteNode))})`;
 
 	return [
 		{

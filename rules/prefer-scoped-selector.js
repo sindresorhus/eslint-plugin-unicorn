@@ -1,5 +1,6 @@
 import {getStaticStringValue, isMethodCall} from './ast/index.js';
-import {isNodeValueNotDomNode, unwrapTypeScriptExpression} from './utils/index.js';
+import isNonElementSelectorRoot from './shared/is-non-element-selector-root.js';
+import {isNodeValueNotDomNode} from './utils/index.js';
 
 const MESSAGE_ID_ERROR = 'prefer-scoped-selector/error';
 const MESSAGE_ID_SUGGESTION = 'prefer-scoped-selector/suggestion';
@@ -12,47 +13,6 @@ const selectorMethods = [
 	'querySelector',
 	'querySelectorAll',
 ];
-
-const isDocumentQuery = node =>
-	node.callee.object.type === 'Identifier'
-	&& node.callee.object.name === 'document';
-
-// `:scope` cannot match a `ShadowRoot` or `DocumentFragment` root, so prefixing the selector would make a working query match nothing. Matching is already limited to that subtree. A `contentDocument`, an `ownerDocument`, and the result of `parseFromString()` are documents, like `document`, and `getRootNode()` returns a document or shadow root for a connected element.
-const isNonElementScopeQuery = node => {
-	const object = unwrapTypeScriptExpression(node.callee.object);
-
-	return (
-		(object.type === 'MemberExpression'
-			&& !object.computed
-			&& object.property.type === 'Identifier'
-			&& ['shadowRoot', 'contentDocument', 'ownerDocument'].includes(object.property.name))
-		|| (
-			object.type === 'CallExpression'
-			&& isMethodCall(object, {
-				methods: [
-					'attachShadow',
-					'cloneContents',
-					'createContextualFragment',
-					'createDocumentFragment',
-					'createShadowRoot',
-					'extractContents',
-					'getRootNode',
-					'parseFromString',
-				],
-				optionalCall: false,
-				optionalMember: false,
-			})
-		)
-	);
-};
-
-const isGlobalDocumentQuery = node =>
-	node.callee.object.type === 'MemberExpression'
-	&& !node.callee.object.computed
-	&& node.callee.object.object.type === 'Identifier'
-	&& ['globalThis', 'window'].includes(node.callee.object.object.name)
-	&& node.callee.object.property.type === 'Identifier'
-	&& node.callee.object.property.name === 'document';
 
 // Matches the `:scope` pseudo-class as a whole token (not `::scope`, `:scoped`, etc.).
 const scopePattern = /(?<!:):scope(?![\w-])/i;
@@ -159,9 +119,7 @@ const create = context => {
 				methods: selectorMethods,
 				argumentsLength: 1,
 			})
-			|| isDocumentQuery(node)
-			|| isGlobalDocumentQuery(node)
-			|| isNonElementScopeQuery(node)
+			|| isNonElementSelectorRoot(node.callee.object)
 			|| isNodeValueNotDomNode(node.callee.object)
 		) {
 			return;
