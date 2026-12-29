@@ -74,6 +74,17 @@ const isSingleArraySpread = node =>
 	&& node.elements.length === 1
 	&& node.elements[0]?.type === 'SpreadElement';
 
+function isSpreadInList(node) {
+	const {parent: spread} = node;
+	if (spread.type !== 'SpreadElement') {
+		return false;
+	}
+
+	// Spreading an array into an object creates indexed properties, so we cannot inline its elements.
+	return spread.parent.type === node.type
+		|| (node.type === 'ArrayExpression' && isCallOrNewExpression(spread.parent));
+}
+
 // `__proto__: value` in an object literal sets the prototype, which the spread would drop or turn into a duplicate `__proto__`.
 const isPrototypeSetterProperty = property =>
 	property.type === 'Property'
@@ -408,30 +419,7 @@ const create = context => {
 
 	// Useless spread in list
 	context.on(['ArrayExpression', 'ObjectExpression'], node => {
-		if (!(
-			node.parent.type === 'SpreadElement'
-			&& node.parent.argument === node
-			&& (
-				(
-					node.type === 'ObjectExpression'
-					&& node.parent.parent.type === 'ObjectExpression'
-					&& node.parent.parent.properties.includes(node.parent)
-				)
-				|| (
-					node.type === 'ArrayExpression'
-					&& (
-						(
-							node.parent.parent.type === 'ArrayExpression'
-							&& node.parent.parent.elements.includes(node.parent)
-						)
-						|| (
-							isCallOrNewExpression(node.parent.parent)
-							&& node.parent.parent.arguments.includes(node.parent)
-						)
-					)
-				)
-			)
-		)) {
+		if (!isSpreadInList(node)) {
 			return;
 		}
 
@@ -600,8 +588,13 @@ const create = context => {
 	});
 
 	context.on('ArrayExpression', arrayExpression => {
-		// A const assertion can require an array literal or make a nested array readonly.
-		if (!isSingleArraySpread(arrayExpression) || isInTypeScriptLiteralContext(arrayExpression, context)) {
+		if (
+			!isSingleArraySpread(arrayExpression)
+			// The list check already handles `fn(...[...items])` and withholds the fix for collection constructors.
+			|| isSpreadInList(arrayExpression)
+			// A const assertion can require an array literal or make a nested array readonly.
+			|| isInTypeScriptLiteralContext(arrayExpression, context)
+		) {
 			return;
 		}
 

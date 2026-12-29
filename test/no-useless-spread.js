@@ -509,6 +509,31 @@ test.snapshot({
 	],
 });
 
+test({
+	valid: [],
+	invalid: [
+		{
+			code: 'new Map(...[...Object.entries(record)])',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'send(...[...Object.entries(record)])',
+			output: 'send(...Object.entries(record))',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'const keys = [first, ...[...Object.keys(record)]];',
+			output: 'const keys = [first, ...Object.keys(record)];',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'const indexed = {...[...Object.entries(record)]};',
+			output: 'const indexed = {...Object.entries(record)};',
+			errors: [{messageId: 'clone-array'}],
+		},
+	],
+});
+
 // Object.assign() source object spread
 test.snapshot({
 	valid: [
