@@ -14,7 +14,6 @@ import {
 	getNegatedExpressionText,
 	getIndentUnit,
 	getLinebreak,
-	hasJSDocumentExpressionComment,
 	hasMultilineToken,
 	hasPossibleSideEffect,
 	reindentText,
@@ -602,11 +601,7 @@ const create = context => {
 
 	context.on('ArrayExpression', arrayExpression => {
 		// A const assertion can require an array literal or make a nested array readonly.
-		if (
-			!isSingleArraySpread(arrayExpression)
-			|| isInTypeScriptLiteralContext(arrayExpression)
-			|| hasJSDocumentExpressionComment(arrayExpression, context)
-		) {
+		if (!isSingleArraySpread(arrayExpression) || isInTypeScriptLiteralContext(arrayExpression, context)) {
 			return;
 		}
 

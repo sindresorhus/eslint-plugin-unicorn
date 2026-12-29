@@ -50,33 +50,6 @@ export const isTypeScriptConstAssertion = node =>
 	&& node.typeAnnotation.typeName.type === 'Identifier'
 	&& node.typeAnnotation.typeName.name === 'const';
 
-const literalTypeContainerTypes = new Set(['ArrayExpression', 'ObjectExpression', 'Property']);
-
-/**
-Check whether a const assertion or `satisfies` expression can require a literal type, including inside an object or array.
-
-@param {import('estree').Node} node
-@returns {boolean}
-*/
-export function isInTypeScriptLiteralContext(node) {
-	for (let expression = node; expression.parent; expression = expression.parent) {
-		const {parent} = expression;
-		if ((isTypeScriptConstAssertion(parent) || parent.type === 'TSSatisfiesExpression') && parent.expression === expression) {
-			return true;
-		}
-
-		if (
-			!literalTypeContainerTypes.has(parent.type)
-			&& !isTypeScriptExpressionWrapper(parent)
-			&& !(parent.type === 'SpreadElement' && parent.parent.type === 'ArrayExpression')
-		) {
-			return false;
-		}
-	}
-
-	return false;
-}
-
 /**
 Get the first explicit type assertion from the outside of an expression, looking through TypeScript wrappers and, when requested, optional chain wrappers.
 

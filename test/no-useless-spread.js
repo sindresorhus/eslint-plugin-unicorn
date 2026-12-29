@@ -766,6 +766,8 @@ test.snapshot({
 test({
 	valid: [
 		'const entries = /** @type {const} */ ([...Object.entries(object)]);',
+		'const defaults = /** @type {const} */ ({entries: [...Object.entries(object)]});',
+		'const groups = /** @type {const} */ ([[...Object.keys(object)]]);',
 	],
 	invalid: [
 		{
@@ -776,6 +778,16 @@ test({
 		{
 			code: '/** @type {string[]} */ const keys = ([...Object.keys(object)]);',
 			output: '/** @type {string[]} */ const keys = (Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const keys = /** Keep this comment. */ ([...Object.keys(object)]);',
+			output: 'const keys = /** Keep this comment. */ (Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const defaults = /** @type {const} */ ({keys: normalize([...Object.keys(object)])});',
+			output: 'const defaults = /** @type {const} */ ({keys: normalize(Object.keys(object))});',
 			errors: [{messageId: 'clone-array'}],
 		},
 	],
