@@ -246,6 +246,14 @@ function hasJSDocumentExpressionComment(node, context) {
 }
 
 /**
+Check for a JSDoc type on the grouping parentheses of an expression.
+*/
+function hasJSDocumentTypeCast(node, context) {
+	return hasJSDocumentComments(context)
+		&& getParentheses(node, context).some(token => isOpeningParenthesisToken(token) && hasLeadingJSDocumentType(token, context));
+}
+
+/**
 Check whether JSDoc supplies a type for the expression through its owners or grouping parentheses.
 */
 function hasJSDocumentExpressionType(node, context) {
@@ -254,7 +262,7 @@ function hasJSDocumentExpressionType(node, context) {
 	}
 
 	return getExpressionOwners(node).some(owner => hasLeadingJSDocumentType(owner, context))
-		|| getParentheses(node, context).some(token => isOpeningParenthesisToken(token) && hasLeadingJSDocumentType(token, context));
+		|| hasJSDocumentTypeCast(node, context);
 }
 
 /**
@@ -405,6 +413,7 @@ export {
 	hasJSDocumentComments,
 	hasJSDocumentExpressionComment,
 	hasJSDocumentExpressionType,
+	hasJSDocumentTypeCast,
 	hasLeadingJSDocumentComment,
 	hasLeadingJSDocumentType,
 	getJSDocumentParameterNameRange,

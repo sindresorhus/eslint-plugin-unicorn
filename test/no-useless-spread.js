@@ -2,6 +2,7 @@ import {test as nodeTest} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {Linter} from 'eslint';
 import outdent from 'outdent';
+import unicorn from '../index.js';
 import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
@@ -194,20 +195,19 @@ test({
 	invalid: [
 		...['return', 'throw'].map(keyword => ({
 			code: `function values(fallback) { ${keyword} [\n...Array.of(1)] || fallback; }`,
-			output: `function values(fallback) { ${keyword} ( \nArray.of(1) || fallback); }`,
+			output: `function values(fallback) { ${keyword} (\nArray.of(1)) || fallback; }`,
 			errors: [{messageId: 'clone-array'}],
 		})),
-		...[
-			'function* values() { yield [\n...Array.of(1)]; }',
-			'function* values() { yield [\n...Array.of(1)] || fallback; }',
-			'function* values() { yield [/* keep\n*/ ...Array.of(1)]; }',
-		].map(code => ({code, errors: [{messageId: 'clone-array'}]})),
 		{
 			code: 'function* values() { yield [\n...Array.of(1)] as number[]; }',
+			output: 'function* values() { yield (\nArray.of(1)) as number[]; }',
 			languageOptions: {parser: parsers.typescript},
 			errors: [{messageId: 'clone-array'}],
 		},
 		...[
+			['yield [\n...Array.of(1)]', 'yield (\nArray.of(1))'],
+			['yield [\n...Array.of(1)] || fallback', 'yield (\nArray.of(1)) || fallback'],
+			['yield [/* keep\n*/ ...Array.of(1)]', 'yield (/* keep\n*/ Array.of(1))'],
 			['yield ([\n...Array.of(1)])', 'yield (\nArray.of(1))'],
 			['yield [...Array.of(1)]', 'yield Array.of(1)'],
 		].map(([expression, replacement]) => ({
@@ -224,7 +224,7 @@ test({
 		{
 			code: 'function* values() { yield* [\n...Array.of(1)]; }',
 			output: 'function* values() { yield* \nArray.of(1); }',
-			errors: 2,
+			errors: [{messageId: 'clone-array'}],
 		},
 	],
 });
@@ -307,48 +307,17 @@ nodeTest('copyWithin spread keeps an independent array', t => {
 	t.assert.deepStrictEqual(result.messages, []);
 });
 
-function getIterableSuggestion(code, t) {
-	const {fixed, output, messages} = linter.verifyAndFix(code, linterConfig);
-	t.assert.strictEqual(fixed, false, code);
-	t.assert.strictEqual(output, code);
-	t.assert.strictEqual(messages.length, 1, code);
-	t.assert.strictEqual(messages[0].fix, undefined);
-	t.assert.strictEqual(messages[0].suggestions.length, 1);
-	t.assert.strictEqual(messages[0].suggestions[0].messageId, 'suggestion/remove-iterable-array');
-	const {range, text} = messages[0].suggestions[0].fix;
-	return code.slice(0, range[0]) + text + code.slice(range[1]);
-}
-
-nodeTest('iterable suggestions preserve snapshots and consumption order until applied', t => {
-	for (const {code, original, replacement} of [
-		{
-			code: 'const values = [1, 2, 3]; const result = []; for (const value of [...values]) { values.pop(); result.push(value); } JSON.stringify(result);',
-			original: '[1,2,3]',
-			replacement: '[1,2]',
-		},
-		{
-			code: outdent`
-				const calls = [];
-				function* values() { calls.push("source1"); yield 1; calls.push("source2"); yield 2; }
-				for (const value of [...values()]) { calls.push("body" + value); }
-				JSON.stringify(calls);
-			`,
-			original: '["source1","source2","body1","body2"]',
-			replacement: '["source1","body1","source2","body2"]',
-		},
-		{
-			code: outdent`
-				function* values() { yield 1; return 42; }
-				function* delegate() { return yield* [...values()]; }
-				const iterator = delegate();
-				JSON.stringify([iterator.next(), iterator.next()]);
-			`,
-			original: '[{"value":1,"done":false},{"done":true}]',
-			replacement: '[{"value":1,"done":false},{"value":42,"done":true}]',
-		},
+nodeTest('recommended fixes preserve iteration snapshots and remove redundant copies', t => {
+	for (const [code, expected] of [
+		['for (const item of Array.from(items)) { items.pop(); consume(item); }', 'for (const item of [...items]) { items.pop(); consume(item); }'],
+		['for await (const item of items.slice()) { consume(item); }', 'for await (const item of [...items]) { consume(item); }'],
+		['function* run() { yield* Array.from(items); }', 'function* run() { yield* [...items]; }'],
+		['[...items].forEach(item => consume(item));', 'for (const item of [...items]) consume(item);'],
+		['function* run() { yield* new Set(Array.from(items)); }', 'function* run() { yield* new Set(items); }'],
 	]) {
-		t.assert.strictEqual(runInNewContext(code), original, code);
-		t.assert.strictEqual(runInNewContext(getIterableSuggestion(code, t)), replacement, code);
+		const {output, messages} = linter.verifyAndFix(code, unicorn.configs.recommended);
+		t.assert.strictEqual(output, expected, code);
+		t.assert.deepStrictEqual(messages, [], code);
 	}
 });
 
@@ -387,11 +356,9 @@ test({
 			languageOptions: {parser: parsers.typescript},
 		},
 		typeAware('function clone(values: number[]) { return [...values.copyWithin(0, 1)]; }'),
+		'const values = [1, 2, 3]; for (const value of [...values.copyWithin(0)]) { values.pop(); consume(value); }',
 	],
-	invalid: [{
-		code: 'const values = [1, 2, 3]; for (const value of [...values.copyWithin(0)]) { values.pop(); consume(value); }',
-		errors: [{messageId: 'iterable-to-array-in-for-of', suggestions: 1}],
-	}],
+	invalid: [],
 });
 
 // Spread in list
@@ -542,6 +509,40 @@ test.snapshot({
 	],
 });
 
+test({
+	valid: [
+		'const coordinates = [2, 5]; Math.atan2(.../** @type {[number, number]} */ ([...coordinates]));',
+		'const options = {.../** @type {{kind: "ready"}} */ ({kind: "ready"})};',
+		'const labels = [.../** @type {"ready"[]} */ (["ready"])];',
+	],
+	invalid: [
+		{
+			code: 'new Map(...[...Object.entries(record)])',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'send(...[...Object.entries(record)])',
+			output: 'send(...Object.entries(record))',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'send(.../** Keep this comment. */ ([...items]));',
+			output: 'send(/** Keep this comment. */ ...items);',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'const keys = [first, ...[...Object.keys(record)]];',
+			output: 'const keys = [first, ...Object.keys(record)];',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'const indexed = {...[...Object.entries(record)]};',
+			output: 'const indexed = {...Object.entries(record)};',
+			errors: [{messageId: 'clone-array'}],
+		},
+	],
+});
+
 // Object.assign() source object spread
 test.snapshot({
 	valid: [
@@ -643,6 +644,11 @@ test.snapshot({
 		'Uint8Array.from(...iterable)',
 		'Uint8Array.from({...iterable})',
 
+		'for (const foo of [...iterable]);',
+		'async () => {for await (const foo of [...iterable]);}',
+		'for (const listener of [...listeners]) { listener(event); }',
+		'for (const [key, value] of [...map.entries()]) { map.delete(key); consume(value); }',
+		'for (const foo of (( [...(( iterable ))] )));',
 		'for (const [...iterable] of foo);',
 		'for (const foo of bar) [...iterable];',
 		'for (const foo of [,...iterable]);',
@@ -651,6 +657,7 @@ test.snapshot({
 		'for (const foo in [...iterable]);',
 
 		'function * fn() {yield [...iterable];}',
+		'function * fn() {yield* [...iterable];}',
 		'function * fn() {yield* [...iterable, extraElement];}',
 		'function * fn() {yield* {...iterable};}',
 	],
@@ -666,45 +673,29 @@ test.snapshot({
 		'const array = Array.from([...iterable])',
 		'const typed = BigUint64Array.from([...iterable])',
 		'const object = Object.fromEntries([...iterable])',
-		'for (const foo of [...iterable]);',
-		'async () => {for await (const foo of [...iterable]);}',
 
 		// Trailing comma
 		'const map = new Map([...iterable,])',
-		'for (const foo of [...iterable,]);',
 		'const map = new Map([...iterable,],)',
 
 		// Parentheses
 		'const map = new Map([...(( iterable ))])',
-		'for (const foo of [...(( iterable ))]);',
 		'const map = new Map((( [...(( iterable ))] )))',
-		'for (const foo of (( [...(( iterable ))] )));',
-		'for (const foo of[...iterable]);',
-
-		...[
-			'[...iterable]',
-			'[...iterable,]',
-			'(( [...iterable] ))',
-			'(( [...(( iterable ))] ))',
-		].map(code => outdent`
-			function * fn() {
-				yield * ${code};
-			}
-		`),
 	],
 });
 
 test.snapshot({
-	valid: [],
-	invalid: [
+	valid: [
 		'for (const value of [...(first || second)]) { consume(value); }',
 		'for (const value of [.../* keep */ values,]) { consume(value); }',
-		'Promise.all((( [...(( values ))] )))',
 		'function* delegate() { return yield* [.../* keep */ values]; }',
 		{
 			code: 'function consume(values: number[]) { for (const value of [...(values as number[])]) { values.pop(); use(value); } }',
 			languageOptions: {parser: parsers.typescript},
 		},
+	],
+	invalid: [
+		'Promise.all((( [...(( values ))] )))',
 		{
 			code: 'Object.fromEntries([...(values! satisfies Iterable<[string, number]>)])',
 			languageOptions: {parser: parsers.typescript},
@@ -806,15 +797,63 @@ test.snapshot({
 	],
 });
 
-test.typescript({
-	valid: [],
+test({
+	valid: [
+		'const entries = /** @type {const} */ ([...Object.entries(object)]);',
+		'const defaults = /** @type {const} */ ({entries: [...Object.entries(object)]});',
+		'const groups = /** @type {const} */ ([[...Object.keys(object)]]);',
+	],
 	invalid: [
 		{
-			code: 'for (const foo of[...iterable2]);',
-			errors: [{
-				messageId: 'iterable-to-array-in-for-of',
-				suggestions: [{messageId: 'suggestion/remove-iterable-array', output: 'for (const foo of iterable2);'}],
-			}],
+			code: 'new Map([...Object.entries(object)])',
+			output: 'new Map(Object.entries(object))',
+			errors: [{messageId: 'iterable-to-array'}],
+		},
+		{
+			code: '/** @type {string[]} */ const keys = ([...Object.keys(object)]);',
+			output: '/** @type {string[]} */ const keys = (Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const keys = /** Keep this comment. */ ([...Object.keys(object)]);',
+			output: 'const keys = /** Keep this comment. */ (Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const defaults = /** @type {const} */ ({keys: normalize([...Object.keys(object)])});',
+			output: 'const defaults = /** @type {const} */ ({keys: normalize(Object.keys(object))});',
+			errors: [{messageId: 'clone-array'}],
+		},
+	],
+});
+
+test.typescript({
+	valid: [
+		'for (const key of [...Object.keys(object)] as const) { consume(key); }',
+		'const entries = <const>[...Object.entries(object)];',
+		'const defaults = {entries: [...Object.entries(object)]} as const;',
+		'const keys = [\n\t...Object.keys(object),\n] satisfies string[];',
+	],
+	invalid: [
+		{
+			code: 'function entries() { return [\n\t...Object.entries(object), // Keep\n] as [string, number][]; }',
+			output: 'function entries() { return (\n\tObject.entries(object) // Keep\n) as [string, number][]; }',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const count = [...(Object.entries(object))\n]!.length;',
+			output: 'const count = ((Object.entries(object))\n)!.length;',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'for (const foo of[...Object.keys(object)]);',
+			output: 'for (const foo of Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'for (const [key, value] of [...Object.entries(object)]) { consume(key, value); }',
+			output: 'for (const [key, value] of Object.entries(object)) { consume(key, value); }',
+			errors: [{messageId: 'clone-array'}],
 		},
 	],
 });

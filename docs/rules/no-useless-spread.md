@@ -11,7 +11,9 @@
 
 Removing unnecessary spread avoids redundant copying and conversion, and makes it clear when an array, object, or iterable can be used directly.
 
-Removing an iterable-to-array conversion is autofixed, except in `for…of` and `yield*`, where it is offered as a suggestion: a loop body can change the collection while it is iterated, and `yield*` forwards `next()` and `return()` to the iterable. The autofix can change when an iterator that changes entries after yielding them is read, and an iterator error in `Promise.*()` becomes a rejection instead of a synchronous throw.
+The rule allows snapshots in `for…of`, `for await…of`, and `yield*` because the loop body or generator caller can change the collection between values. It still checks for redundant copies of fresh arrays, such as `[...Object.entries(object)]`.
+
+Removing an iterable-to-array conversion in a built-in call can change when entries are read. In `Promise.*()`, an iterator error becomes a rejection instead of a synchronous throw.
 
 Spreading `array.copyWithin(…)` is a real copy because `copyWithin()` mutates and returns the original array.
 
@@ -26,7 +28,7 @@ Object literals containing `super` are ignored because flattening their methods 
   - Spread an iterable as the only argument to a collection constructor that accepts a single iterable argument
   - Use spread syntax to clone an array created inline
 
-- The following builtins accept an iterable, so it's unnecessary to convert the iterable to an array:
+- The following built-ins accept an iterable, so it's unnecessary to convert the iterable to an array:
 
   - `Map` constructor
   - `WeakMap` constructor
@@ -38,10 +40,6 @@ Object literals containing `super` are ignored because flattening their methods 
   - `Object.fromEntries(…)`
 
   A `TypedArray` constructor is not included, since it also accepts a primitive, an array-like, or an `ArrayBuffer`. For example, `new Uint8Array([...'ab'])` has a length of 2, but `new Uint8Array('ab')` has a length of 0.
-
-- `for…of` loop can iterate over any iterable object not just arrays, so it's unnecessary to convert the iterable to an array.
-
-- `yield*` can delegate to another iterable, so it's unnecessary to convert the iterable to an array.
 
 ## Examples
 
@@ -111,22 +109,9 @@ const results = await Promise.all(iterable);
 ```
 
 ```js
-// ❌
-for (const foo of [...set]);
-
-// 💡
-for (const foo of set);
-```
-
-```js
-// ❌
-function * foo() {
-	yield * [...anotherGenerator()];
-}
-
-// 💡
-function * foo() {
-	yield * anotherGenerator();
+// ✅ Listeners added during dispatch should not receive this event.
+for (const listener of [...listeners]) {
+	listener(event);
 }
 ```
 
