@@ -207,6 +207,30 @@ test({
 		},
 	],
 	invalid: [
+		...[
+			['type Root = Document | DocumentFragment; declare const root: Root; root', 'a b'],
+			['const root = node.getRootNode() as Element; root', ':scope a b'],
+			['const root: HTMLDivElement = view.shadowRoot; root', ':scope a b'],
+			['const root: HTMLElement | ShadowRoot = view.shadowRoot; root', ':scope a b'],
+			['const root = node.getRootNode() as ParentNode; root', 'a b'],
+			['declare const template: HTMLTemplateElement; template.content', 'a b', typeAwareOptions],
+			['declare const view: {shadowRoot: HTMLElement}; view.shadowRoot', ':scope a b', typeAwareOptions],
+			['declare const view: {shadowRoot: ShadowRoot | Element}; view.shadowRoot', ':scope a b', typeAwareOptions],
+		].map(([receiver, selector, options]) => ({
+			...options,
+			code: `${receiver}.querySelector("a").querySelector("b");`,
+			errors: [{
+				messageId: 'merge-query-selector',
+				suggestions: [{messageId: 'suggestion-merge-query-selector', output: `${receiver}.querySelector("${selector}");`}],
+			}],
+		})),
+		{
+			code: 'this.shadowRoot!.querySelector(`a`).querySelector("b");',
+			errors: [{
+				messageId: 'merge-query-selector',
+				suggestions: [{messageId: 'suggestion-merge-query-selector', output: 'this.shadowRoot!.querySelector(\'a b\');'}],
+			}],
+		},
 		{
 			code: 'import type {Element as DOMElement} from "./test/fixtures/better-dom-traversing/receivers.js"; declare const element: DOMElement; element.children[1];',
 			errors: [{messageId: 'query-selector'}],
@@ -277,6 +301,12 @@ test({
 test({
 	valid: [],
 	invalid: [
+		['this.shadowRoot.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.querySelector("#toolbar .button");'],
+		['const root = this.shadowRoot; root.querySelector("a").querySelector("b");', 'const root = this.shadowRoot; root.querySelector("a b");'],
+		['let root = this.shadowRoot; root = element; root.querySelector("a").querySelector("b");', 'let root = this.shadowRoot; root = element; root.querySelector(":scope a b");'],
+		['document.createDocumentFragment().querySelector("a").querySelector("b");', 'document.createDocumentFragment().querySelector("a b");'],
+		['iframe.contentDocument.querySelector("html").querySelector("body");', 'iframe.contentDocument.querySelector("html body");'],
+		['this.shadowRoot.host.querySelector("#toolbar").querySelector(".button");', 'this.shadowRoot.host.querySelector(":scope #toolbar .button");'],
 		['({element}.element.querySelector("a")).querySelector("b");', '({element}.element).querySelector(":scope a b");'],
 		['const result = ({element}.element.querySelector("a")).querySelector("b");', 'const result = {element}.element.querySelector(":scope a b");'],
 		['const read = () => ({element}.element.querySelector("a")).querySelector("b");', 'const read = () => ({element}.element).querySelector(":scope a b");'],
