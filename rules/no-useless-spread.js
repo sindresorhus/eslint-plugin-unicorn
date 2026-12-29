@@ -14,6 +14,7 @@ import {
 	getNegatedExpressionText,
 	getIndentUnit,
 	getLinebreak,
+	hasJSDocumentTypeCast,
 	hasMultilineToken,
 	hasPossibleSideEffect,
 	reindentText,
@@ -419,7 +420,8 @@ const create = context => {
 
 	// Useless spread in list
 	context.on(['ArrayExpression', 'ObjectExpression'], node => {
-		if (!isSpreadInList(node)) {
+		// Inlining removes the parentheses that a JSDoc cast applies to.
+		if (!isSpreadInList(node) || hasJSDocumentTypeCast(node, context)) {
 			return;
 		}
 

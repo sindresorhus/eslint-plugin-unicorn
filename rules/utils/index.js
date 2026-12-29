@@ -218,6 +218,7 @@ export {
 	hasFunctionJSDocumentComment,
 	hasJSDocumentExpressionComment,
 	hasJSDocumentExpressionType,
+	hasJSDocumentTypeCast,
 	hasLeadingJSDocumentComment,
 	hasLeadingJSDocumentType,
 } from './jsdoc-type.js';

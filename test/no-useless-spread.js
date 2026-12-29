@@ -510,7 +510,11 @@ test.snapshot({
 });
 
 test({
-	valid: [],
+	valid: [
+		'const coordinates = [2, 5]; Math.atan2(.../** @type {[number, number]} */ ([...coordinates]));',
+		'const options = {.../** @type {{kind: "ready"}} */ ({kind: "ready"})};',
+		'const labels = [.../** @type {"ready"[]} */ (["ready"])];',
+	],
 	invalid: [
 		{
 			code: 'new Map(...[...Object.entries(record)])',
@@ -519,6 +523,11 @@ test({
 		{
 			code: 'send(...[...Object.entries(record)])',
 			output: 'send(...Object.entries(record))',
+			errors: [{messageId: 'spread-in-list'}],
+		},
+		{
+			code: 'send(.../** Keep this comment. */ ([...items]));',
+			output: 'send(/** Keep this comment. */ ...items);',
 			errors: [{messageId: 'spread-in-list'}],
 		},
 		{
