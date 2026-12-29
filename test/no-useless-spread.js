@@ -195,20 +195,19 @@ test({
 	invalid: [
 		...['return', 'throw'].map(keyword => ({
 			code: `function values(fallback) { ${keyword} [\n...Array.of(1)] || fallback; }`,
-			output: `function values(fallback) { ${keyword} ( \nArray.of(1) || fallback); }`,
+			output: `function values(fallback) { ${keyword} (\nArray.of(1)) || fallback; }`,
 			errors: [{messageId: 'clone-array'}],
 		})),
-		...[
-			'function* values() { yield [\n...Array.of(1)]; }',
-			'function* values() { yield [\n...Array.of(1)] || fallback; }',
-			'function* values() { yield [/* keep\n*/ ...Array.of(1)]; }',
-		].map(code => ({code, errors: [{messageId: 'clone-array'}]})),
 		{
 			code: 'function* values() { yield [\n...Array.of(1)] as number[]; }',
+			output: 'function* values() { yield (\nArray.of(1)) as number[]; }',
 			languageOptions: {parser: parsers.typescript},
 			errors: [{messageId: 'clone-array'}],
 		},
 		...[
+			['yield [\n...Array.of(1)]', 'yield (\nArray.of(1))'],
+			['yield [\n...Array.of(1)] || fallback', 'yield (\nArray.of(1)) || fallback'],
+			['yield [/* keep\n*/ ...Array.of(1)]', 'yield (/* keep\n*/ Array.of(1))'],
 			['yield ([\n...Array.of(1)])', 'yield (\nArray.of(1))'],
 			['yield [...Array.of(1)]', 'yield Array.of(1)'],
 		].map(([expression, replacement]) => ({
@@ -765,20 +764,41 @@ test.snapshot({
 });
 
 test({
-	valid: [],
-	invalid: [{
-		code: 'new Map([...Object.entries(object)])',
-		output: 'new Map(Object.entries(object))',
-		errors: [{messageId: 'iterable-to-array'}],
-	}],
+	valid: [
+		'const entries = /** @type {const} */ ([...Object.entries(object)]);',
+	],
+	invalid: [
+		{
+			code: 'new Map([...Object.entries(object)])',
+			output: 'new Map(Object.entries(object))',
+			errors: [{messageId: 'iterable-to-array'}],
+		},
+		{
+			code: '/** @type {string[]} */ const keys = ([...Object.keys(object)]);',
+			output: '/** @type {string[]} */ const keys = (Object.keys(object));',
+			errors: [{messageId: 'clone-array'}],
+		},
+	],
 });
 
 test.typescript({
 	valid: [
 		'for (const key of [...Object.keys(object)] as const) { consume(key); }',
 		'const entries = <const>[...Object.entries(object)];',
+		'const defaults = {entries: [...Object.entries(object)]} as const;',
+		'const keys = [\n\t...Object.keys(object),\n] satisfies string[];',
 	],
 	invalid: [
+		{
+			code: 'function entries() { return [\n\t...Object.entries(object), // Keep\n] as [string, number][]; }',
+			output: 'function entries() { return (\n\tObject.entries(object) // Keep\n) as [string, number][]; }',
+			errors: [{messageId: 'clone-array'}],
+		},
+		{
+			code: 'const count = [...(Object.entries(object))\n]!.length;',
+			output: 'const count = ((Object.entries(object))\n)!.length;',
+			errors: [{messageId: 'clone-array'}],
+		},
 		{
 			code: 'for (const foo of[...Object.keys(object)]);',
 			output: 'for (const foo of Object.keys(object));',

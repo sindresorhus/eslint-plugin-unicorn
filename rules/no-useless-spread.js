@@ -1,6 +1,6 @@
 import {getPropertyName, isCommaToken} from '@eslint-community/eslint-utils';
 import typedArray from './shared/typed-array.js';
-import {removeParentheses, fixSpaceAroundKeyword, addParenthesesToReturnOrThrowExpression} from './fix/index.js';
+import {removeParentheses, fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	isArray,
 	isKnownNonArray,
@@ -14,11 +14,13 @@ import {
 	getNegatedExpressionText,
 	getIndentUnit,
 	getLinebreak,
+	hasJSDocumentExpressionComment,
 	hasMultilineToken,
 	hasPossibleSideEffect,
 	reindentText,
 	isStrongPrecedenceNode,
-	isTypeScriptConstAssertion,
+	isInTypeScriptLiteralContext,
+	isTypeScriptExpressionWrapper,
 	shouldAddParenthesesToExpressionStart,
 	unwrapTypeScriptExpression,
 	containsNode,
@@ -29,7 +31,6 @@ import {
 	isCallOrNewExpression,
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
-	isReturnOrThrowStatement,
 	getStaticStringValue,
 } from './ast/index.js';
 
@@ -126,70 +127,50 @@ function * unwrapSingleArraySpread(fixer, arrayExpression, context) {
 		spreadToken,
 		thirdToken,
 	] = sourceCode.getFirstTokens(arrayExpression, 3);
-	const keywordParent = getUnparenthesizedKeywordArgumentParent(arrayExpression, context);
-
-	if (
-		keywordParent?.type === 'YieldExpression'
-		&& !isOnSameLine(openingBracketToken, thirdToken, context)
-	) {
-		return;
-	}
-
-	// `[...value]`
-	//  ^
-	yield fixer.remove(openingBracketToken);
 
 	// Removing the brackets drops the array-literal grouping, so a low-precedence spread argument such as `await x` or `a || b` needs its own parentheses.
 	const {argument} = arrayExpression.elements[0];
-	const shouldAddParentheses
+	const needsGroupingForPrecedence
 		= !isParenthesized(argument, context)
 			&& (
 				isInUnparenthesizedNewExpressionCallee(arrayExpression, context)
 				|| shouldAddParenthesesToExpressionStart(argument, context, arrayExpression)
 				|| (!isStrongPrecedenceNode(argument) && !isStrongPrecedenceNode(unwrapTypeScriptExpression(argument)))
 			);
-	if (shouldAddParentheses) {
-		yield fixer.insertTextAfter(openingBracketToken, '(');
+
+	/*
+	Keep line breaks inside parentheses after `return`, `throw`, or `yield`, and before TypeScript's `as` or `!`.
+
+	```js
+	function entries(object) {
+		return [
+			...Object.entries(object),
+		];
 	}
+	```
+	*/
+	const shouldAddParentheses = needsGroupingForPrecedence
+		|| (!isOnSameLine(openingBracketToken, thirdToken, context) && Boolean(getUnparenthesizedKeywordArgumentParent(arrayExpression, context)))
+		|| (isTypeScriptExpressionWrapper(arrayExpression.parent) && sourceCode.getLoc(argument).end.line !== sourceCode.getLoc(arrayExpression).end.line);
+
+	// `[...value]`
+	//  ^
+	yield fixer.replaceText(openingBracketToken, shouldAddParentheses ? '(' : '');
 
 	// `[...value]`
 	//   ^^^
 	yield fixer.remove(spreadToken);
 
-	const [
-		commaToken,
-		closingBracketToken,
-	] = sourceCode.getLastTokens(arrayExpression, 2);
+	const {closingToken, trailingCommaToken} = getListEndTokens(arrayExpression, context);
 
 	// `[...value]`
 	//           ^
-	yield fixer.remove(closingBracketToken);
-
-	if (shouldAddParentheses) {
-		yield fixer.insertTextBefore(closingBracketToken, ')');
-	}
+	yield fixer.replaceText(closingToken, shouldAddParentheses ? ')' : '');
 
 	// `[...value,]`
 	//           ^
-	if (isCommaToken(commaToken)) {
-		yield fixer.remove(commaToken);
-	}
-
-	/*
-	```js
-	function foo() {
-		return [
-			...value,
-		];
-	}
-	```
-	*/
-	if (
-		isReturnOrThrowStatement(keywordParent)
-		&& !isOnSameLine(openingBracketToken, thirdToken, context)
-	) {
-		yield addParenthesesToReturnOrThrowExpression(fixer, keywordParent, context);
-		return;
+	if (trailingCommaToken) {
+		yield fixer.remove(trailingCommaToken);
 	}
 
 	yield fixSpaceAroundKeyword(fixer, arrayExpression, context);
@@ -620,8 +601,12 @@ const create = context => {
 	});
 
 	context.on('ArrayExpression', arrayExpression => {
-		// TypeScript allows `as const` on the array literal but rejects it on the underlying call.
-		if (!isSingleArraySpread(arrayExpression) || isTypeScriptConstAssertion(arrayExpression.parent)) {
+		// A const assertion can require an array literal or make a nested array readonly.
+		if (
+			!isSingleArraySpread(arrayExpression)
+			|| isInTypeScriptLiteralContext(arrayExpression)
+			|| hasJSDocumentExpressionComment(arrayExpression, context)
+		) {
 			return;
 		}
 
