@@ -187,8 +187,9 @@ function * unwrapSingleArraySpread(fixer, arrayExpression, context) {
 	yield fixSpaceAroundKeyword(fixer, arrayExpression, context);
 }
 
-// Only check conversions passed to built-ins that consume the iterable immediately.
-// In `for…of`, `for await…of`, and `yield*`, the loop body or generator caller can change the source between values.
+// Limit this check to built-ins that consume the iterable immediately, such as `new Set(items)`.
+// Keep snapshots in `for…of` and `for await…of` because callbacks can mutate the source between iterations.
+// Replacing `yield* [...items]` with `yield* items` would forward `next()` and `return()` to the source iterator and expose its return value.
 function getIterableConsumerDescription(arrayExpression) {
 	const {parent} = arrayExpression;
 	if (!isCallOrNewExpression(parent, {argumentsLength: 1}) || parent.arguments[0] !== arrayExpression) {
@@ -611,7 +612,7 @@ const create = context => {
 			};
 		}
 
-		// An array created inline is already a snapshot, even in a loop or `yield*`.
+		// A fresh array like `Object.entries(record)` is already a snapshot, so copying it again is redundant even in a loop or `yield*`.
 		const node = arrayExpression.elements[0].argument;
 		const knownArrayClone = isKnownArrayMethodClone(node, context);
 		if (!knownArrayClone && !isHeuristicArrayClone(node, context)) {
