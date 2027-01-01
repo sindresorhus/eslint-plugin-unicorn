@@ -1,10 +1,12 @@
 import {
 	isCallExpression,
+	isNumericLiteral,
 	getStaticStringValue,
 } from './ast/index.js';
 import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	needsSemicolon,
+	isLegacyOctal,
 	isParenthesized,
 } from './utils/index.js';
 
@@ -16,7 +18,7 @@ const messages = {
 };
 
 const canUseLiteralText = (text, bigint) => {
-	const normalized = text.replaceAll('_', '').toLowerCase();
+	const normalized = text.toLowerCase();
 
 	// Keep prefixed literals with canonical digits, such as `0b1`, `0o7`, and `0xf`.
 	for (const {prefix, base} of [
@@ -64,7 +66,14 @@ function getReplacement(valueNode) {
 		}
 	}
 
-	const {value, raw} = valueNode;
+	if (!isNumericLiteral(valueNode)) {
+		return;
+	}
+
+	// Espree can round large prefixed numbers while reading individual digits. Keep the parser's value for legacy octal literals because `Number('0777')` reads them as decimal.
+	const {raw} = valueNode;
+	const digits = raw.replaceAll('_', '');
+	const value = isLegacyOctal(valueNode) ? valueNode.value : Number(digits);
 
 	// Intentionally `Number.isInteger`, not `Number.isSafeInteger`: large integers beyond the safe range are exactly what bigint literals are for.
 	// eslint-disable-next-line unicorn/prefer-number-is-safe-integer
@@ -76,7 +85,7 @@ function getReplacement(valueNode) {
 	let bigint = BigInt(value);
 
 	let text;
-	if (canUseLiteralText(raw, bigint)) {
+	if (canUseLiteralText(digits, bigint)) {
 		text = `${raw}n`;
 	} else {
 		text = `${bigint}n`;

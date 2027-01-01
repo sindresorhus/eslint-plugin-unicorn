@@ -182,6 +182,8 @@ test({
 			// The shortest decimal representation of the number hides the rounding.
 			['BigInt(1000000000000000100);', '1000000000000000128n;'],
 			['BigInt(-1_000_000_000_000_000_100);', '(-1000000000000000128n);'],
+			// Parsing one digit at a time can round twice.
+			['BigInt(0x1000_0000_0000_0081);', '1152921504606847232n;'],
 			// `String(1e+21)` is also `1e+21`, but `1e+21n` is not a bigint literal.
 			['BigInt(1e+21)in ids;', '1000000000000000000000n in ids;'],
 		].map(([code, output]) => ({
