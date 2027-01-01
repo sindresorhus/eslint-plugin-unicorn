@@ -9,13 +9,11 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-When you create a variable and immediately mutate it, you should instead include those changes in the initial value.
+The rule checks for mutations that can be included in the initial value.
 
-- Assign an array literal to a variable and immediately mutate it with `Array#{push,unshift}(…)`.
-- Assign an object literal to a variable and immediately add or overwrite a property.
-- Assign an object literal to a variable and immediately mutate it with `Object.assign(…)`.
-- Create a `Set` or `WeakSet` without an iterable or from an array literal and immediately add an element with `.add(…)`.
-- Create a `Map` or `WeakMap` without an iterable or from an array literal and immediately set a key with `.set(…, …)`.
+- `.push()` or `.unshift()` immediately after an array literal.
+- Property assignment or `Object.assign()` immediately after an object literal.
+- `.add()` on a new `Set` or `WeakSet`, or `.set()` on a new `Map` or `WeakMap`. The collection must be created without an iterable or from an array literal.
 
 ## Examples
 
@@ -112,7 +110,7 @@ const weakMap = new WeakMap([
 
 ## Overwriting a property
 
-When an assignment or `Object.assign()` overwrites one property, the rule can update its value in place to preserve property order.
+The rule can replace a value in place to preserve property order.
 
 ```js
 // ❌
@@ -123,13 +121,12 @@ object.foo = 3;
 const object = {foo: 3, bar: 2};
 ```
 
-Both keys must be plain names or literals. A later spread or dynamic key in the original object prevents this fix. For `Object.assign()`, the call must have one source with one property.
+Both keys must be plain names or literals, with no later spread or dynamic key in the original object. `Object.assign()` requires one source with one property.
 
-In JavaScript, the original value must be a literal and the replacement must be a literal or an identifier.
+- In JavaScript, the rule can replace a literal with another literal or an identifier.
+- In TypeScript files or with the TypeScript parser, the declaration must be unannotated and both values must be literals of the same type (`string`, `number`, or `bigint`).
 
-In TypeScript files or with the TypeScript parser, the rule only replaces values in variable declarations without a type annotation. Both values must be literals of the same type (`string`, `number`, or `bigint`). This avoids losing type narrowing from the assignment. The rule also skips merges when it cannot rule out a duplicate computed key.
-
-The rule reports the mutation without a fix or suggestion if merging would duplicate a statically known key or remove a comment. It also skips edits for `__proto__` keys and when the object literal or the `Object.assign()` source has a getter or setter.
+The rule offers no fix or suggestion for `__proto__` keys, getters, setters, or merges that would duplicate a known key or remove a comment.
 
 ## Consecutive initialization
 
