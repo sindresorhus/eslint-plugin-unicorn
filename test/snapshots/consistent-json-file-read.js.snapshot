@@ -989,6 +989,26 @@ Message:
 
 `;
 
+exports[`consistent-json-file-read > invalid(28): const raw = fs.readFileSync(file);\nexport const data = JSON.parse(raw); 1`] = `
+
+  1 | const raw = fs.readFileSync(file);
+  2 | export const data = JSON.parse(raw);
+
+`;
+
+exports[`consistent-json-file-read > invalid(28): const raw = fs.readFileSync(file);\nexport const data = JSON.parse(raw); 2`] = `
+
+Message:
+> 1 | const raw = fs.readFileSync(file);
+    |             ^^^^^^^^^^^^^^^^^^^^^ Prefer reading the JSON file as a string.
+  2 | export const data = JSON.parse(raw);
+
+Output:
+  1 | const raw = fs.readFileSync(file, 'utf8');
+  2 | export const data = JSON.parse(raw);
+
+`;
+
 exports[`consistent-json-file-read > invalid(3): JSON.parse(await fs.readFile(file, \"UTF-8\")); 1`] = `
 
 Options:
