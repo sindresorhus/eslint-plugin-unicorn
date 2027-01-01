@@ -1,17 +1,12 @@
 import {
-	isEmptyObjectExpression,
-	isNullLiteral,
-	isUndefined,
-} from './ast/index.js';
-import {
 	getConditionalExpressionChildText,
 	getLogicalExpressionChildText,
 	getNegatedExpressionText,
 	getParenthesizedRange,
 	isGlobalBooleanCall,
-	isGlobalIdentifier,
 	wouldRemoveComments,
 } from './utils/index.js';
+import {getConditionalSpreadParts} from './shared/conditional-object-spread.js';
 import {getNullishTest, isSameNode} from './shared/nullish-check.js';
 
 const STYLE_LOGICAL = 'logical';
@@ -23,12 +18,6 @@ const messages = {
 	[MESSAGE_ID]: 'Prefer {{expectedStyle}} conditional object spreads.',
 	[MESSAGE_ID_BOOLEAN_CAST]: 'Unnecessary boolean cast. A falsy value spreads nothing.',
 };
-
-// `{...{}}`, `{...undefined}`, and `{...null}` all spread nothing.
-const isEmptySpreadBranch = (node, context) =>
-	isEmptyObjectExpression(node)
-	|| (isUndefined(node) && isGlobalIdentifier(node, context))
-	|| isNullLiteral(node);
 
 const isObjectSpreadArgument = node => (
 	node.parent.type === 'SpreadElement'
@@ -54,42 +43,39 @@ function getNegatedTestText(test, context) {
 }
 
 function getConditionalExpressionProblem(conditionalExpression, context) {
-	const {test, consequent, alternate} = conditionalExpression;
-	const isAlternateEmpty = isEmptySpreadBranch(alternate, context);
-	const isConsequentEmpty = isEmptySpreadBranch(consequent, context);
-
-	if (isAlternateEmpty === isConsequentEmpty) {
+	const parts = getConditionalSpreadParts(conditionalExpression, context);
+	if (!parts) {
 		return;
 	}
 
-	const keptBranch = isAlternateEmpty ? consequent : alternate;
+	const {test, value: keptBranch, negated} = parts;
 	const nullishTest = getNullishTest(test, context);
 
 	if (
 		(
-			isAlternateEmpty
-				? isSameNode(test, keptBranch, context)
-				: (
+			negated
+				? (
 					test.type === 'UnaryExpression'
 					&& test.operator === '!'
 					&& test.prefix
 					&& isSameNode(test.argument, keptBranch, context)
 				)
+				: isSameNode(test, keptBranch, context)
 		)
 		|| (
 			nullishTest
-			&& (nullishTest.isTrueWhenNullish ? !isAlternateEmpty : isAlternateEmpty)
+			&& nullishTest.isTrueWhenNullish === negated
 			&& isSameNode(nullishTest.reference, keptBranch, context)
 		)
 	) {
 		return;
 	}
 
-	const testText = isAlternateEmpty
-		? getLogicalOperandText(test, 'left', context)
-		: getNegatedTestText(test, context);
+	const testText = negated
+		? getNegatedTestText(test, context)
+		: getLogicalOperandText(test, 'left', context);
 	const keptBranchText = getLogicalOperandText(keptBranch, 'right', context);
-	const preservedTest = !isAlternateEmpty && test.type === 'UnaryExpression' && test.operator === '!' && test.prefix
+	const preservedTest = negated && test.type === 'UnaryExpression' && test.operator === '!' && test.prefix
 		? test.argument
 		: test;
 
@@ -113,10 +99,7 @@ function getConditionalExpressionProblem(conditionalExpression, context) {
 }
 
 function getLogicalExpressionProblem(logicalExpression, context) {
-	if (
-		logicalExpression.operator !== '&&'
-		|| isEmptySpreadBranch(logicalExpression.right, context)
-	) {
+	if (!getConditionalSpreadParts(logicalExpression, context)) {
 		return;
 	}
 

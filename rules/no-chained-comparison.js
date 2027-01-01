@@ -5,6 +5,7 @@ import {
 	getParenthesizedText,
 	isParenthesized,
 	isBoolean,
+	hasBooleanType,
 	shouldAddParenthesesToExpressionStart,
 	wouldRemoveComments,
 } from './utils/index.js';
@@ -60,7 +61,7 @@ const create = context => {
 		// boolean comparison, not a chained comparison.
 		if (
 			equalityOperators.has(node.operator)
-			&& isBoolean(sibling, context)
+			&& (isBoolean(sibling, context) || hasBooleanType(sibling, context))
 		) {
 			return;
 		}

@@ -1,22 +1,26 @@
 import {getPropertyName, hasSideEffect} from '@eslint-community/eslint-utils';
-import {getStaticStringValue, isFunction} from '../ast/index.js';
+import {getStaticStringValue, isFunction, isStringLiteral} from '../ast/index.js';
 import {
 	containsNode,
+	escapeString,
 	getConditionalExpressionChildText,
+	getEvaluatedChildNodes,
 	getParenthesizedText,
-	getTokenStore,
-	getVisitorChildNodes,
+	getPrimitiveLiteralValue,
 	hasOptionalChainElement,
+	hasPossibleSideEffect,
 	hasSameTypeArguments,
 	hasTypeArguments,
 	isConstEnumReference,
 	isParenthesized,
-	isSameTokens,
+	isSameExpression,
+	isSameReference,
 	isTypeScriptFile,
 	isValueNotUsable,
 	unwrapTypeScriptExpression,
 	withTypeInformation,
 } from '../utils/index.js';
+import {getJsxStringValue} from './numeric-character-references.js';
 
 const safeSharedExpressionTypes = new Set([
 	'Identifier',
@@ -24,46 +28,6 @@ const safeSharedExpressionTypes = new Set([
 	'Super',
 	'ThisExpression',
 ]);
-
-function getExpressionTokens(node, context) {
-	// JSX text entities and literal whitespace can produce different rendered text even when their decoded token values match.
-	const tokens = getTokenStore(context, node).getTokens(node).map(token => token.type === 'JSXText'
-		? {...token, value: context.sourceCode.getText(token)}
-		: token);
-	if (node.type === 'ObjectExpression' && tokens.at(-2)?.value === ',') {
-		return [...tokens.slice(0, -2), tokens.at(-1)];
-	}
-
-	return tokens;
-}
-
-function isSameExpression(left, right, context) {
-	const leftStringValue = getStaticStringValue(left);
-	if (leftStringValue !== undefined) {
-		return leftStringValue === getStaticStringValue(right);
-	}
-
-	const {sourceCode} = context;
-	if (sourceCode.getText(left) === sourceCode.getText(right)) {
-		return true;
-	}
-
-	if (
-		left.type === 'MemberExpression'
-		&& right.type === 'MemberExpression'
-		&& left.computed === right.computed
-		&& left.optional === right.optional
-		&& isSameExpression(left.property, right.property, context)
-	) {
-		return isSameExpression(left.object, right.object, context);
-	}
-
-	const isFunctionOrClass = node => isFunction(node) || node.type === 'ClassExpression';
-	// Line breaks can change behavior inside statement bodies through automatic semicolon insertion.
-	return isSameTokens(getExpressionTokens(left, context), getExpressionTokens(right, context))
-		&& !containsNode(left, context, isFunctionOrClass)
-		&& !containsNode(right, context, isFunctionOrClass);
-}
 
 function isSafeSharedExpression(node) {
 	return safeSharedExpressionTypes.has(node.type) || getStaticStringValue(node) !== undefined;
@@ -114,8 +78,9 @@ function hasSameStaticPropertyWithDifferentObject(left, right, context) {
 	if (
 		left.type !== 'MemberExpression'
 		|| right.type !== 'MemberExpression'
-		|| hasOptionalChainElement(left)
-		|| hasOptionalChainElement(right)
+		// Only an optional final access still short-circuits after the receiver moves into the ternary.
+		|| (!left.optional && hasOptionalChainElement(left.object))
+		|| (!right.optional && hasOptionalChainElement(right.object))
 		|| left.object.type === 'Super'
 		|| right.object.type === 'Super'
 		// Wrapping either object in a ternary breaks `const enum` access (TS2475).
@@ -140,7 +105,7 @@ function hasMinimalCalleeDifference(left, right, context, {checkVaryingBase, che
 		|| (checkVaryingBase && hasSameStaticPropertyWithDifferentObject(left, right, context));
 }
 
-function getMinimalDifferentItemIndex(leftItems, rightItems, context) {
+function getMinimalDifferentItemIndex(leftItems, rightItems, context, isSameItem = isSameExpression) {
 	if (leftItems.length !== rightItems.length) {
 		return;
 	}
@@ -150,7 +115,7 @@ function getMinimalDifferentItemIndex(leftItems, rightItems, context) {
 	for (const [index, leftItem] of leftItems.entries()) {
 		const rightItem = rightItems[index];
 
-		if (isSameExpression(leftItem, rightItem, context)) {
+		if (isSameItem(leftItem, rightItem, context)) {
 			continue;
 		}
 
@@ -232,24 +197,33 @@ function isMinimalCallExpression(left, right, context, options) {
 	if (
 		left.type !== 'CallExpression'
 		|| right.type !== 'CallExpression'
-		|| hasOptionalChainElement(left)
-		|| hasOptionalChainElement(right)
-		|| left.arguments.some(argument => argument.type === 'SpreadElement')
-		|| right.arguments.some(argument => argument.type === 'SpreadElement')
+		|| left.optional !== right.optional
 	) {
 		return false;
 	}
 
-	if (
-		isSameExpression(left.callee, right.callee, context)
-		&& isSafeSharedAccess(left.callee)
-		&& getMinimalDifferentItemIndex(left.arguments, right.arguments, context) !== undefined
-	) {
-		return true;
+	if (isSameExpression(left.callee, right.callee, context)) {
+		return !left.optional
+			&& !hasOptionalChainElement(left.callee)
+			&& !hasOptionalChainElement(right.callee)
+			&& isSafeSharedAccess(left.callee)
+			&& left.arguments.every(argument => argument.type !== 'SpreadElement')
+			&& right.arguments.every(argument => argument.type !== 'SpreadElement')
+			&& getMinimalDifferentItemIndex(left.arguments, right.arguments, context) !== undefined;
 	}
 
-	return hasSameItems(left.arguments, right.arguments, context)
-		&& hasMinimalCalleeDifference(left.callee, right.callee, context, options);
+	if (!hasSameItems(left.arguments, right.arguments, context)) {
+		return false;
+	}
+
+	if (left.optional) {
+		// Both branches are chains, so compare the receiver access separately from the call.
+		return options.checkVaryingBase
+			&& left.callee.optional === right.callee.optional
+			&& hasSameStaticPropertyWithDifferentObject(left.callee, right.callee, context);
+	}
+
+	return hasMinimalCalleeDifference(left.callee, right.callee, context, options);
 }
 
 function isPrivateBrandCheck(node) {
@@ -305,20 +279,222 @@ function isMinimalMemberExpression(left, right, context, {checkVaryingBase, chec
 		|| (checkVaryingBase && hasSameStaticPropertyWithDifferentObject(left, right, context));
 }
 
-/**
-Return whether the expressions share a supported shape with one varying part.
-*/
-export function isMinimalTernary(consequent, alternate, context, options) {
-	if (consequent.type !== alternate.type) {
-		return false;
+function getJsxValue(part) {
+	const value = part.type === 'JSXAttribute' ? part.value : part;
+	return value?.type === 'JSXExpressionContainer' ? value.expression : value;
+}
+
+function isJsxString(value) {
+	return value.type === 'JSXText' || (value.type === 'Literal' && value.parent.type === 'JSXAttribute');
+}
+
+function getJsxLiteralValue(value, context) {
+	// A shorthand attribute means true.
+	if (!value) {
+		return true;
 	}
 
-	return isMinimalCallExpression(consequent, alternate, context, options)
+	if (isJsxString(value)) {
+		return getJsxStringValue(value, context);
+	}
+
+	return value.type === 'Literal' ? getPrimitiveLiteralValue(value) : getStaticStringValue(value);
+}
+
+function isSameJsxPart(left, right, context) {
+	const first = getJsxValue(left);
+	const second = getJsxValue(right);
+	const firstLiteral = getJsxLiteralValue(first, context);
+	const secondLiteral = getJsxLiteralValue(second, context);
+	if (firstLiteral !== undefined || secondLiteral !== undefined) {
+		return Object.is(firstLiteral, secondLiteral);
+	}
+
+	// Compare raw JSX when whitespace normalization depends on the compiler.
+	return isJsxString(first) || isJsxString(second)
+		? isSameExpression(left, right, context)
+		: isSameExpression(first, second, context);
+}
+
+function getJsxChildren(element, context) {
+	return element.children.filter(child => {
+		// JSX discards comments and indentation between children. Keep inline spaces and character references.
+		if (child.type === 'JSXText') {
+			return !/^[\t ]*[\n\r][\t\n\r ]*$/u.test(context.sourceCode.getText(child));
+		}
+
+		return child.expression?.type !== 'JSXEmptyExpression';
+	});
+}
+
+function hasJsxText(value, context) {
+	if (value.type === 'JSXElement' || value.type === 'JSXFragment') {
+		return getJsxChildren(value, context).some(child => hasJsxText(getJsxValue(child), context));
+	}
+
+	return value.type === 'JSXText' || isStringLiteral(value) || value.type === 'TemplateLiteral';
+}
+
+function getAlignedJsxAttributes(attributes, otherAttributes) {
+	// Spreads can override earlier attributes, so their presence makes attribute order significant.
+	const hasSpread = attributes.some(attribute => attribute.type === 'JSXSpreadAttribute');
+	const byName = new Map(otherAttributes.map(attribute => [attribute.name?.name, attribute]));
+	const seen = new Set();
+	const aligned = [];
+	for (const [index, attribute] of attributes.entries()) {
+		const key = attribute.name?.name;
+		const other = hasSpread ? otherAttributes[index] : byName.get(key);
+		if (attribute.type !== other?.type) {
+			return;
+		}
+
+		if (attribute.type === 'JSXAttribute') {
+			if (!key || other.name.name !== key || seen.has(key) || key === '__proto__' || /^v[-A-Z]/u.test(key)) {
+				return;
+			}
+
+			seen.add(key);
+		}
+
+		aligned.push(other);
+	}
+
+	return aligned;
+}
+
+function getJsxDifference(left, right, context) {
+	const {openingElement: opening} = left;
+	const {openingElement: otherOpening} = right;
+	const {attributes, name} = opening;
+	const {attributes: otherAttributes} = otherOpening;
+	if (
+		!isSameExpression(name, otherOpening.name, context)
+		|| !hasSameTypeArguments(opening, otherOpening, context)
+		|| attributes.length !== otherAttributes.length
+	) {
+		return;
+	}
+
+	const aligned = getAlignedJsxAttributes(attributes, otherAttributes);
+	if (!aligned) {
+		return;
+	}
+
+	const parts = [...attributes, ...getJsxChildren(left, context)];
+	const otherParts = [...aligned, ...getJsxChildren(right, context)];
+	const index = getMinimalDifferentItemIndex(parts, otherParts, context, isSameJsxPart);
+	if (index === undefined) {
+		return;
+	}
+
+	const values = [getJsxValue(parts[index]), getJsxValue(otherParts[index])];
+	if (values.some(value => ['ConditionalExpression', 'JSXSpreadAttribute', 'JSXSpreadChild'].includes(value?.type))) {
+		return;
+	}
+
+	return {
+		parts,
+		otherParts,
+		index,
+		reordered: aligned.some((attribute, index) => attribute !== otherAttributes[index]),
+		// Translation macros may extract component text and placeholder names at build time.
+		componentText: index >= attributes.length
+			&& !(name.type === 'JSXIdentifier' && /^[a-z]/u.test(name.name))
+			&& (hasJsxText(left, context) || hasJsxText(right, context)),
+	};
+}
+
+function canMoveJsxPartBeforeCondition(part, context) {
+	const value = getJsxValue(part);
+	// Creating a callback does not evaluate its body.
+	return !value || isFunction(value) || (value.type !== 'JSXSpreadAttribute' && !hasPossibleSideEffect(value, context));
+}
+
+function getMinimalJsxText({parts, otherParts, index, reordered}, {condition, context, getText, conditionText, replace}) {
+	const part = parts[index];
+	// Reordered attributes can move across each other as well as across the condition.
+	const before = reordered ? [...parts, otherParts[index]] : parts.slice(0, index);
+	if (
+		hasPossibleSideEffect(condition, context)
+		|| before.some(node => !canMoveJsxPartBeforeCondition(node, context))
+		// The automatic JSX runtime evaluates the key after the other props.
+		|| part.name?.name === 'key'
+	) {
+		return;
+	}
+
+	const getValueText = node => {
+		const value = getJsxValue(node);
+		if (!value) {
+			return 'true';
+		}
+
+		if (isJsxString(value)) {
+			const decoded = getJsxStringValue(value, context);
+			return decoded === undefined ? undefined : escapeString(decoded);
+		}
+
+		return getText(value);
+	};
+
+	const consequent = getValueText(part);
+	const alternate = getValueText(otherParts[index]);
+	if (consequent === undefined || alternate === undefined) {
+		return;
+	}
+
+	const text = `{${conditionText} ? ${consequent} : ${alternate}}`;
+	if (part.type === 'JSXAttribute') {
+		return part.value ? replace(part.value, text) : replace(part, `${part.name.name}=${text}`);
+	}
+
+	return replace(part, text);
+}
+
+/**
+Get the matching branches when the expressions share a supported shape with one varying part.
+*/
+function getMinimalMatch(consequent, alternate, context, options) {
+	if (consequent.type !== alternate.type) {
+		return;
+	}
+
+	if (consequent.type === 'JSXElement') {
+		const jsx = getJsxDifference(consequent, alternate, context);
+		return jsx && {consequent, alternate, jsx};
+	}
+
+	if (
+		isMinimalCallExpression(consequent, alternate, context, options)
 		|| isMinimalBinaryExpression(consequent, alternate, context)
 		|| isMinimalMemberExpression(consequent, alternate, context, options)
 		|| isMinimalObjectExpression(consequent, alternate, context)
 		|| isMinimalArrayExpression(consequent, alternate, context)
-		|| isMinimalNewExpression(consequent, alternate, context);
+		|| isMinimalNewExpression(consequent, alternate, context)
+	) {
+		return {consequent, alternate};
+	}
+}
+
+/**
+Match the underlying expressions and determine whether the rule can autofix them.
+*/
+export function getMinimalTernary(consequent, alternate, context, options) {
+	const left = consequent.type === 'ChainExpression' ? consequent.expression : consequent;
+	const right = alternate.type === 'ChainExpression' ? alternate.expression : alternate;
+	const match = getMinimalMatch(left, right, context, options);
+	if (!match) {
+		return;
+	}
+
+	const typeSafety = getTypeSafetyToMinimize(match, context);
+	// Making a plain access optional can turn a thrown error into undefined.
+	const hasMixedAccess = consequent.type !== alternate.type;
+	return {
+		...match,
+		typeSafety,
+		canFix: !hasMixedAccess && !match.jsx?.componentText && (typeSafety ?? isSyntaxSafeToMinimize(match, context)),
+	};
 }
 
 // Only known expression forms may move before the condition, since `hasSideEffect` does not detect every implicit call.
@@ -427,16 +603,79 @@ function canMinimizeRestCall(consequent, alternate, resolvedSignature, {checker,
 	return true;
 }
 
+// Moving the property outside the condition can lose narrowing of the property itself.
+function hasPreservedPropertyTypes(left, right, context, checker) {
+	const {parserServices} = context.sourceCode;
+	const {noUncheckedIndexedAccess} = parserServices.program.getCompilerOptions();
+	return [left, right].every(member => {
+		const receiver = parserServices.getTypeAtLocation(member.object).getNonNullableType();
+		const propertyName = getStaticPropertyName(member, context);
+		const accessType = parserServices.getTypeAtLocation(member);
+
+		// Index signatures omit the undefined that noUncheckedIndexedAccess adds to reads.
+		if (noUncheckedIndexedAccess && !receiver.getProperty(propertyName) && !checker.isTypeAssignableTo(checker.getUndefinedType(), accessType)) {
+			return false;
+		}
+
+		const propertyType = checker.getTypeOfPropertyOfType(receiver, propertyName);
+		return !propertyType || checker.isTypeAssignableTo(propertyType, accessType);
+	});
+}
+
+function hasCompatibleJsxTypes({consequent, alternate, jsx}, {checker, context, areTypesCompatible, hasCompatibleExpressionTypes}) {
+	// Separate overloads and generic instantiations can accept each branch while rejecting their combined props.
+	const getAttributesType = node => checker.getContextualType(context.sourceCode.parserServices.esTreeNodeToTSNodeMap.get(node.openingElement).attributes);
+	const leftType = getAttributesType(consequent);
+	const rightType = getAttributesType(alternate);
+	if (leftType !== rightType && (!leftType || !rightType || !areTypesCompatible(leftType, rightType))) {
+		return false;
+	}
+
+	// A union of props can accept each branch separately but reject a union in one prop.
+	if (leftType?.isUnion() || rightType?.isUnion()) {
+		const [left, right] = [jsx.parts, jsx.otherParts].map(parts => getJsxLiteralValue(getJsxValue(parts[jsx.index]), context));
+		if (left === undefined || typeof left !== typeof right) {
+			return false;
+		}
+	}
+
+	return hasCompatibleExpressionTypes(consequent.openingElement.name, alternate.openingElement.name)
+		&& jsx.parts.every((part, index) => {
+			if (index === jsx.index) {
+				return true;
+			}
+
+			const left = getJsxValue(part);
+			const right = getJsxValue(jsx.otherParts[index]);
+			return !left || !right || hasCompatibleExpressionTypes(left, right);
+		});
+}
+
 /**
 Check whether factoring the branches preserves their types, or return undefined when type information is unavailable.
 */
-export function getTypeSafetyToMinimize(consequent, alternate, context) {
+function getTypeSafetyToMinimize(match, context) {
+	const {consequent, alternate} = match;
 	return withTypeInformation(consequent, context, ({type, checker}) => {
 		const {parserServices} = context.sourceCode;
 		const areTypesCompatible = (left, right) => checker.isTypeAssignableTo(left, right)
 			&& checker.isTypeAssignableTo(right, left);
+
+		// An optional receiver can narrow a shared argument in one branch while the condition narrows it in the other.
+		const isNarrowedReceiver = (branch, node) => branch.callee?.optional === true
+			&& containsNode(branch.callee, context, member =>
+				member.type === 'MemberExpression'
+				&& member.optional
+				&& isSameReference(member.object, node)
+				&& !checker.isTypeAssignableTo(parserServices.getTypeAtLocation(member.object), parserServices.getTypeAtLocation(node)),
+			);
+
 		const hasCompatibleExpressionTypes = (left, right) => {
-			if (!areTypesCompatible(parserServices.getTypeAtLocation(left), parserServices.getTypeAtLocation(right))) {
+			if (
+				isNarrowedReceiver(consequent, left)
+				|| isNarrowedReceiver(alternate, right)
+				|| !areTypesCompatible(parserServices.getTypeAtLocation(left), parserServices.getTypeAtLocation(right))
+			) {
 				return false;
 			}
 
@@ -444,17 +683,27 @@ export function getTypeSafetyToMinimize(consequent, alternate, context) {
 				return true;
 			}
 
-			const rightChildren = [...getVisitorChildNodes(right, context.sourceCode.visitorKeys)];
-			return [...getVisitorChildNodes(left, context.sourceCode.visitorKeys)].every((child, index) => hasCompatibleExpressionTypes(child, rightChildren[index]));
+			const rightChildren = [...getEvaluatedChildNodes(right, context.sourceCode.visitorKeys)];
+			return [...getEvaluatedChildNodes(left, context.sourceCode.visitorKeys)].every((child, index) => hasCompatibleExpressionTypes(child, rightChildren[index]));
 		};
 
-		const getExpressionParts = node => {
-			if (node.type === 'BinaryExpression') {
-				return [node.left, node.right];
-			}
+		if (match.jsx) {
+			return hasCompatibleJsxTypes(match, {
+				checker, context, areTypesCompatible, hasCompatibleExpressionTypes,
+			});
+		}
 
-			return node.type === 'MemberExpression' ? [node.object] : getExpressionItems(node);
-		};
+		const hasCompatibleMemberReceivers = (left, right) => left.type !== 'MemberExpression'
+			|| right.type !== 'MemberExpression'
+			|| (isSameExpression(left.object, right.object, context)
+				? hasCompatibleExpressionTypes(left.object, right.object)
+				: hasPreservedPropertyTypes(left, right, context, checker));
+
+		if (consequent.type === 'MemberExpression') {
+			return hasCompatibleMemberReceivers(consequent, alternate);
+		}
+
+		const getExpressionParts = node => node.type === 'BinaryExpression' ? [node.left, node.right] : getExpressionItems(node);
 
 		const alternateParts = getExpressionParts(alternate);
 		// Shared expressions leave the branches, including descendants that may require narrowing even when their result types match.
@@ -470,22 +719,17 @@ export function getTypeSafetyToMinimize(consequent, alternate, context) {
 			});
 		}
 
-		if (consequent.type === 'MemberExpression') {
-			return true;
-		}
-
-		const hasCompatibleMemberReceivers = (left, right) => left.type !== 'MemberExpression'
-			|| right.type !== 'MemberExpression'
-			|| !isSameExpression(left.object, right.object, context)
-			|| hasCompatibleExpressionTypes(left.object, right.object);
-
+		// Optional chaining can add undefined to the method or its result.
+		const getComparableType = type => consequent.parent.type === 'ChainExpression' || alternate.parent.type === 'ChainExpression'
+			? type.getNonNullableType()
+			: type;
 		const alternateType = parserServices.getTypeAtLocation(alternate);
 		// Combining distinct branch types can lose discriminant correlations and generic or tuple inference.
-		if (!areTypesCompatible(type, alternateType)) {
+		if (!areTypesCompatible(getComparableType(type), getComparableType(alternateType))) {
 			return false;
 		}
 
-		if (consequent.type === 'CallExpression' || consequent.type === 'NewExpression') {
+		if (['CallExpression', 'NewExpression'].includes(consequent.type)) {
 			if (!hasCompatibleMemberReceivers(consequent.callee, alternate.callee)) {
 				return false;
 			}
@@ -504,7 +748,7 @@ export function getTypeSafetyToMinimize(consequent, alternate, context) {
 			if (!isSameExpression(consequent.callee, alternate.callee, context)) {
 				const consequentCalleeType = parserServices.getTypeAtLocation(consequent.callee);
 				const alternateCalleeType = parserServices.getTypeAtLocation(alternate.callee);
-				return areTypesCompatible(consequentCalleeType, alternateCalleeType);
+				return areTypesCompatible(getComparableType(consequentCalleeType), getComparableType(alternateCalleeType));
 			}
 
 			// Separate overloads or generic instantiations can accept each branch while rejecting their combined arguments.
@@ -537,32 +781,31 @@ export function getTypeSafetyToMinimize(consequent, alternate, context) {
 /**
 Check whether factoring the branches is safe without type information.
 */
-export function isSyntaxSafeToMinimize(consequent, alternate, context) {
-	if (
-		consequent.type !== 'ObjectExpression'
-		|| (!context.sourceCode.parserServices?.esTreeNodeToTSNodeMap && !isTypeScriptFile(context.physicalFilename))
-	) {
+function isSyntaxSafeToMinimize({consequent, alternate, jsx}, context) {
+	if (!context.sourceCode.parserServices?.esTreeNodeToTSNodeMap && !isTypeScriptFile(context.physicalFilename)) {
+		return true;
+	}
+
+	// Shared non-literal values can lose branch narrowing when moved outside the ternary.
+	const isStaticValue = value => !value || value.type === 'Literal' || value.type === 'JSXText' || getStaticStringValue(value) !== undefined;
+	if (jsx) {
+		return jsx.parts.every((part, index) => index === jsx.index || isStaticValue(getJsxValue(part)));
+	}
+
+	if (consequent.type !== 'ObjectExpression') {
 		return true;
 	}
 
 	const consequentItems = getExpressionItems(consequent);
 	const differentIndex = getMinimalDifferentItemIndex(consequentItems, getExpressionItems(alternate), context);
-	// Shared non-literal values can lose branch narrowing when moved outside the ternary.
-	return consequentItems.every((item, index) => index === differentIndex || item.type === 'Literal' || getStaticStringValue(item) !== undefined);
-}
-
-/**
-Check whether factoring the branches preserves their types, using type information when available.
-*/
-export function isTypeSafeToMinimize(consequent, alternate, context) {
-	return getTypeSafetyToMinimize(consequent, alternate, context) ?? isSyntaxSafeToMinimize(consequent, alternate, context);
+	return consequentItems.every((item, index) => index === differentIndex || isStaticValue(item));
 }
 
 /**
 Build the minimal expression, or return undefined when its evaluation order or syntax would be unsafe.
 */
 // eslint-disable-next-line complexity
-export function getMinimalExpressionText(left, right, {condition, context}) {
+export function getMinimalExpressionText({consequent: left, alternate: right, jsx}, {condition, context}) {
 	const {sourceCode} = context;
 	const getText = node => {
 		const text = getParenthesizedText(node, context);
@@ -580,11 +823,19 @@ export function getMinimalExpressionText(left, right, {condition, context}) {
 		return `(${getConditionalText(left, right)})`;
 	}
 
+	// Keep the whole optional chain together, including the call when the plain callee has parentheses.
+	const template = right.optional || right.callee?.optional ? right : left;
 	const replace = (node, text) => {
 		const [start, end] = sourceCode.getRange(node);
-		const [expressionStart, expressionEnd] = sourceCode.getRange(left);
+		const [expressionStart, expressionEnd] = sourceCode.getRange(template);
 		return sourceCode.text.slice(expressionStart, start) + text + sourceCode.text.slice(end, expressionEnd);
 	};
+
+	if (jsx) {
+		return getMinimalJsxText(jsx, {
+			condition, context, getText, conditionText, replace,
+		});
+	}
 
 	// Literal values cannot be changed by the condition.
 	const canMoveBeforeTest = expressions => expressions.every(expression => expression.type === 'Literal' || getStaticStringValue(expression) !== undefined)
@@ -596,7 +847,7 @@ export function getMinimalExpressionText(left, right, {condition, context}) {
 				return;
 			}
 
-			return replace(left.object, `(${getConditionalText(left.object, right.object)})`);
+			return replace(template.object, `(${getConditionalText(left.object, right.object)})`);
 		}
 
 		if (!canMoveBeforeTest([left.object])) {
@@ -623,8 +874,8 @@ export function getMinimalExpressionText(left, right, {condition, context}) {
 		}
 
 		if (!isSameExpression(left.callee, right.callee, context)) {
-			const calleeText = getMinimalExpressionText(left.callee, right.callee, {condition, context});
-			return calleeText === undefined ? undefined : replace(left.callee, calleeText);
+			const calleeText = getMinimalExpressionText({consequent: left.callee, alternate: right.callee}, {condition, context});
+			return calleeText === undefined ? undefined : replace(template.callee, calleeText);
 		}
 
 		if (!canMoveBeforeTest([left.callee])) {

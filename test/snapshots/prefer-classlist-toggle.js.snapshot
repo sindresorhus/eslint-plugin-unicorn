@@ -11,7 +11,24 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(className, condition)
+  1 | element.classList.toggle(className, Boolean(condition))
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(1): const active = count > 0; element.classList[active ? \"add\" : \"remove\"](\"active\"); 1`] = `
+
+  1 | const active = count > 0; element.classList[active ? "add" : "remove"]("active");
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(1): const active = count > 0; element.classList[active ? \"add\" : \"remove\"](\"active\"); 2`] = `
+
+Message:
+> 1 | const active = count > 0; element.classList[active ? "add" : "remove"]("active");
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | const active = count > 0; element.classList.toggle("active", active);
 
 `;
 
@@ -28,7 +45,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(("className"), condition);
+  1 | element.classList.toggle(("className"), Boolean(condition));
 
 `;
 
@@ -45,7 +62,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(className, condition)
+  1 | element.classList.toggle(className, Boolean(condition))
 
 `;
 
@@ -62,7 +79,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(\`className\`, condition);
+  1 | element.classList.toggle(\`className\`, Boolean(condition));
 
 `;
 
@@ -79,7 +96,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(\`name\`, condition);
+  1 | element.classList.toggle(\`name\`, Boolean(condition));
 
 `;
 
@@ -108,7 +125,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', condition);
+  1 | element.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -252,7 +269,7 @@ Message:
 Output:
   1 | foo
   2 |
-  3 | ;(( element )).classList.toggle('className', condition);
+  3 | ;(( element )).classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -325,7 +342,7 @@ Message:
   7 | [].forEach(foo);
 
 Output:
-  1 | (( element )).classList.toggle('className', condition);
+  1 | (( element )).classList.toggle('className', Boolean(condition));
   2 |
   3 | [].forEach(foo);
 
@@ -626,7 +643,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', element.classList.contains('className'))
+  1 | element.classList.toggle('className', Boolean(element.classList.contains('className')))
 
 `;
 
@@ -712,7 +729,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle("className", element.classList.contains("className"))
+  1 | element.classList.toggle("className", Boolean(element.classList.contains("className")))
 
 `;
 
@@ -804,7 +821,24 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element?.classList.toggle(className, condition)
+  1 | element?.classList.toggle(className, Boolean(condition))
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(2): const count = 1; element.classList[count ? \"add\" : \"remove\"](\"active\"); 1`] = `
+
+  1 | const count = 1; element.classList[count ? "add" : "remove"]("active");
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(2): const count = 1; element.classList[count ? \"add\" : \"remove\"](\"active\"); 2`] = `
+
+Message:
+> 1 | const count = 1; element.classList[count ? "add" : "remove"]("active");
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | const count = 1; element.classList.toggle("active", count);
 
 `;
 
@@ -821,7 +855,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(("a", "b"), condition);
+  1 | element.classList.toggle(("a", "b"), Boolean(condition));
 
 `;
 
@@ -872,7 +906,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle("name", condition);
+  1 | element.classList.toggle("name", Boolean(condition));
 
 `;
 
@@ -898,7 +932,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', condition);
+  1 | element.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1042,7 +1076,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', element.classList.contains('className'));
+  1 | element.classList.toggle('className', Boolean(element.classList.contains('className')));
 
 `;
 
@@ -1126,7 +1160,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | (element as Element).classList.toggle('className', condition);
+  1 | (element as Element).classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1181,7 +1215,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element!.classList.toggle('className', condition);
+  1 | element!.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1198,7 +1232,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(\`na\\u{6d}e\`, condition);
+  1 | element.classList.toggle(\`na\\u{6d}e\`, Boolean(condition));
 
 `;
 
@@ -1215,7 +1249,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element?.classList.toggle(className, condition)
+  1 | element?.classList.toggle(className, Boolean(condition))
 
 `;
 
@@ -1232,7 +1266,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(className, condition);
+  1 | element.classList.toggle(className, Boolean(condition));
 
 `;
 
@@ -1249,7 +1283,24 @@ Message:
     |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element?.classList.toggle(className, condition)
+  1 | element?.classList.toggle(className, Boolean(condition))
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(3): function update(active: boolean) { element.classList[active ? \"add\" : \"remove\"](\"active\"); } 1`] = `
+
+  1 | function update(active: boolean) { element.classList[active ? "add" : "remove"]("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(3): function update(active: boolean) { element.classList[active ? \"add\" : \"remove\"](\"active\"); } 2`] = `
+
+Message:
+> 1 | function update(active: boolean) { element.classList[active ? "add" : "remove"]("active"); }
+    |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | function update(active: boolean) { element.classList.toggle("active", active); }
 
 `;
 
@@ -1278,7 +1329,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', condition);
+  1 | element.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1312,7 +1363,7 @@ Message:
     |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Suggestion 1/1: Replace with \`Element#classList.toggle()\`.:
-  1 | const toggle = (element) => element.classList.toggle(className, condition)
+  1 | const toggle = (element) => element.classList.toggle(className, Boolean(condition))
 
 `;
 
@@ -1329,7 +1380,24 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(className, condition);
+  1 | element.classList.toggle(className, Boolean(condition));
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(4): function update(active?: boolean) { element.classList[active ? \"add\" : \"remove\"](\"active\"); } 1`] = `
+
+  1 | function update(active?: boolean) { element.classList[active ? "add" : "remove"]("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(4): function update(active?: boolean) { element.classList[active ? \"add\" : \"remove\"](\"active\"); } 2`] = `
+
+Message:
+> 1 | function update(active?: boolean) { element.classList[active ? "add" : "remove"]("active"); }
+    |                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | function update(active?: boolean) { element.classList.toggle("active", Boolean(active)); }
 
 `;
 
@@ -1358,7 +1426,7 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element?.classList.toggle('className', condition);
+  1 | element?.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1376,6 +1444,23 @@ Message:
 
 Output:
   1 | element.classList.toggle(\`name\`);
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(5): const options = {}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 1`] = `
+
+  1 | const options = {}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(5): const options = {}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 2`] = `
+
+Message:
+> 1 | const options = {}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | const options = {}; element.classList.toggle("active", Boolean(options.active));
 
 `;
 
@@ -1406,7 +1491,24 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(((className)), condition)
+  1 | element.classList.toggle(((className)), Boolean(condition))
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(5): function update(count: number) { element.classList[count ? \"add\" : \"remove\"](\"active\"); } 1`] = `
+
+  1 | function update(count: number) { element.classList[count ? "add" : "remove"]("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(5): function update(count: number) { element.classList[count ? \"add\" : \"remove\"](\"active\"); } 2`] = `
+
+Message:
+> 1 | function update(count: number) { element.classList[count ? "add" : "remove"]("active"); }
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | function update(count: number) { element.classList.toggle("active", Boolean(count)); }
 
 `;
 
@@ -1423,7 +1525,7 @@ Message:
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Suggestion 1/1: Replace with \`Element#classList.toggle()\`.:
-  1 | if (element.classList.toggle(className, condition));
+  1 | if (element.classList.toggle(className, Boolean(condition)));
 
 `;
 
@@ -1449,7 +1551,7 @@ Message:
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element?.classList.toggle('className', condition);
+  1 | element?.classList.toggle('className', Boolean(condition));
 
 `;
 
@@ -1466,7 +1568,26 @@ Message:
     |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Suggestion 1/1: Replace with \`Element#classList.toggle()\`.:
-  1 | const result = element.classList.toggle(className, condition);
+  1 | const result = element.classList.toggle(className, Boolean(condition));
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(6): declare const options: {active: boolean}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 1`] = `
+
+Filename: file.ts
+
+  1 | declare const options: {active: boolean}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(6): declare const options: {active: boolean}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 2`] = `
+
+Message:
+> 1 | declare const options: {active: boolean}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | declare const options: {active: boolean}; element.classList.toggle("active", options.active);
 
 `;
 
@@ -1484,6 +1605,23 @@ Message:
 
 Output:
   1 | element.classList.toggle(className, !(index % 2))
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(6): element.classList[options?.active ? \"add\" : \"remove\"](\"active\"); 1`] = `
+
+  1 | element.classList[options?.active ? "add" : "remove"]("active");
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(6): element.classList[options?.active ? \"add\" : \"remove\"](\"active\"); 2`] = `
+
+Message:
+> 1 | element.classList[options?.active ? "add" : "remove"]("active");
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | element.classList.toggle("active", Boolean(options?.active));
 
 `;
 
@@ -1539,6 +1677,42 @@ Output:
 
 `;
 
+exports[`prefer-classlist-toggle > invalid(7): count > 0 ? element.classList.add(\"active\") : element.classList.remove(\"active\"); 1`] = `
+
+  1 | count > 0 ? element.classList.add("active") : element.classList.remove("active");
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(7): count > 0 ? element.classList.add(\"active\") : element.classList.remove(\"active\"); 2`] = `
+
+Message:
+> 1 | count > 0 ? element.classList.add("active") : element.classList.remove("active");
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | element.classList.toggle("active", count > 0);
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(7): declare const options: {active?: boolean}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 1`] = `
+
+Filename: file.ts
+
+  1 | declare const options: {active?: boolean}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(7): declare const options: {active?: boolean}; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 2`] = `
+
+Message:
+> 1 | declare const options: {active?: boolean}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | declare const options: {active?: boolean}; element.classList.toggle("active", Boolean(options.active));
+
+`;
+
 exports[`prefer-classlist-toggle > invalid(7): element!.classList[condition ? \`add\` : \`remove\`](className); 1`] = `
 
   1 | element!.classList[condition ? \`add\` : \`remove\`](className);
@@ -1552,7 +1726,7 @@ Message:
     |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element!.classList.toggle(className, condition);
+  1 | element!.classList.toggle(className, Boolean(condition));
 
 `;
 
@@ -1592,7 +1766,7 @@ Message:
 Output:
   1 | foo
   2 |
-  3 | ;(( element )).classList.toggle(className, condition);
+  3 | ;(( element )).classList.toggle(className, Boolean(condition));
 
 `;
 
@@ -1621,7 +1795,26 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | (( element )).classList.toggle('className', condition);
+  1 | (( element )).classList.toggle('className', Boolean(condition));
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(8): declare const options: Record<string, boolean>; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 1`] = `
+
+Filename: file.ts
+
+  1 | declare const options: Record<string, boolean>; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(8): declare const options: Record<string, boolean>; if (options.active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 2`] = `
+
+Message:
+> 1 | declare const options: Record<string, boolean>; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | declare const options: Record<string, boolean>; element.classList.toggle("active", Boolean(options.active));
 
 `;
 
@@ -1661,7 +1854,7 @@ Message:
     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle(className, (0, condition))
+  1 | element.classList.toggle(className, Boolean((0, condition)))
 
 `;
 
@@ -1690,7 +1883,26 @@ Message:
     | ^ Prefer using \`Element#classList.toggle()\` to toggle class names.
 
 Output:
-  1 | element.classList.toggle('className', (0, condition));
+  1 | element.classList.toggle('className', Boolean((0, condition)));
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(9): const options: Record<string, boolean> = {}; const {active} = options; if (active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 1`] = `
+
+Filename: file.ts
+
+  1 | const options: Record<string, boolean> = {}; const {active} = options; if (active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+
+`;
+
+exports[`prefer-classlist-toggle > invalid(9): const options: Record<string, boolean> = {}; const {active} = options; if (active) { element.classList.add(\"active\"); } else { element.classList.remove(\"active\"); } 2`] = `
+
+Message:
+> 1 | const options: Record<string, boolean> = {}; const {active} = options; if (active) { element.classList.add("active"); } else { element.classList.remove("active"); }
+    |                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Prefer using \`Element#classList.toggle()\` to toggle class names.
+
+Output:
+  1 | const options: Record<string, boolean> = {}; const {active} = options; element.classList.toggle("active", Boolean(active));
 
 `;
 

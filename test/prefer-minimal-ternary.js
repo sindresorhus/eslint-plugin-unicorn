@@ -3,6 +3,10 @@ import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
+const typeAwareLanguageOptions = {
+	parser: typescriptEslintParser,
+	parserOptions: {projectService: {allowDefaultProject: ['*.ts', '*.tsx']}},
+};
 
 test({
 	valid: [
@@ -41,10 +45,7 @@ test({
 			code: `declare const condition: boolean; const result = condition ? {shared: ${left}, item: 1} : {shared: ${right}, item: 2};`,
 			output: `declare const condition: boolean; const result = ({shared: ${left}, item: condition ? 1 : 2});`,
 			filename: 'file.ts',
-			languageOptions: {
-				parser: typescriptEslintParser,
-				parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
-			},
+			languageOptions: typeAwareLanguageOptions,
 			errors: 1,
 		})),
 	],
@@ -120,10 +121,7 @@ test({
 		{
 			code: 'declare const cache: {kind: 1; store: {get(value: 1): void}} | {kind: 2; store: {get(value: 2): void}}; cache.kind === 1 ? cache.store.get(1) : cache.store.get(2);',
 			filename: 'file.ts',
-			languageOptions: {
-				parser: typescriptEslintParser,
-				parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
-			},
+			languageOptions: typeAwareLanguageOptions,
 		},
 	],
 	invalid: [
@@ -204,10 +202,7 @@ test({
 			code: 'declare const object: {store: {get(value: number): void}}, key: "get", test: boolean; test ? object.store[key](1) : object.store[key](2);',
 			output: 'declare const object: {store: {get(value: number): void}}, key: "get", test: boolean; object.store[key](test ? 1 : 2);',
 			filename: 'file.ts',
-			languageOptions: {
-				parser: typescriptEslintParser,
-				parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
-			},
+			languageOptions: typeAwareLanguageOptions,
 			errors: [{messageId: 'prefer-minimal-ternary'}],
 		},
 		{
@@ -807,15 +802,38 @@ const typeAwareVaryingBase = code => ({
 	code,
 	options: [{checkVaryingBase: true}],
 	filename: 'file.ts',
-	languageOptions: {
-		parser: typescriptEslintParser,
-		parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
-	},
+	languageOptions: typeAwareLanguageOptions,
 });
 
 const typeAwareComputedMemberAccess = code => ({
 	...typeAwareVaryingBase(code),
 	options: [{checkComputedMemberAccess: true}],
+});
+
+test({
+	valid: [
+		'test ? call(a, ...args) : call(b, ...args);',
+		'test ? a?.nested?.value : b?.nested?.value;',
+		'test ? a.get?.(key) : b.get?.(key);',
+	],
+	invalid: [
+		...[
+			['test ? a?.nested?.value : b?.value;', '(test ? a?.nested : b)?.value;'],
+			['test ? a?.items?.[0] : b?.items?.[0];', '(test ? a?.items : b?.items)?.[0];'],
+			['test ? a.get?.(key) : b.get?.(key);', '(test ? a : b).get?.(key);'],
+			['test ? a?.get?.(key) : b?.get?.(key);', '(test ? a : b)?.get?.(key);'],
+			['test ? a?.get(...keys) : b?.get(...keys);', '(test ? a : b)?.get(...keys);'],
+			['test ? a(key, ...args) : b(key, ...args);', '(test ? a : b)(key, ...args);'],
+		].map(([code, output]) => ({
+			code, output, options: [{checkVaryingBase: true}], errors: 1,
+		})),
+		{
+			code: 'test ? object.add(...items) : object.remove(...items);',
+			output: 'object[test ? "add" : "remove"](...items);',
+			options: [{checkComputedMemberAccess: true}],
+			errors: 1,
+		},
+	],
 });
 
 test.snapshot({
@@ -911,15 +929,28 @@ test.snapshot({
 		'test ? Math.min(a, 100) : Math.max(a, 100);',
 		// Zero-argument method-call swaps are off by default.
 		'test ? c.a() : c.b();',
-		// Optional chaining is never reported, even when the option is on.
+		// Optional function calls, mismatched chains, and optional property name swaps stay ignored.
 		{
 			code: 'test ? a?.() : b?.();',
 			options: [{checkVaryingBase: true}],
 		},
-		{
-			code: 'test ? a?.foo : b?.foo;',
-			options: [{checkVaryingBase: true}],
-		},
+		...[
+			'test ? a?.nested.value : b?.nested.value;',
+			'test ? a?.nested.value : b?.value;',
+			'test ? a?.get(key) : b?.nested.get(key);',
+			'test ? a.get?.(key) : b.get(key);',
+			'test ? a.get?.(key) : b?.get?.(key);',
+			'test ? a?.get?.(key) : b?.get?.(other);',
+			'test ? a?.nested.get?.(key) : b?.nested.get?.(key);',
+			'test ? a?.get(key) : b?.get(other);',
+			'test ? a?.get(...keys) : b?.get(...other);',
+			'test ? a?.get(...keys) : b?.get(keys);',
+			'test ? a?.value : a.value;',
+			'test ? a?.[key] : b?.[key];',
+		].map(code => ({code, options: [{checkVaryingBase: true}]})),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string}; const code: string = typeof a.code === "string" ? a.code : b.code;'),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string} | undefined; const code: string | undefined = typeof a.code === "string" ? a.code : b?.code;'),
+		typeAwareVaryingBase('declare const a: {code: string | number}, b: {code: string} | undefined; const code: string | undefined = typeof a.code === "string" ? a?.code : b?.code;'),
 		{
 			code: 'test ? Promise?.allSettled(values) : Promise?.all(values);',
 			options: [{checkComputedMemberAccess: true}],
@@ -1203,5 +1234,183 @@ test.snapshot({
 		].map(code => ({code, languageOptions: {parser: parsers.typescript}})),
 		'test ? {__proto__, a: 1} : {__proto__, a: 2};',
 		'test ? [a, other ? b : c] : [d, other ? b : c];',
+	],
+});
+
+test.snapshot({
+	valid: [],
+	invalid: [
+		...[
+			'test ? a?.foo : b?.foo;',
+			'previous()\ntest ? a?.get(key) : b?.get(key);',
+			'test ? (a.b)?.["value"] : c?.value;',
+			'test ? a.value : b?.value;',
+			'test ? a?.get(key) : b.get(key);',
+			'test ? (a.get)(key) : b?.get(key);',
+			'(test ? a?.method : b?.method)();',
+			'delete (test ? a?.value : b.value);',
+			'test ? a?.value : b./* keep */value;',
+		].map(code => ({code, options: [{checkVaryingBase: true}]})),
+		typeAwareVaryingBase('declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value;'),
+		typeAwareVaryingBase('declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value;'),
+	],
+});
+
+const typeAwareJsx = {
+	filename: 'file.tsx',
+	languageOptions: typeAwareLanguageOptions,
+};
+
+test({
+	testerOptions: {languageOptions: {parserOptions: {ecmaFeatures: {jsx: true}}}},
+	valid: [
+		'test ? <A title="Save" /> : <A title={"Save"} />;',
+		'test ? <A disabled /> : <A disabled={true} />;',
+		'test ? <A>{value}</A> : <A>{(value)}</A>;',
+		'test ? <A>\n  {value}\n</A> : <A>\n    {value}\n</A>;',
+		'test ? <A x={a}> </A> : <A x={b}></A>;',
+		'test ? <A x={a}>\n&nbsp;\n</A> : <A x={b}></A>;',
+		String.raw`test ? <A title="A&#10;B" x={a} /> : <A title={"A\nB"} x={b} />;`,
+		'test ? <A x="a" /> : <B x="b" />;',
+		'test ? <A x="a" /> : <A y="b" />;',
+		'test ? <A x="a" y /> : <A y x="a" />;',
+		'test ? <A x="a" y={a} /> : <A y={b} x="b" />;',
+		'test ? <A x="a">a</A> : <A x="b">b</A>;',
+		'test ? <A x="a" {...props} /> : <A {...props} x="b" />;',
+		'test ? <A {...a} /> : <A {...b} />;',
+		'test ? <A {...props} x={a} y /> : <A {...props} y x={b} />;',
+		'test ? <A x="a" x="b" /> : <A x="a" x="c" />;',
+		'test ? <A>{a}{b}</A> : <A>{c}</A>;',
+		'test ? <A>{a ? b : c}</A> : <A>{d}</A>;',
+		{
+			code: 'test ? <A<string> x={a} /> : <A<number> x={b} />;',
+			filename: 'file.tsx',
+			languageOptions: {parser: parsers.typescript},
+		},
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare const value: string | number;
+				declare function Field(props: {type: "text"; value: string} | {type: "number"; value: number}): JSX.Element;
+				const field = typeof value === "string" ? <Field type="text" value={value} /> : <Field value={value} type="number" />;
+			`,
+		},
+		{
+			...typeAwareJsx,
+			code: 'declare function Badge(props: {value: string} | {value: number}): JSX.Element; const badge = test ? <Badge value="a" /> : <Badge value={1} />;',
+		},
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function List(props: {items: string[]} | {items: number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = test ? <List items={strings} /> : <List items={numbers} />;
+			`,
+		},
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function List<T>(props: {items: T[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = test ? <List items={strings} /> : <List items={numbers} />;
+			`,
+		},
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function Badge(props: {value: string}): JSX.Element;
+				declare function Badge(props: {value: number}): JSX.Element;
+				const badge = test ? <Badge value="a" /> : <Badge value={1} />;
+			`,
+		},
+	],
+	invalid: [
+		{
+			...typeAwareJsx,
+			code: outdent`
+				declare function List(props: {items: string[] | number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = test ? <List items={strings} /> : <List items={numbers} />;
+			`,
+			output: outdent`
+				declare function List(props: {items: string[] | number[]}): JSX.Element;
+				declare const strings: string[], numbers: number[];
+				const list = <List items={test ? strings : numbers} />;
+			`,
+			errors: 1,
+		},
+		{
+			...typeAwareJsx,
+			code: 'declare function Icon(props: {name: "copy"} | {name: "edit"}): JSX.Element; const icon = test ? <Icon name="copy" /> : <Icon name="edit" />;',
+			output: 'declare function Icon(props: {name: "copy"} | {name: "edit"}): JSX.Element; const icon = <Icon name={test ? \'copy\' : \'edit\'} />;',
+			errors: 1,
+		},
+		{
+			...typeAwareJsx,
+			code: 'declare function A(props: {disabled: boolean; x: number}): JSX.Element; const a = test ? <A disabled={true} x={1} /> : <A disabled x={2} />;',
+			output: 'declare function A(props: {disabled: boolean; x: number}): JSX.Element; const a = <A disabled={true} x={test ? 1 : 2} />;',
+			errors: 1,
+		},
+		{
+			...typeAwareJsx,
+			code: 'declare function A(props: {x: number; y: number}): JSX.Element; const a = test ? <A x={1} y={2} /> : <A x={1} y={3} />;',
+			output: 'declare function A(props: {x: number; y: number}): JSX.Element; const a = <A x={1} y={test ? 2 : 3} />;',
+			errors: 1,
+		},
+		{
+			code: 'test ? <A title={`Save`} x={1} /> : <A title="Save" x={2} />;',
+			output: '<A title={`Save`} x={test ? 1 : 2} />;',
+			filename: 'file.tsx',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+		{
+			code: 'test ? <A x={value} y={1} /> : <A x={value} y={2} />;',
+			filename: 'file.tsx',
+			languageOptions: {parser: parsers.typescript},
+			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output: '<A x={value} y={test ? 1 : 2} />;'}]}],
+		},
+		...[
+			['test ? <Icon name="check" size={16} /> : <Icon size={16} name="copy" />;', '<Icon name={test ? \'check\' : \'copy\'} size={16} />;'],
+			['<div>{test ? <p>It&apos;s&nbsp;ready</p> : <p>Empty</p>}</div>;', '<div><p>{test ? \'It\\\'s\u00A0ready\' : \'Empty\'}</p></div>;'],
+			['test ? <A onClick={() => save(...args)} x={a} /> : <A onClick={() => save(...args)} x={b} />;', '<A onClick={() => save(...args)} x={test ? a : b} />;'],
+			['test ? <UI.Btn onClick={() => go()} color="blue" /> : <UI.Btn onClick={() => go()} color="gray" />;', '<UI.Btn onClick={() => go()} color={test ? \'blue\' : \'gray\'} />;'],
+			['test ? <A style={{color}} icon={<Icon />} x={a} /> : <A style={{color}} icon={<Icon />} x={b} />;', '<A style={{color}} icon={<Icon />} x={test ? a : b} />;'],
+			['test ? <A x={a} {...props} /> : <A x={b} {...props} />;', '<A x={test ? a : b} {...props} />;'],
+			['foo()\ntest ? <p>{(a, b)}</p> : <p>{c}</p>;', 'foo()\n;<p>{test ? (a, b) : c}</p>;'],
+			['items.length > 0 ? <div className="note">Select an item</div> : <div className="note">Empty</div>;', '<div className="note">{items.length > 0 ? \'Select an item\' : \'Empty\'}</div>;'],
+			['test ? <A disabled>{a}</A> : <A disabled={true}>{b}</A>;', '<A disabled>{test ? a : b}</A>;'],
+			['test ? <A title="A&amp;B" x={a} /> : <A title={`A&B`} x={b} />;', '<A title="A&amp;B" x={test ? a : b} />;'],
+			['test ? <p>\n  <Icon />\n  {a}\n</p> : <p><Icon />{b}</p>;', '<p>\n  <Icon />\n  {test ? a : b}\n</p>;'],
+			['test ? <A x={a}><Icon /></A> : <A x={b}>\r\n\t<Icon />\r\n</A>;', '<A x={test ? a : b}><Icon /></A>;'],
+			['test ? <p>{`Hi ${name}`}</p> : <p>{`Bye ${name}`}</p>;', '<p>{test ? `Hi ${name}` : `Bye ${name}`}</p>;'], // eslint-disable-line no-template-curly-in-string
+			['test ? <p>Value: {a}</p> : <p>Value: {b}</p>;', '<p>Value: {test ? a : b}</p>;'],
+			['test ? <A disabled /> : <A disabled={false} />;', '<A disabled={test ? true : false} />;'],
+			['test ? <Button><Icon name="a" /></Button> : <Button><Icon name="b" /></Button>;', '<Button>{test ? <Icon name="a" /> : <Icon name="b" />}</Button>;'],
+			['test ? <p><A /></p> : <p><B /></p>;', '<p>{test ? <A /> : <B />}</p>;'],
+			['test ? <a title="A&amp;B" /> : <a title={title} />;', '<a title={test ? \'A&B\' : title} />;'],
+		].map(([code, output]) => ({code, output, errors: 1})),
+		...[
+			'test ? <A rows={[...items]} x={1} /> : <A rows={[...items]} x={2} />;',
+			'test ? <A style={css`a`} x={1} /> : <A style={css`a`} x={2} />;',
+			'check() ? <A x={value} y={1} /> : <A x={value} y={2} />;',
+			'test ? <Input onChange={getHandler(id)} type="password" /> : <Input onChange={getHandler(id)} type="text" />;',
+			'test ? <X b={1} a={next()} /> : <X a={next()} b={next()} />;',
+			'test ? <A {...props} x={a} /> : <A {...props} x={b} />;',
+			'test ? <p>A\nB</p> : <p>C</p>;',
+			'test ? <p>{/* keep */ a}</p> : <p>{b}</p>;',
+			'test ? <p>{/* keep */}Yes</p> : <p>No</p>;',
+			'test ? <A key="one" value={next()} /> : <A key="two" value={next()} />;',
+		].map(code => ({code, errors: [{messageId: 'prefer-minimal-ternary'}]})),
+		...[
+			['test ? <Trans>Click <b>Create</b></Trans> : <Trans>Click <b>Save</b></Trans>;', '<Trans>Click {test ? <b>Create</b> : <b>Save</b>}</Trans>;'],
+			['test ? <Trans>{"Create"}</Trans> : <Trans>{`Save`}</Trans>;', '<Trans>{test ? "Create" : `Save`}</Trans>;'],
+			['test ? <Trans>Create</Trans> : <Trans>Save</Trans>;', '<Trans>{test ? \'Create\' : \'Save\'}</Trans>;'],
+			['test ? <Trans>Hello {firstName}</Trans> : <Trans>Hello {lastName}</Trans>;', '<Trans>Hello {test ? firstName : lastName}</Trans>;'],
+			['test ? <Trans>{`Hi ${name}`}</Trans> : <Trans>{`Bye ${name}`}</Trans>;', '<Trans>{test ? `Hi ${name}` : `Bye ${name}`}</Trans>;'], // eslint-disable-line no-template-curly-in-string
+		].map(([code, output]) => ({
+			code,
+			errors: [{messageId: 'prefer-minimal-ternary', suggestions: [{messageId: 'prefer-minimal-ternary', output}]}],
+		})),
 	],
 });

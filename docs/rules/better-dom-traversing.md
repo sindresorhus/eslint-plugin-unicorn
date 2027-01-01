@@ -60,3 +60,13 @@ element.querySelector('a').querySelector('b');
 // ✅
 element.querySelector(':scope a b');
 ```
+
+Merged selectors omit `:scope` on the shadow roots, document fragments, and documents recognized by [`prefer-scoped-selector`](prefer-scoped-selector.md).
+
+```js
+// ❌
+this.shadowRoot.querySelector('#toolbar').querySelector('.button');
+
+// ✅
+this.shadowRoot.querySelector('#toolbar .button');
+```

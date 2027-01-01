@@ -1,4 +1,5 @@
 import outdent from 'outdent';
+import {typescriptEslintParser} from '../scripts/parsers.js';
 import {getTester, parsers} from './utils/test.js';
 
 const {test} = getTester(import.meta);
@@ -498,12 +499,25 @@ test.snapshot({
 		'if (condition) { element.classList.add("name"); } else { element.classList.remove(`name`); }',
 		'condition ? element.classList.add(`na\\u{6d}e`) : element.classList.remove("name");',
 		'if (element.classList.contains(`name`)) { element.classList.remove(`name`); } else { element.classList.add(`name`); }',
+		'const options = {}; if (options.active) { element.classList.add("active"); } else { element.classList.remove("active"); }',
+		'element.classList[options?.active ? "add" : "remove"]("active");',
+		'count > 0 ? element.classList.add("active") : element.classList.remove("active");',
 	],
 });
 
 test({
 	valid: [],
 	invalid: [
+		{
+			code: 'element.classList[undefined ? "add" : "remove"]("active");',
+			output: 'element.classList.toggle("active", Boolean(undefined));',
+			errors: 1,
+		},
+		{
+			code: 'element.classList[null ? "add" : "remove"]("active");',
+			output: 'element.classList.toggle("active", null);',
+			errors: 1,
+		},
 		{
 			code: 'element.classList[element.classList.contains(`name`) ? `remove` : `add`]("name");',
 			output: 'element.classList.toggle("name");',
@@ -514,5 +528,29 @@ test({
 			output: 'element.classList.toggle(`name`);',
 			errors: 1,
 		},
+	],
+});
+
+test.snapshot({
+	valid: [],
+	invalid: [
+		'const active = count > 0; element.classList[active ? "add" : "remove"]("active");',
+		'const count = 1; element.classList[count ? "add" : "remove"]("active");',
+		{code: 'function update(active: boolean) { element.classList[active ? "add" : "remove"]("active"); }', languageOptions: {parser: parsers.typescript}},
+		{code: 'function update(active?: boolean) { element.classList[active ? "add" : "remove"]("active"); }', languageOptions: {parser: parsers.typescript}},
+		{code: 'function update(count: number) { element.classList[count ? "add" : "remove"]("active"); }', languageOptions: {parser: parsers.typescript}},
+		...[
+			['declare const options: {active: boolean};', 'options.active'],
+			['declare const options: {active?: boolean};', 'options.active'],
+			['declare const options: Record<string, boolean>;', 'options.active'],
+			['const options: Record<string, boolean> = {}; const {active} = options;', 'active'],
+		].map(([declaration, condition]) => ({
+			code: `${declaration} if (${condition}) { element.classList.add("active"); } else { element.classList.remove("active"); }`,
+			filename: 'file.ts',
+			languageOptions: {
+				parser: typescriptEslintParser,
+				parserOptions: {projectService: {allowDefaultProject: ['*.ts']}},
+			},
+		})),
 	],
 });

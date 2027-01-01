@@ -203,5 +203,12 @@ test.snapshot({
 		'window.frame.getElementById("bar");',
 		'class Foo { #document; bar() { return window.#document.getElementById("bar"); } }',
 		'for (const element of document.getElementsByClassName("foo")[0]) {}',
+		// #4130
+		'this.shadowRoot.getElementById("button");',
+		'template.content.getElementById(`title`);',
+		'xmlDocument.getElementsByTagName("svg")[0];',
+		'xmlDocument.getElementsByTagName(`*`);',
+		'iframe.contentDocument.getElementsByName("first name");',
+		{code: 'element.getElementsByClassName(/* keep */ `foo bar` as const).item(0);', languageOptions: {parser: parsers.typescript}},
 	],
 });

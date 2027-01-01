@@ -182,6 +182,8 @@ test({
 		...[
 			['if (test) { a(value); } else { b(value); }', '(test ? a : b)(value);', {checkVaryingBase: true}],
 			['if (test) { a.method(value); } else { b.method(value); }', '(test ? a : b).method(value);', {checkVaryingBase: true}],
+			['if (test) { a?.store?.get(...keys); } else { b?.store?.get(...keys); }', '(test ? a?.store : b?.store)?.get(...keys);', {checkVaryingBase: true}],
+			['function get() { if (test) return a.value; else return b?.value; }', 'function get() { return test ? a.value : b?.value; }', {checkVaryingBase: true}],
 			['if (test) { a.value; } else { b.value; }', '(test ? a : b).value;', {checkVaryingBase: true}],
 			['async function unicorn() { if (test) { await a(); } else { await b(); } }', 'async function unicorn() { await (test ? a : b)(); }', {checkVaryingBase: true}],
 			['if (test) { object.a(value); } else { object.b(value); }', 'object[test ? "a" : "b"](value);', {checkComputedMemberAccess: true}],
@@ -191,6 +193,11 @@ test({
 		].map(([code, output, options]) => ({
 			code, output, options: ['always', options], errors,
 		})),
+		{
+			code: 'if (test) { a.get(key); } else { b?.get(key); }',
+			options: ['always', {checkVaryingBase: true}],
+			errors: [{messageId: 'prefer-ternary', suggestions: [{messageId: 'prefer-ternary/suggestion', output: '(test ? a : b)?.get(key);'}]}],
+		},
 		{
 			code: 'if (test) { a(); } else { b(); }',
 			output: '(test ? a : b)();',

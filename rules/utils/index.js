@@ -82,6 +82,7 @@ export {
 } from './get-const-variable-initializer.js';
 export {default as getFunctionFromIdentifier, getFunctionFromDefinition} from './get-function-from-identifier.js';
 export {default as getPrimitiveLiteralValue} from './get-primitive-literal-value.js';
+export {default as getStringPrefixedExpression} from './get-string-prefixed-expression.js';
 export {default as hasJavaScriptTypeAnnotations, hasJavaScriptTypeChecking} from './has-javascript-type-annotations.js';
 export {isImportOf, isRequireOf} from './module-references.js';
 export {
@@ -179,6 +180,7 @@ export {default as isPromiseType, getPromisedType, isKnownNonPromise} from './is
 export {default as isReactHookName} from './is-react-hook-name.js';
 export {default as isSameIdentifier} from './is-same-identifier.js';
 export {default as isSameBinding} from './is-same-binding.js';
+export {default as isSameExpression} from './is-same-expression.js';
 export {default as isSameStatement} from './is-same-statement.js';
 export {default as isSameTokens} from './is-same-tokens.js';
 export {default as isFirstTokenOfExpressionStatement} from './is-first-token-of-expression-statement.js';
@@ -200,6 +202,7 @@ export {
 } from './is-branch-exit.js';
 export {default as isShorthandImportLocal} from './is-shorthand-import-local.js';
 export {default as isStrongPrecedenceNode} from './is-strong-precedence-node.js';
+export {default as isInTypeScriptLiteralContext} from './is-in-typescript-literal-context.js';
 export {default as isStringLiteralRequired} from './is-string-literal-required.js';
 export {default as isShorthandPropertyValue} from './is-shorthand-property-value.js';
 export {default as isValueNotUsable, isExpressionValueDiscarded} from './is-value-not-usable.js';
@@ -215,6 +218,7 @@ export {
 	hasFunctionJSDocumentComment,
 	hasJSDocumentExpressionComment,
 	hasJSDocumentExpressionType,
+	hasJSDocumentTypeCast,
 	hasLeadingJSDocumentComment,
 	hasLeadingJSDocumentType,
 } from './jsdoc-type.js';
@@ -228,7 +232,6 @@ export {
 	default as unwrapTypeScriptExpression,
 	isTypeScriptExpressionWrapper,
 	isTypeScriptConstAssertion,
-	isInTypeScriptLiteralContext,
 	isTypeScriptTypeAssertion,
 	isTypeScriptAnnotatedExpression,
 	getTypeScriptTypeAssertion,

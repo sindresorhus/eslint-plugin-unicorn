@@ -97,6 +97,15 @@ for (const languageOptions of [
 	});
 }
 
+test({
+	testerOptions: {languageOptions: {parser: typescriptEslintParser, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}}},
+	valid: [{
+		code: 'function check(value: number, disabled: boolean) { let expected = true; if (disabled) { expected = false; } return (value > 0) === expected; }',
+		filename: 'file.ts',
+	}],
+	invalid: [],
+});
+
 for (const parserOptions of [{}, {projectService: {allowDefaultProject: ['*.ts']}}]) {
 	test({
 		testerOptions: {languageOptions: {parser: typescriptEslintParser, parserOptions}},

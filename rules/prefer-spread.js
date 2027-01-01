@@ -227,8 +227,7 @@ const hasArrayHoles = node => node.elements.some(element => element?.type === un
 const isPreferIteratorConcatArrayLiteral = node =>
 	isArrayLiteral(node)
 	&& node.elements.length >= 2
-	&& node.elements.every(element => element?.type === 'SpreadElement')
-	&& node.elements.every(element => !isToArrayCall(element.argument));
+	&& node.elements.every(element => element?.type === 'SpreadElement' && !isToArrayCall(element.argument));
 const isArrayLiteralHasTrailingComma = (node, sourceCode) => !isEmptyArrayExpression(node) && isCommaToken(sourceCode.getLastToken(node, 1));
 
 const isStaticString = (node, context) => {

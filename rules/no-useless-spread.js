@@ -1,6 +1,6 @@
 import {getPropertyName, isCommaToken} from '@eslint-community/eslint-utils';
 import typedArray from './shared/typed-array.js';
-import {removeParentheses, fixSpaceAroundKeyword, addParenthesesToReturnOrThrowExpression} from './fix/index.js';
+import {removeParentheses, fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	isArray,
 	isKnownNonArray,
@@ -14,10 +14,13 @@ import {
 	getNegatedExpressionText,
 	getIndentUnit,
 	getLinebreak,
+	hasJSDocumentTypeCast,
 	hasMultilineToken,
 	hasPossibleSideEffect,
 	reindentText,
 	isStrongPrecedenceNode,
+	isInTypeScriptLiteralContext,
+	isTypeScriptExpressionWrapper,
 	shouldAddParenthesesToExpressionStart,
 	unwrapTypeScriptExpression,
 	containsNode,
@@ -28,32 +31,25 @@ import {
 	isCallOrNewExpression,
 	isEmptyArrayExpression,
 	isEmptyObjectExpression,
-	isReturnOrThrowStatement,
 	getStaticStringValue,
 } from './ast/index.js';
 
 const SPREAD_IN_LIST = 'spread-in-list';
 const ITERABLE_TO_ARRAY = 'iterable-to-array';
-const ITERABLE_TO_ARRAY_IN_FOR_OF = 'iterable-to-array-in-for-of';
-const ITERABLE_TO_ARRAY_IN_YIELD_STAR = 'iterable-to-array-in-yield-star';
 const SPREAD_IN_COLLECTION_CONSTRUCTOR = 'spread-in-collection-constructor';
 const SPREAD_IN_OBJECT_ASSIGN = 'spread-in-object-assign';
 const CLONE_ARRAY = 'clone-array';
 const CONDITIONAL_PUSH_SPREAD = 'conditional-push-spread';
 const SUGGESTION_REMOVE_OBJECT_ASSIGN_SPREAD = 'suggestion/remove-object-assign-spread';
-const SUGGESTION_REMOVE_ITERABLE_ARRAY = 'suggestion/remove-iterable-array';
 const SUGGESTION_GUARD_PUSH = 'suggestion/guard-push';
 const messages = {
 	[SPREAD_IN_LIST]: 'Spread an {{argumentType}} literal in {{parentDescription}} is unnecessary.',
 	[ITERABLE_TO_ARRAY]: '`{{parentDescription}}` accepts an iterable as an argument, it\'s unnecessary to convert to an array.',
-	[ITERABLE_TO_ARRAY_IN_FOR_OF]: '`for…of` can iterate over an iterable, it\'s unnecessary to convert to an array.',
-	[ITERABLE_TO_ARRAY_IN_YIELD_STAR]: '`yield*` can delegate to an iterable, it\'s unnecessary to convert to an array.',
 	[SPREAD_IN_COLLECTION_CONSTRUCTOR]: '`{{constructorName}}` accepts a single iterable argument, spreading is misleading.',
 	[SPREAD_IN_OBJECT_ASSIGN]: '`Object.assign(…)` source object with only spread properties is unnecessary.',
 	[CLONE_ARRAY]: 'Unnecessarily cloning an array.',
 	[CONDITIONAL_PUSH_SPREAD]: 'Use an `if` statement to pass the array elements directly.',
 	[SUGGESTION_REMOVE_OBJECT_ASSIGN_SPREAD]: 'Remove the object literal wrapper.',
-	[SUGGESTION_REMOVE_ITERABLE_ARRAY]: 'Remove the array conversion.',
 	[SUGGESTION_GUARD_PUSH]: 'Guard the call with an `if` statement and remove the spread.',
 };
 
@@ -78,6 +74,17 @@ const isSingleArraySpread = node =>
 	node.type === 'ArrayExpression'
 	&& node.elements.length === 1
 	&& node.elements[0]?.type === 'SpreadElement';
+
+function isSpreadInList(node) {
+	const {parent: spread} = node;
+	if (spread.type !== 'SpreadElement') {
+		return false;
+	}
+
+	// Spreading an array into an object creates indexed properties, so we cannot inline its elements.
+	return spread.parent.type === node.type
+		|| (node.type === 'ArrayExpression' && isCallOrNewExpression(spread.parent));
+}
 
 // `__proto__: value` in an object literal sets the prototype, which the spread would drop or turn into a duplicate `__proto__`.
 const isPrototypeSetterProperty = property =>
@@ -131,73 +138,91 @@ function * unwrapSingleArraySpread(fixer, arrayExpression, context) {
 		spreadToken,
 		thirdToken,
 	] = sourceCode.getFirstTokens(arrayExpression, 3);
-	const keywordParent = getUnparenthesizedKeywordArgumentParent(arrayExpression, context);
-
-	if (
-		keywordParent?.type === 'YieldExpression'
-		&& !isOnSameLine(openingBracketToken, thirdToken, context)
-	) {
-		return;
-	}
-
-	// `[...value]`
-	//  ^
-	yield fixer.remove(openingBracketToken);
 
 	// Removing the brackets drops the array-literal grouping, so a low-precedence spread argument such as `await x` or `a || b` needs its own parentheses.
 	const {argument} = arrayExpression.elements[0];
-	const shouldAddParentheses
+	const needsGroupingForPrecedence
 		= !isParenthesized(argument, context)
 			&& (
 				isInUnparenthesizedNewExpressionCallee(arrayExpression, context)
 				|| shouldAddParenthesesToExpressionStart(argument, context, arrayExpression)
 				|| (!isStrongPrecedenceNode(argument) && !isStrongPrecedenceNode(unwrapTypeScriptExpression(argument)))
 			);
-	if (shouldAddParentheses) {
-		yield fixer.insertTextAfter(openingBracketToken, '(');
+
+	/*
+	Keep line breaks inside parentheses after `return`, `throw`, or `yield`, and before TypeScript's `as` or `!`.
+
+	```js
+	function entries(object) {
+		return [
+			...Object.entries(object),
+		];
 	}
+	```
+	*/
+	const shouldAddParentheses = needsGroupingForPrecedence
+		|| (!isOnSameLine(openingBracketToken, thirdToken, context) && Boolean(getUnparenthesizedKeywordArgumentParent(arrayExpression, context)))
+		|| (isTypeScriptExpressionWrapper(arrayExpression.parent) && sourceCode.getLoc(argument).end.line !== sourceCode.getLoc(arrayExpression).end.line);
+
+	// `[...value]`
+	//  ^
+	yield fixer.replaceText(openingBracketToken, shouldAddParentheses ? '(' : '');
 
 	// `[...value]`
 	//   ^^^
 	yield fixer.remove(spreadToken);
 
-	const [
-		commaToken,
-		closingBracketToken,
-	] = sourceCode.getLastTokens(arrayExpression, 2);
+	const {closingToken, trailingCommaToken} = getListEndTokens(arrayExpression, context);
 
 	// `[...value]`
 	//           ^
-	yield fixer.remove(closingBracketToken);
-
-	if (shouldAddParentheses) {
-		yield fixer.insertTextBefore(closingBracketToken, ')');
-	}
+	yield fixer.replaceText(closingToken, shouldAddParentheses ? ')' : '');
 
 	// `[...value,]`
 	//           ^
-	if (isCommaToken(commaToken)) {
-		yield fixer.remove(commaToken);
-	}
-
-	/*
-	```js
-	function foo() {
-		return [
-			...value,
-		];
-	}
-	```
-	*/
-	if (
-		isReturnOrThrowStatement(keywordParent)
-		&& !isOnSameLine(openingBracketToken, thirdToken, context)
-	) {
-		yield addParenthesesToReturnOrThrowExpression(fixer, keywordParent, context);
-		return;
+	if (trailingCommaToken) {
+		yield fixer.remove(trailingCommaToken);
 	}
 
 	yield fixSpaceAroundKeyword(fixer, arrayExpression, context);
+}
+
+// Limit this check to built-ins that consume the iterable immediately, such as `new Set(items)`.
+// Keep snapshots in `for…of` and `for await…of` because callbacks can mutate the source between iterations.
+// Replacing `yield* [...items]` with `yield* items` would forward `next()` and `return()` to the source iterator and expose its return value.
+function getIterableConsumerDescription(arrayExpression) {
+	const {parent} = arrayExpression;
+	if (!isCallOrNewExpression(parent, {argumentsLength: 1}) || parent.arguments[0] !== arrayExpression) {
+		return;
+	}
+
+	// Typed array constructors also accept primitives and array-like objects. For example, `new Uint8Array([...'ab'])` has length 2, but `new Uint8Array('ab')` has length 0.
+	if (isNewExpression(parent, {names: collectionConstructors})) {
+		return `new ${parent.callee.name}(…)`;
+	}
+
+	if (
+		isMethodCall(parent, {
+			object: 'Promise',
+			methods: ['all', 'allSettled', 'any', 'race'],
+			optionalCall: false,
+			optionalMember: false,
+		})
+		|| isMethodCall(parent, {
+			objects: ['Array', ...typedArray],
+			method: 'from',
+			optionalCall: false,
+			optionalMember: false,
+		})
+		|| isMethodCall(parent, {
+			object: 'Object',
+			method: 'fromEntries',
+			optionalCall: false,
+			optionalMember: false,
+		})
+	) {
+		return `${parent.callee.object.name}.${parent.callee.property.name}(…)`;
+	}
 }
 
 const isKnownNonArrayMethodReceiver = (node, context) =>
@@ -262,10 +287,10 @@ const isHeuristicArrayClone = (node, context) => {
 			optionalCall: false,
 			optionalMember: false,
 		})
-		// `Object.keys()` and `Object.values()`
+		// `Object.keys()`, `Object.values()`, and `Object.entries()`
 		|| isMethodCall(node, {
 			object: 'Object',
-			methods: ['keys', 'values'],
+			methods: ['keys', 'values', 'entries'],
 			argumentsLength: 1,
 			optionalCall: false,
 			optionalMember: false,
@@ -396,30 +421,8 @@ const create = context => {
 
 	// Useless spread in list
 	context.on(['ArrayExpression', 'ObjectExpression'], node => {
-		if (!(
-			node.parent.type === 'SpreadElement'
-			&& node.parent.argument === node
-			&& (
-				(
-					node.type === 'ObjectExpression'
-					&& node.parent.parent.type === 'ObjectExpression'
-					&& node.parent.parent.properties.includes(node.parent)
-				)
-				|| (
-					node.type === 'ArrayExpression'
-					&& (
-						(
-							node.parent.parent.type === 'ArrayExpression'
-							&& node.parent.parent.elements.includes(node.parent)
-						)
-						|| (
-							isCallOrNewExpression(node.parent.parent)
-							&& node.parent.parent.arguments.includes(node.parent)
-						)
-					)
-				)
-			)
-		)) {
+		// Inlining removes the parentheses that a JSDoc cast applies to.
+		if (!isSpreadInList(node) || hasJSDocumentTypeCast(node, context)) {
 			return;
 		}
 
@@ -587,100 +590,29 @@ const create = context => {
 		};
 	});
 
-	// Useless iterable to array
 	context.on('ArrayExpression', arrayExpression => {
-		if (!isSingleArraySpread(arrayExpression)) {
+		if (
+			!isSingleArraySpread(arrayExpression)
+			// The list check already handles `fn(...[...items])` and withholds the fix for collection constructors.
+			|| isSpreadInList(arrayExpression)
+			// A const assertion can require an array literal or make a nested array readonly.
+			|| isInTypeScriptLiteralContext(arrayExpression, context)
+		) {
 			return;
 		}
 
-		const {parent} = arrayExpression;
-		if (!(
-			(parent.type === 'ForOfStatement' && parent.right === arrayExpression)
-			|| (parent.type === 'YieldExpression' && parent.delegate && parent.argument === arrayExpression)
-			|| (
-				(
-					// Not a `TypedArray` constructor. It also takes a primitive, an array-like, or an `ArrayBuffer`, whatever the other arguments are, so `new Uint8Array([...'ab'])` has a length of 2 where `new Uint8Array('ab')` has a length of 0 and the spread is not redundant.
-					isNewExpression(parent, {names: collectionConstructors, argumentsLength: 1})
-					|| isMethodCall(parent, {
-						object: 'Promise',
-						methods: ['all', 'allSettled', 'any', 'race'],
-						argumentsLength: 1,
-						optionalCall: false,
-						optionalMember: false,
-					})
-					|| isMethodCall(parent, {
-						objects: ['Array', ...typedArray],
-						method: 'from',
-						argumentsLength: 1,
-						optionalCall: false,
-						optionalMember: false,
-					})
-					|| isMethodCall(parent, {
-						object: 'Object',
-						method: 'fromEntries',
-						argumentsLength: 1,
-						optionalCall: false,
-						optionalMember: false,
-					})
-				)
-				&& parent.arguments[0] === arrayExpression
-			)
-		)) {
-			return;
-		}
-
-		let parentDescription = '';
-		let messageId = ITERABLE_TO_ARRAY;
-		switch (parent.type) {
-			case 'ForOfStatement': {
-				messageId = ITERABLE_TO_ARRAY_IN_FOR_OF;
-				break;
-			}
-
-			case 'YieldExpression': {
-				messageId = ITERABLE_TO_ARRAY_IN_YIELD_STAR;
-				break;
-			}
-
-			case 'NewExpression': {
-				parentDescription = `new ${parent.callee.name}(…)`;
-				break;
-			}
-
-			case 'CallExpression': {
-				parentDescription = `${parent.callee.object.name}.${parent.callee.property.name}(…)`;
-				break;
-			}
-			// No default
-		}
-
-		const problem = {
-			node: arrayExpression,
-			messageId,
-			data: {parentDescription},
-		};
 		const fix = fixer => unwrapSingleArraySpread(fixer, arrayExpression, context);
-
-		// A `for…of` loop body can change the collection while it is iterated, and `yield*` forwards `next()` and `return()` to the iterable, so removing the array snapshot is only a suggestion there.
-		if (parent.type !== 'ForOfStatement' && parent.type !== 'YieldExpression') {
-			return {...problem, fix};
-		}
-
-		return {
-			...problem,
-			suggest: [{
-				messageId: SUGGESTION_REMOVE_ITERABLE_ARRAY,
+		const parentDescription = getIterableConsumerDescription(arrayExpression);
+		if (parentDescription) {
+			return {
+				node: arrayExpression,
+				messageId: ITERABLE_TO_ARRAY,
+				data: {parentDescription},
 				fix,
-			}],
-		};
-	});
-
-	// Useless array clone
-	context.on('ArrayExpression', arrayExpression => {
-		if (!isSingleArraySpread(arrayExpression)) {
-			return;
+			};
 		}
 
+		// A fresh array like `Object.entries(record)` is already a snapshot, so copying it again is redundant even in a loop or `yield*`.
 		const node = arrayExpression.elements[0].argument;
 		const knownArrayClone = isKnownArrayMethodClone(node, context);
 		if (!knownArrayClone && !isHeuristicArrayClone(node, context)) {
@@ -701,9 +633,7 @@ const create = context => {
 			return problem;
 		}
 
-		return Object.assign(problem, {
-			fix: fixer => unwrapSingleArraySpread(fixer, arrayExpression, context),
-		});
+		return {...problem, fix};
 	});
 };
 

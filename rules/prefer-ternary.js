@@ -18,8 +18,7 @@ import {
 	shouldAddParenthesesToAwaitExpressionArgument,
 } from './utils/index.js';
 import {
-	isMinimalTernary,
-	isTypeSafeToMinimize,
+	getMinimalTernary,
 	getMinimalExpressionText,
 	minimalTernaryOptionsSchema,
 	minimalTernaryDefaultOptions,
@@ -213,8 +212,9 @@ const create = context => {
 			alternate = alternate.argument;
 		}
 
-		if (isMinimalTernary(consequent, alternate, context, minimalOptions)) {
-			return {consequent, alternate, wrappers};
+		const minimal = getMinimalTernary(consequent, alternate, context, minimalOptions);
+		if (minimal) {
+			return {...minimal, wrappers};
 		}
 	}
 
@@ -344,9 +344,8 @@ const create = context => {
 		const minimal = getMinimalBranches(branches.consequent, branches.alternate);
 
 		if (
-			(!result && !minimal)
+			(!result && (!minimal || [consequent, alternate].some(expression => hasDisallowedTernary(expression, context))))
 			|| [node.test, branches.consequent, branches.alternate].some(expression => hasComplexStructure(expression, sourceCode))
-			|| (!result && [consequent, alternate].some(expression => hasDisallowedTernary(expression, context)))
 		) {
 			return;
 		}
@@ -363,11 +362,10 @@ const create = context => {
 
 		// Report commented decisions without offering edits that would remove comments.
 		// Preserve comments and allow ESLint directives to suppress the report.
-		const isTypeSafe = minimal && isTypeSafeToMinimize(minimal.consequent, minimal.alternate, context);
 		const fix = function * (fixer, {abort}) {
 			let fixed;
-			if (minimal && (!result || isTypeSafe)) {
-				fixed = getMinimalExpressionText(minimal.consequent, minimal.alternate, {condition: node.test, context});
+			if (minimal && (!result || minimal.canFix)) {
+				fixed = getMinimalExpressionText(minimal, {condition: node.test, context});
 			}
 
 			if (fixed !== undefined && /^let\s*\[/u.test(fixed)) {
@@ -418,9 +416,9 @@ const create = context => {
 			node,
 			messageId,
 		};
-		if (result || isTypeSafe) {
+		if (result || minimal.canFix) {
 			problem.fix = fix;
-		} else if (minimal.consequent.type === 'ObjectExpression') {
+		} else if (minimal.consequent.type === 'ObjectExpression' || minimal.typeSafety !== false) {
 			problem.suggest = [{messageId: suggestionMessageId, fix}];
 		}
 

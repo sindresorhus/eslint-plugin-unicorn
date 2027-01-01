@@ -54,5 +54,7 @@ condition
 	: element.removeAttribute('hidden');
 
 // ✅
-element.toggleAttribute('hidden', condition);
+element.toggleAttribute('hidden', Boolean(condition));
 ```
+
+Passing `undefined` as the second argument toggles the current state. The rule uses `Boolean(condition)` when needed so that `undefined` behaves like `false`.

@@ -12,6 +12,27 @@ Message:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(1): test ? a?.foo : b?.foo; 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? a?.foo : b?.foo;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(1): test ? a?.foo : b?.foo; 2`] = `
+
+Message:
+> 1 | test ? a?.foo : b?.foo;
+    | ^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Output:
+  1 | (test ? a : b)?.foo;
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(1): test ? call(a) : call(b); 1`] = `
 
   1 | test ? call(a) : call(b);
@@ -114,6 +135,29 @@ Output:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(10): declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value; 1`] = `
+
+Filename: file.ts
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(10): declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value; 2`] = `
+
+Message:
+> 1 | declare const a: {value: number}, b: {value: number} | undefined, test: boolean; test ? a.value : b?.value;
+    |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Suggestion 1/1: Move the ternary into the varying part of the expression.:
+  1 | declare const a: {value: number}, b: {value: number} | undefined, test: boolean; (test ? a : b)?.value;
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(10): test ? c[x!] : c[y!]; 1`] = `
 
   1 | test ? c[x!] : c[y!];
@@ -156,6 +200,29 @@ exports[`prefer-minimal-ternary > invalid(11): check() ? [1, shared, a] : [1, sh
 Message:
 > 1 | check() ? [1, shared, a] : [1, shared, b];
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(11): declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value; 1`] = `
+
+Filename: file.ts
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(11): declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value; 2`] = `
+
+Message:
+> 1 | declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; test ? a?.value : b?.value;
+    |                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Output:
+  1 | declare const a: {value: number} | undefined, b: {value: string} | undefined, test: boolean; (test ? a : b)?.value;
 
 `;
 
@@ -751,6 +818,30 @@ Message:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(2): previous()\ntest ? a?.get(key) : b?.get(key); 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | previous()
+  2 | test ? a?.get(key) : b?.get(key);
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(2): previous()\ntest ? a?.get(key) : b?.get(key); 2`] = `
+
+Message:
+  1 | previous()
+> 2 | test ? a?.get(key) : b?.get(key);
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Output:
+  1 | previous()
+  2 | ;(test ? a : b)?.get(key);
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(2): test ? call(a, b) : call(a, c); 1`] = `
 
   1 | test ? call(a, b) : call(a, c);
@@ -1285,6 +1376,27 @@ Message:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(3): test ? (a.b)?.[\"value\"] : c?.value; 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? (a.b)?.["value"] : c?.value;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(3): test ? (a.b)?.[\"value\"] : c?.value; 2`] = `
+
+Message:
+> 1 | test ? (a.b)?.["value"] : c?.value;
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Output:
+  1 | (test ? (a.b) : c)?.value;
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(3): test ? a + 1 : b + 1; 1`] = `
 
   1 | test ? a + 1 : b + 1;
@@ -1552,6 +1664,27 @@ Output:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(4): test ? a.value : b?.value; 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? a.value : b?.value;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(4): test ? a.value : b?.value; 2`] = `
+
+Message:
+> 1 | test ? a.value : b?.value;
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Suggestion 1/1: Move the ternary into the varying part of the expression.:
+  1 | (test ? a : b)?.value;
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(4): test ? object[\`a\`] : object[\`b\`]; 1`] = `
 
 Options:
@@ -1798,6 +1931,27 @@ Output:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(5): test ? a?.get(key) : b.get(key); 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? a?.get(key) : b.get(key);
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(5): test ? a?.get(key) : b.get(key); 2`] = `
+
+Message:
+> 1 | test ? a?.get(key) : b.get(key);
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Suggestion 1/1: Move the ternary into the varying part of the expression.:
+  1 | (test ? a : b)?.get(key);
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(5): test ? c[x] : c[y]; 1`] = `
 
   1 | test ? c[x] : c[y];
@@ -2024,6 +2178,27 @@ Output:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(6): test ? (a.get)(key) : b?.get(key); 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? (a.get)(key) : b?.get(key);
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(6): test ? (a.get)(key) : b?.get(key); 2`] = `
+
+Message:
+> 1 | test ? (a.get)(key) : b?.get(key);
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+Suggestion 1/1: Move the ternary into the varying part of the expression.:
+  1 | (test ? a : b)?.get(key);
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(6): test ? call(value ** 1, a) : call(value ** 1, b); 1`] = `
 
   1 | test ? call(value ** 1, a) : call(value ** 1, b);
@@ -2209,6 +2384,24 @@ Output:
 
 `;
 
+exports[`prefer-minimal-ternary > invalid(7): (test ? a?.method : b?.method)(); 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | (test ? a?.method : b?.method)();
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(7): (test ? a?.method : b?.method)(); 2`] = `
+
+Message:
+> 1 | (test ? a?.method : b?.method)();
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+`;
+
 exports[`prefer-minimal-ternary > invalid(7): test ? ((object).a) : (object.b); 1`] = `
 
 Options:
@@ -2289,6 +2482,24 @@ exports[`prefer-minimal-ternary > invalid(8): check() ? new Foo(a) : new Foo(b);
 Message:
 > 1 | check() ? new Foo(a) : new Foo(b);
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(8): delete (test ? a?.value : b.value); 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | delete (test ? a?.value : b.value);
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(8): delete (test ? a?.value : b.value); 2`] = `
+
+Message:
+> 1 | delete (test ? a?.value : b.value);
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
 
 `;
 
@@ -2422,5 +2633,23 @@ Message:
 
 Output:
   1 | ({a: (test ? (1) : (2))});
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(9): test ? a?.value : b./* keep */value; 1`] = `
+
+Options:
+- checkVaryingBase: true
+
+Code:
+  1 | test ? a?.value : b./* keep */value;
+
+`;
+
+exports[`prefer-minimal-ternary > invalid(9): test ? a?.value : b./* keep */value; 2`] = `
+
+Message:
+> 1 | test ? a?.value : b./* keep */value;
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Move the ternary into the varying part of the expression.
 
 `;

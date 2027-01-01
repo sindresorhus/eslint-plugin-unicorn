@@ -1,6 +1,6 @@
 import {findVariable, getPropertyName} from '@eslint-community/eslint-utils';
 import typedArray from '../shared/typed-array.js';
-import getConstVariableInitializer from './get-const-variable-initializer.js';
+import getConstVariableInitializer, {getVariableInitializerFromDefinition} from './get-const-variable-initializer.js';
 import getFunctionFromIdentifier from './get-function-from-identifier.js';
 import {getStaticValueForControlFlow} from './get-static-value.js';
 import {getFunctionReturnExpression} from './function-body.js';
@@ -205,6 +205,13 @@ function hasBooleanPropertyType(expression, operand, context, {checker, program}
 			&& isBooleanTypeAnnotation(annotation, context, sourceCode.getScope(annotation));
 	};
 
+	// Destructuring can read a missing key from an index signature just like direct property access.
+	if (operand.type === 'Property') {
+		const key = getPropertyName(operand);
+		const type = sourceCode.parserServices.getTypeAtLocation(operand.parent);
+		return typeof key === 'string' && isKnownProperty(checker.getPropertyOfType(type, key));
+	}
+
 	if (operand.property.type === 'PrivateIdentifier') {
 		const property = sourceCode.parserServices.esTreeNodeToTSNodeMap.get(operand.property);
 		return isKnownProperty(checker.getSymbolAtLocation(property));
@@ -242,6 +249,33 @@ function hasBooleanPropertyType(expression, operand, context, {checker, program}
 function hasBooleanType(node, context) {
 	return (withTypeInformation(node, context, ({type, checker}) => isBooleanTypeScriptType(type, checker)) ?? false)
 		&& !isKnownNonBoolean(node, context);
+}
+
+function canTrustBooleanBindingType(node, operand, binding, context) {
+	const {sourceCode} = context;
+	const variable = findVariable(sourceCode.getScope(binding), binding);
+	// TypeScript can retain a narrowed type across a call that writes to the binding.
+	if (variable?.references.some(reference => reference.isWrite() && reference.from.variableScope !== variable.scope.variableScope)) {
+		return false;
+	}
+
+	const parent = variable?.defs[0]?.name.parent;
+	if (parent?.type === 'ArrayPattern') {
+		return false;
+	}
+
+	if (parent?.type === 'Property' && parent.parent.type === 'ObjectPattern') {
+		return withTypeInformation(binding, context, typeInformation => hasBooleanPropertyType(node, parent, context, typeInformation)) ?? false;
+	}
+
+	if (binding === operand && !hasStrictNullChecks(sourceCode.parserServices?.program)) {
+		const annotation = getJSDocumentTypeAnnotation(binding, context);
+		// Loose checker types can erase nullability from explicit annotations.
+		return !variable?.defs.some(({name}) => name.optional || hasNullishTypeAnnotation(name.typeAnnotation, context))
+			&& !(annotation && getJSDocumentBooleanState(annotation, {allowNullish: true}) === 'boolean');
+	}
+
+	return true;
 }
 
 function isBooleanTypeInformation(node, context) {
@@ -286,18 +320,7 @@ function isBooleanTypeInformation(node, context) {
 	const operand = node.type === 'AwaitExpression' ? node.argument : node;
 	const binding = operand.type === 'LogicalExpression' ? unwrapChainAndTypeScriptExpression(operand.left) : operand;
 	if (binding.type === 'Identifier') {
-		const variable = findVariable(sourceCode.getScope(binding), binding);
-		// TypeScript can retain a narrowed type across a call that writes to the binding.
-		if (variable?.references.some(reference => reference.isWrite() && reference.from.variableScope !== variable.scope.variableScope)) {
-			return false;
-		}
-
-		if (binding === operand && !hasStrictNullChecks(sourceCode.parserServices?.program)) {
-			const annotation = getJSDocumentTypeAnnotation(binding, context);
-			// Loose checker types can erase nullability from explicit annotations.
-			return !variable?.defs.some(({name}) => name.optional || hasNullishTypeAnnotation(name.typeAnnotation, context))
-				&& !(annotation && getJSDocumentBooleanState(annotation, {allowNullish: true}) === 'boolean');
-		}
+		return canTrustBooleanBindingType(node, operand, binding, context);
 	}
 
 	return binding.type !== 'MemberExpression'
@@ -631,14 +654,21 @@ function isBooleanIdentifier(node, context, visitedVariables) {
 	const variable = findVariable(sourceCode.getScope(node), node);
 	const definition = variable?.defs.length === 1 ? variable.defs[0] : undefined;
 	const name = definition?.name;
-	if (definition && !name?.typeAnnotation && isSimpleConstVariableDefinition(definition)) {
-		if (visitedVariables.has(variable)) {
+
+	// The checker can infer `boolean` even when one of the assignments reads a missing key.
+	if (definition?.type === 'Variable' && !name.typeAnnotation && hasWriteAfterInitialization(variable)) {
+		return false;
+	}
+
+	const initializer = getVariableInitializerFromDefinition(definition);
+	if (initializer && !name.typeAnnotation) {
+		if (definition.parent.kind === 'var' || visitedVariables.has(variable)) {
 			return false;
 		}
 
 		// An unchecked read can return `undefined` despite the inferred type of its alias.
 		visitedVariables.add(variable);
-		const isBoolean = isBooleanExpression(definition.node.init, context, visitedVariables);
+		const isBoolean = isBooleanExpression(initializer, context, visitedVariables);
 		visitedVariables.delete(variable);
 		return isBoolean;
 	}

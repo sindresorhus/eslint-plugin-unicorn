@@ -3,9 +3,15 @@ import notDomNodeTypes from './utils/not-dom-node-types.js';
 
 const {test} = getTester(import.meta);
 
+const typeAware = code => ({
+	code,
+	filename: 'file.ts',
+	languageOptions: {parser: parsers.typescript, parserOptions: {projectService: {allowDefaultProject: ['*.ts']}}},
+});
+
 test.snapshot({
 	valid: [
-		// `:scope` cannot match a `ShadowRoot` or `DocumentFragment` root
+		// Prefixing a query on a shadow root, document fragment, or document with `:scope` can exclude valid matches.
 		'element.shadowRoot.querySelectorAll(".a .b");',
 		'element.shadowRoot.querySelector(".a .b");',
 		'element.ownerDocument.querySelector(".a .b");',
@@ -21,6 +27,17 @@ test.snapshot({
 		{code: 'this.shadowRoot!.querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 		{code: '(element.shadowRoot as ShadowRoot).querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 		'element?.shadowRoot?.querySelector(".a .b");',
+		'(element?.shadowRoot)?.querySelector(".a .b");',
+		'range?.cloneContents().querySelector(".a .b");',
+		'host.attachShadow?.({mode: "open"}).querySelectorAll(".a .b");',
+		'const shadow = host.attachShadow({mode: "open"}); const root = shadow; root.querySelector(".a .b");',
+		'const root = new DocumentFragment(); root.querySelectorAll(".a .b");',
+		'const root = useFrame ? iframe.contentDocument : document; root.querySelector("html body");',
+		'/** @param {ShadowRoot} root */ function find(root) { return root.querySelector(".a .b"); }',
+		{code: 'function find(root: ShadowRoot | null) { return root?.querySelector(".a .b"); }', languageOptions: {parser: parsers.typescript}},
+		typeAware('function find(root: DocumentFragment | Element) { if (root instanceof DocumentFragment) { return root.querySelector(".a .b"); } }'),
+		typeAware('function find(root: {querySelector: ParentNode["querySelector"]}) { if (root instanceof DocumentFragment) { return root.querySelector(".a .b"); } }'),
+		typeAware('const root = document.body.getRootNode() as ParentNode; root.querySelector(".a .b");'),
 		// Not `CallExpression`
 		'new element.querySelector(".outer .inner");',
 		// Not `MemberExpression`
@@ -43,6 +60,7 @@ test.snapshot({
 		'document.querySelectorAll(".outer .inner");',
 		'window.document.querySelector(".outer .inner");',
 		'globalThis.document.querySelectorAll(".outer .inner");',
+		{code: '(window.document as Document).querySelector("html body");', languageOptions: {parser: parsers.typescript}},
 		'element.querySelector(":scope .outer .inner");',
 		'element.querySelectorAll(":scope .outer .inner");',
 		'element.querySelector(".outer :scope .inner");',
@@ -169,5 +187,6 @@ test.snapshot({
 		String.raw`element.querySelector("[data-foo='a\\' :scope'] .x");`,
 		// Only calls that return a non-element root are skipped
 		'foo.getElement().querySelector("div > span");',
+		{code: '(node.getRootNode() as SVGElement).querySelector(".a .b");', languageOptions: {parser: parsers.typescript}},
 	],
 });
