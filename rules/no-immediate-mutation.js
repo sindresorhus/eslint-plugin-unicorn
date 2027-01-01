@@ -307,12 +307,17 @@ const hasPrototypeProperty = (objectExpression, sourceCode) =>
 const hasAccessorProperty = objectExpression =>
 	objectExpression.properties.some(property => property.type === 'Property' && property.kind !== 'init');
 
-function canReplacePropertyValue(original, value, context) {
-	// Changing the initializer can narrow the inferred type, for example from `number[]` to `never[]` for `[]`.
+const getLiteralType = node => isLiteralPropertyKey(node) ? typeof getPrimitiveLiteralValue(node) : undefined;
+
+function canReplacePropertyValue(original, value, {context, valueNode}) {
+	// An initializer like `[]` can infer `never[]`. Removing a write can also lose type narrowing on annotated objects or inferred booleans.
 	if (isTypeScript(context)) {
-		return isLiteralPropertyKey(original)
-			&& isLiteralPropertyKey(value)
-			&& typeof getPrimitiveLiteralValue(original) === typeof getPrimitiveLiteralValue(value);
+		const declaration = valueNode.parent;
+		const type = getLiteralType(original);
+		return declaration.type === 'VariableDeclarator'
+			&& !declaration.id.typeAnnotation
+			&& ['string', 'number', 'bigint'].includes(type)
+			&& getLiteralType(value) === type;
 	}
 
 	return isLiteralValue(original) && (isLiteralValue(value) || value.type === 'Identifier');
@@ -327,9 +332,19 @@ function getOverwriteProblem(problem, information, mutation) {
 	const getName = node => getPropertyName(node, sourceCode.getScope(node));
 	const names = new Set(incomingProperties
 		.filter(node => node.type !== 'SpreadElement')
-		.map(node => getName(node))
-		.filter(name => name !== null));
-	const index = properties.findLastIndex(property => property.type === 'Property' && names.has(getName(property)));
+		.map(node => getName(node)));
+
+	// TypeScript can infer a matching literal type for a computed key that ESLint cannot resolve.
+	const unknownKeysCanConflict = names.size > 0 && isTypeScript(context);
+	const index = properties.findLastIndex(property => {
+		if (property.type !== 'Property') {
+			return false;
+		}
+
+		const name = getName(property);
+		return (name !== null && names.has(name))
+			|| (unknownKeysCanConflict && (name === null || names.has(null)));
+	});
 	if (index === -1) {
 		return;
 	}
@@ -346,7 +361,7 @@ function getOverwriteProblem(problem, information, mutation) {
 	if (
 		!isPropertyWithStaticKey(property)
 		|| (incoming.computed && !isLiteralPropertyKey(incoming.key ?? incoming.property))
-		|| !canReplacePropertyValue(property.value, value, context)
+		|| !canReplacePropertyValue(property.value, value, information)
 		|| properties.slice(index + 1).some(laterProperty =>
 			!isPropertyWithStaticKey(laterProperty)
 			|| (value.type === 'Identifier' && hasPossibleSideEffect(laterProperty.value, context)))

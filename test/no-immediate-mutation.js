@@ -1355,19 +1355,25 @@ ruleTest({
 		{code: 'const object = {foo: 1};\nObject.assign(object, {foo: 2});', output: 'const object = {foo: 2};', errors: 1},
 		{code: 'const object = {foo: 1};\nobject.foo = (/* keep */ value);', output: 'const object = {foo: (/* keep */ value)};', errors: 1},
 		{
-			code: 'const object = {1: true};\nobject["1"] = false;',
-			output: 'const object = {1: false};',
+			code: 'const object = {1: 10};\nobject["1"] = 20;',
+			output: 'const object = {1: 20};',
 			languageOptions: {parser: parsers.typescript},
 			errors: 1,
 		},
 		{code: 'const object = {...a, [x]: 1};\nObject.assign(object, {...b, [y]: 2});', output: 'const object = {...a, [x]: 1, ...b, [y]: 2};', errors: 1},
-		// Replacing an initializer can change the inferred property type
+		// Replacing an initializer can change the inferred property type or remove assignment narrowing
 		{code: 'const object = {foo: 1}; Object.assign(object, {foo: "new"});', filename: 'example.ts', errors: [{messageId: 'error', suggestions: []}]},
 		...[
 			'const object = {foo: 1}; object["foo" as const] = 2;',
 			'const object = {items: [1]}; object.items = []; object.items.push(2);',
 			'const next: 2 = 2; const object = {foo: 1}; object.foo = next; object.foo = 3;',
 			'const object = {foo: 1}; object.foo = 2 as const;',
+			'const options: {timeout?: number} = {timeout: 0}; options.timeout = 100; options.timeout.toFixed();',
+			'function setMode(options: {mode?: string}) { options = {mode: "light"}; options.mode = "dark"; return options.mode.trim(); }',
+			'const object = {ready: false}; object.ready = true; const ready: true = object.ready;',
+			// TypeScript can see a duplicate from a literal type even when the key is unknown to ESLint
+			'enum Key { Foo = "foo" } const object = {foo: 1}; object[Key.Foo] = 2;',
+			'function update(key: "foo") { const object = {[key]: 1}; Object.assign(object, {foo: 2}); }',
 		].map(code => ({code, languageOptions: {parser: parsers.typescript}, errors: [{messageId: 'error', suggestions: []}]})),
 		...[
 			'const object = {foo: initialize()}; object.foo = 2;',

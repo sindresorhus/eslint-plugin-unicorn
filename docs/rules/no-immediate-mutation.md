@@ -125,7 +125,9 @@ const object = {foo: 3, bar: 2};
 
 Both keys must be plain names or literals. A later spread or dynamic key in the original object prevents this fix. For `Object.assign()`, the call must have one source with one property.
 
-In JavaScript, the original value must be a literal and the replacement must be a literal or an identifier. In TypeScript files or with the TypeScript parser, both values must be primitive literals of the same type to preserve type inference.
+In JavaScript, the original value must be a literal and the replacement must be a literal or an identifier.
+
+In TypeScript files or with the TypeScript parser, the rule only replaces values in variable declarations without a type annotation. Both values must be literals of the same type (`string`, `number`, or `bigint`). This avoids losing type narrowing from the assignment. The rule also skips merges when it cannot rule out a duplicate computed key.
 
 The rule reports the mutation without a fix or suggestion if merging would duplicate a statically known key or remove a comment. It also skips edits for `__proto__` keys and when the object literal or the `Object.assign()` source has a getter or setter.
 
