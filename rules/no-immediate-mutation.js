@@ -329,7 +329,7 @@ function getOverwriteProblem(problem, information, mutation) {
 	const {sourceCode} = context;
 	const isAssignment = mutation.type === 'AssignmentExpression';
 	const incomingProperties = isAssignment ? [mutation.left] : mutation.arguments[1].properties;
-	const getName = node => getPropertyName(node, sourceCode.getScope(node));
+	const getName = node => getPropertyName(node, sourceCode.getScope(node)) ?? undefined;
 	const names = new Set(incomingProperties
 		.filter(node => node.type !== 'SpreadElement')
 		.map(node => getName(node)));
@@ -342,8 +342,8 @@ function getOverwriteProblem(problem, information, mutation) {
 		}
 
 		const name = getName(property);
-		return (name !== null && names.has(name))
-			|| (unknownKeysCanConflict && (name === null || names.has(null)));
+		return (name !== undefined && names.has(name))
+			|| (unknownKeysCanConflict && (name === undefined || names.has(undefined)));
 	});
 	if (index === -1) {
 		return;
