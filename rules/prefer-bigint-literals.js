@@ -1,9 +1,12 @@
 import {
 	isCallExpression,
+	isNumericLiteral,
 	getStaticStringValue,
 } from './ast/index.js';
+import {fixSpaceAroundKeyword} from './fix/index.js';
 import {
 	needsSemicolon,
+	isLegacyOctal,
 	isParenthesized,
 } from './utils/index.js';
 
@@ -14,35 +17,23 @@ const messages = {
 	[MESSAGE_ID_SUGGESTION]: 'Replace with {{replacement}}.',
 };
 
-// A bigint literal is `0n` or a digit sequence that does not start with `0`, unlike a decimal literal where `08` is a legacy octal
-const isBigIntLiteralText = text => /^(?:0|[1-9]\d*)$/u.test(text);
+const canUseLiteralText = (text, bigint) => {
+	const normalized = text.toLowerCase();
 
-// `0b1`, `0o7`, `0xf`, but not `0b01`, the digits have to be canonical or the literal is a different number
-const canUsePrefixedRaw = (raw, value) => {
+	// Keep prefixed literals with canonical digits, such as `0b1`, `0o7`, and `0xf`.
 	for (const {prefix, base} of [
 		{prefix: '0b', base: 2},
 		{prefix: '0o', base: 8},
 		{prefix: '0x', base: 16},
 	]) {
-		if (raw.startsWith(prefix)) {
-			return raw.slice(2) === value.toString(base);
+		if (normalized.startsWith(prefix)) {
+			return normalized.slice(2) === bigint.toString(base);
 		}
 	}
 
-	return false;
-};
-
-const canUseNumericLiteralRaw = numericLiteral => {
-	const raw = numericLiteral.raw.replaceAll('_', '').toLowerCase();
-
-	if (raw.includes('.')) {
-		return false;
-	}
-
-	const {value} = numericLiteral;
-
-	// `1e+21` is also how `String()` prints the value, but `1e+21n` is not a bigint literal
-	return canUsePrefixedRaw(raw, value) || (!raw.includes('e') && raw === String(value));
+	// A decimal bigint literal cannot have leading zeros or an exponent like `1e+21`.
+	// Compare with the exact integer because converting a number to a string can hide rounding.
+	return normalized === bigint.toString();
 };
 
 function getReplacement(valueNode) {
@@ -55,20 +46,10 @@ function getReplacement(valueNode) {
 			return;
 		}
 
-		let text = stringValue.trim();
-		if (text.startsWith('+')) {
-			text = text.slice(1).trim();
-		}
-
-		// A bigint literal can not have leading zeros, `00001n` is a syntax error
-		if (
-			!isBigIntLiteralText(text)
-			&& !canUsePrefixedRaw(text.toLowerCase(), bigint)
-		) {
-			text = bigint.toString();
-		}
-
-		return {shouldUseSuggestion: stringValue.includes('+'), text: `${text}n`, bigint};
+		// Use canonical digits for strings like `"00001"` because `00001n` is a syntax error.
+		const text = stringValue.trim();
+		const literal = canUseLiteralText(text, bigint) ? text : bigint.toString();
+		return {shouldUseSuggestion: text.startsWith('+'), text: `${literal}n`, bigint};
 	}
 
 	let shouldUseSuggestion = false;
@@ -85,7 +66,14 @@ function getReplacement(valueNode) {
 		}
 	}
 
-	const {value, raw} = valueNode;
+	if (!isNumericLiteral(valueNode)) {
+		return;
+	}
+
+	// Espree can round large prefixed numbers while reading individual digits. Keep the parser's value for legacy octal literals because `Number('0777')` reads them as decimal.
+	const {raw} = valueNode;
+	const digits = raw.replaceAll('_', '');
+	const value = isLegacyOctal(valueNode) ? valueNode.value : Number(digits);
 
 	// Intentionally `Number.isInteger`, not `Number.isSafeInteger`: large integers beyond the safe range are exactly what bigint literals are for.
 	// eslint-disable-next-line unicorn/prefer-number-is-safe-integer
@@ -97,7 +85,7 @@ function getReplacement(valueNode) {
 	let bigint = BigInt(value);
 
 	let text;
-	if (canUseNumericLiteralRaw(valueNode)) {
+	if (canUseLiteralText(digits, bigint)) {
 		text = `${raw}n`;
 	} else {
 		text = `${bigint}n`;
@@ -141,7 +129,7 @@ const create = context => {
 		/**
 		@param {import('eslint').Rule.RuleFixer} fixer
 		*/
-		const fix = fixer => {
+		function * fix(fixer) {
 			let replacementText = text;
 			if (!isParenthesized(callExpression, context) && bigint < 0n) {
 				replacementText = `(${replacementText})`;
@@ -153,8 +141,9 @@ const create = context => {
 				}
 			}
 
-			return fixer.replaceText(callExpression, replacementText);
-		};
+			yield fixer.replaceText(callExpression, replacementText);
+			yield fixSpaceAroundKeyword(fixer, callExpression, context);
+		}
 
 		if (shouldUseSuggestion || context.sourceCode.getCommentsInside(callExpression).length > 0) {
 			problem.suggest = [
