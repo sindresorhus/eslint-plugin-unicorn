@@ -11,11 +11,11 @@
 
 When you create a variable and immediately mutate it, you should instead include those changes in the initial value.
 
-- Assign a variable to an array literal and immediately mutate it with `Array#{push,unshift}(…)`.
-- Assign a variable to an object literal and immediately assign another property.
-- Assign a variable to an object literal and immediately mutate it with `Object.assign(…)`.
-- Assign a variable to a `Set` or `WeakSet` created without an iterable or from an array literal, and immediately add a new element with `{Set,WeakSet}.add(…)`.
-- Assign a variable to a `Map` or `WeakMap` created without an iterable or from an array literal, and immediately set a new key with `{Map,WeakMap}.set(…, …)`.
+- Assign an array literal to a variable and immediately mutate it with `Array#{push,unshift}(…)`.
+- Assign an object literal to a variable and immediately add or overwrite a property.
+- Assign an object literal to a variable and immediately mutate it with `Object.assign(…)`.
+- Create a `Set` or `WeakSet` without an iterable or from an array literal and immediately add an element with `.add(…)`.
+- Create a `Map` or `WeakMap` without an iterable or from an array literal and immediately set a key with `.set(…, …)`.
 
 ## Examples
 
@@ -110,7 +110,24 @@ const weakMap = new WeakMap([
 ]);
 ```
 
-No fix or suggestion is offered when a comment would be lost, when the object literal or the `Object.assign()` source has a getter or setter, or for a `__proto__` key, since an object literal handles these differently from an assignment or `Object.assign()`.
+## Overwriting a property
+
+When an assignment or `Object.assign()` overwrites one property, the rule can update its value in place to preserve property order.
+
+```js
+// ❌
+const object = {foo: 1, bar: 2};
+object.foo = 3;
+
+// ✅
+const object = {foo: 3, bar: 2};
+```
+
+Both keys must be plain names or literals. A later spread or dynamic key in the original object prevents this fix. For `Object.assign()`, the call must have one source with one property.
+
+In JavaScript, the original value must be a literal and the replacement must be a literal or an identifier. In TypeScript files or with the TypeScript parser, both values must be primitive literals of the same type to preserve type inference.
+
+The rule reports the mutation without a fix or suggestion if merging would duplicate a statically known key or remove a comment. It also skips edits for `__proto__` keys and when the object literal or the `Object.assign()` source has a getter or setter.
 
 ## Consecutive initialization
 

@@ -25,9 +25,14 @@ import {
 	getListEndTokens,
 	getParenthesizedRange,
 	getParenthesizedText,
+	getPrimitiveLiteralValue,
 	getVariableIdentifiers,
 	getNewExpressionTokens,
+	hasPossibleSideEffect,
+	isLiteralPropertyKey,
+	isLiteralValue,
 	isParenthesized,
+	isPropertyWithStaticKey,
 	isTypeScriptFile,
 	unwrapTypeScriptExpression,
 	wouldRemoveComments,
@@ -59,7 +64,9 @@ const messages = {
 	[MESSAGE_ID_SUGGESTION_CONDITIONAL]: 'Move the conditional mutation to the {{assignType}}.',
 };
 
-// The fix removes the mutation statement and only copies the arguments into the literal, a comment inside the statement but outside the arguments would be lost.
+const isTypeScript = context => isTypeScriptFile(context.physicalFilename) || Boolean(context.sourceCode.parserServices.esTreeNodeToTSNodeMap);
+
+// The fix copies only the arguments into the literal. Removing the mutation statement would discard any other comments inside it.
 // Match the range of the text that `getCallExpressionArgumentsText()` copies, which excludes the trailing comma in this rule.
 const hasCommentOutsideArguments = (callExpression, statement, context) =>
 	wouldRemoveComments(context, statement, [getCallExpressionArgumentsRange(context, callExpression, false)]);
@@ -296,9 +303,67 @@ const isPrototypeKey = (node, sourceCode) => getPropertyName(node, sourceCode.ge
 const hasPrototypeProperty = (objectExpression, sourceCode) =>
 	objectExpression.properties.some(property => property.type === 'Property' && isPrototypeKey(property, sourceCode));
 
-// An assignment and `Object.assign()` run a setter and read a getter, while a property merged into an object literal replaces the accessor, and a moved accessor stays one.
+// An assignment can invoke a setter, and `Object.assign()` can also read a getter. Merging properties into a literal would replace the setter or copy the getter itself.
 const hasAccessorProperty = objectExpression =>
 	objectExpression.properties.some(property => property.type === 'Property' && property.kind !== 'init');
+
+function canReplacePropertyValue(original, value, context) {
+	// Changing the initializer can narrow the inferred type, for example from `number[]` to `never[]` for `[]`.
+	if (isTypeScript(context)) {
+		return isLiteralPropertyKey(original)
+			&& isLiteralPropertyKey(value)
+			&& typeof getPrimitiveLiteralValue(original) === typeof getPrimitiveLiteralValue(value);
+	}
+
+	return isLiteralValue(original) && (isLiteralValue(value) || value.type === 'Identifier');
+}
+
+// Replace a single overwritten value in place to preserve the key's position. A later spread or dynamic key could overwrite it again.
+function getOverwriteProblem(problem, information, mutation) {
+	const {context, valueNode: {properties}, nextStatement} = information;
+	const {sourceCode} = context;
+	const isAssignment = mutation.type === 'AssignmentExpression';
+	const incomingProperties = isAssignment ? [mutation.left] : mutation.arguments[1].properties;
+	const getName = node => getPropertyName(node, sourceCode.getScope(node));
+	const names = new Set(incomingProperties
+		.filter(node => node.type !== 'SpreadElement')
+		.map(node => getName(node))
+		.filter(name => name !== null));
+	const index = properties.findLastIndex(property => property.type === 'Property' && names.has(getName(property)));
+	if (index === -1) {
+		return;
+	}
+
+	// Removing the whole statement must not discard any other writes.
+	if (!isAssignment && (mutation.arguments.length !== 2 || incomingProperties.length !== 1)) {
+		return problem;
+	}
+
+	// A resolved name can flag a conflict, but computed expressions can change or refer to symbols.
+	const [incoming] = incomingProperties;
+	const value = isAssignment ? mutation.right : incoming.value;
+	const property = properties[index];
+	if (
+		!isPropertyWithStaticKey(property)
+		|| (incoming.computed && !isLiteralPropertyKey(incoming.key ?? incoming.property))
+		|| !canReplacePropertyValue(property.value, value, context)
+		|| properties.slice(index + 1).some(laterProperty =>
+			!isPropertyWithStaticKey(laterProperty)
+			|| (value.type === 'Identifier' && hasPossibleSideEffect(laterProperty.value, context)))
+		|| wouldRemoveComments(context, property.value)
+		|| wouldRemoveComments(context, nextStatement, [getParenthesizedRange(value, context)])
+	) {
+		return problem;
+	}
+
+	return {
+		...problem,
+		* fix(fixer) {
+			yield fixer.replaceText(property.value, getParenthesizedText(value, context));
+			yield removeStatementAfterAssign(nextStatement, context, fixer);
+		},
+	};
+}
 
 // `Object` + `AssignmentExpression`
 /**
@@ -356,20 +421,23 @@ const objectWithAssignmentExpressionSettings = {
 			messageId: MESSAGE_ID_ERROR,
 			data: {objectType: 'object'},
 		};
-		// Only the property and the value text is moved into the literal, a comment anywhere else in the removed statement would be lost
+
+		// Neither appending a property nor replacing its value preserves prototype or accessor behavior.
+		if (isPrototypeKey(memberExpression, sourceCode) || hasAccessorProperty(objectExpression)) {
+			return problem;
+		}
+
+		const overwriteProblem = getOverwriteProblem(problem, information, assignmentExpression);
+		if (overwriteProblem) {
+			return overwriteProblem;
+		}
+
+		// Appending copies only the key and value. Any other comments in the statement would be lost.
 		if (wouldRemoveComments(
 			context,
 			information.nextStatement,
 			[property, value].map(node => getParenthesizedRange(node, context)),
 		)) {
-			return problem;
-		}
-
-		// Merging is the only edit this rule makes, so there is no safe alternative to offer
-		if (
-			isPrototypeKey(memberExpression, sourceCode)
-			|| hasAccessorProperty(objectExpression)
-		) {
 			return problem;
 		}
 
@@ -473,22 +541,22 @@ const objectWithObjectAssignSettings = {
 			messageId: MESSAGE_ID_ERROR,
 			data: {objectType: 'object'},
 		};
-		if (
-			hasAccessorProperty(information.valueNode)
-			|| (
-				firstValue.type === 'ObjectExpression'
-				&& (hasAccessorProperty(firstValue) || hasPrototypeProperty(firstValue, sourceCode))
-			)
-		) {
+		if (hasAccessorProperty(information.valueNode)) {
 			return problem;
 		}
 
-		const fix = getFix(information, {
-			callExpression,
-			firstValue,
-		});
+		if (firstValue.type === 'ObjectExpression') {
+			if (hasAccessorProperty(firstValue) || hasPrototypeProperty(firstValue, sourceCode)) {
+				return problem;
+			}
 
-		// Only the source properties (or the spread argument) text is moved into the literal, a comment anywhere else in the removed statement would be lost
+			const overwriteProblem = getOverwriteProblem(problem, information, callExpression);
+			if (overwriteProblem) {
+				return overwriteProblem;
+			}
+		}
+
+		// Appending copies only the source properties or spread argument. Any other comments in the statement would be lost.
 		const copiedRanges = [
 			firstValue.type === 'ObjectExpression'
 				? getObjectExpressionPropertiesRange(firstValue, context)
@@ -497,6 +565,11 @@ const objectWithObjectAssignSettings = {
 		if (wouldRemoveComments(context, information.nextStatement, copiedRanges)) {
 			return problem;
 		}
+
+		const fix = getFix(information, {
+			callExpression,
+			firstValue,
+		});
 
 		if (hasSideEffect(firstValue, sourceCode)) {
 			const description = firstValue.type === 'ObjectExpression'
@@ -830,8 +903,7 @@ function getConditionalProblem(conditional, information, caseSettings) {
 	const hasUnfixableBranch = [consequent, alternate].some(branch => branch?.canFix === false);
 	// Conditional spreads lose contextual typing for tuples, literal unions, and callbacks.
 	if (
-		isTypeScriptFile(context.physicalFilename)
-		|| sourceCode.parserServices.esTreeNodeToTSNodeMap
+		isTypeScript(context)
 		|| hasCommentsThatWouldBeRelocated(nextStatement, sourceCode)
 		|| hasUnfixableBranch
 	) {
@@ -1114,9 +1186,7 @@ function getInitializationProblem(declaration, context) {
 	if (
 		isParenthesized(left, context)
 		|| (declaration.kind !== 'var' && (left.type === 'ArrayPattern' || !isSimpleInitializationValue(right)))
-		|| declarators.some(declarator =>
-			!declarator.id.typeAnnotation
-			&& (isTypeScriptFile(context.physicalFilename) || sourceCode.parserServices.esTreeNodeToTSNodeMap))
+		|| (isTypeScript(context) && declarators.some(declarator => !declarator.id.typeAnnotation))
 	) {
 		problem.suggest = [{messageId: MESSAGE_ID_SUGGESTION_INITIALIZATION, fix}];
 	} else {

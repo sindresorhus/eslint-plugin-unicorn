@@ -1300,10 +1300,21 @@ test('respects `checkConditionals` across autofix passes', t => {
 	t.assert.deepStrictEqual(checkConditionalsResult.messages, []);
 });
 
+test('merges repeated assignments without creating a duplicate key', t => {
+	const rules = {'unicorn/no-immediate-mutation': 'error', 'no-dupe-keys': 'error'};
+	const linter = new Linter();
+
+	for (const [mutation, value] of [['object.foo = 2;', '2'], ['Object.assign(object, {foo});', 'foo']]) {
+		const {output, messages} = linter.verifyAndFix(`const object = {}; object.foo = 1; ${mutation}`, {plugins: {unicorn: plugin}, rules});
+		t.assert.strictEqual(output.trimEnd(), `const object = { foo: ${value},};`);
+		t.assert.deepStrictEqual(messages, []);
+	}
+});
+
 ruleTest({
 	valid: [],
 	invalid: [
-		// `Object.assign()` reads the getter, an accessor can not be moved as is
+		// `Object.assign()` reads a getter, so the accessor cannot be moved as is
 		{
 			code: 'const a = {}; Object.assign(a, {get b() { return 1; }});\nuse(a);',
 			errors: 1,
@@ -1317,7 +1328,7 @@ ruleTest({
 			output: 'const a = { b: 1}; \nuse(a);',
 			errors: 1,
 		},
-		// The same hazard for a direct assignment, which never went through the accessor check
+		// A direct assignment can also invoke an accessor
 		{
 			code: 'const a = {get b() { return 1; }}; a.b = 2;\nuse(a);',
 			errors: 1,
@@ -1326,71 +1337,69 @@ ruleTest({
 			code: 'const a = {set b(value) {}}; a.b = 2;\nuse(a);',
 			errors: 1,
 		},
-		// Any accessor keeps the object literal in place, a computed key could be its name
+		// Any accessor keeps the object literal in place because a computed key could be its name
 		{
 			code: 'const a = {b: 1, get c() { return 2; }}; a.b = 2;\nuse(a);',
 			errors: 1,
 		},
-	],
-});
-
-ruleTest({
-	valid: [],
-	invalid: [
 		// A single accessor keeps the whole object literal in place
 		{
 			code: 'const a = {}; Object.assign(a, {b: 1, get c() { return 2; }});\nuse(a);',
 			errors: 1,
 		},
+		// Overwrites keep the original key and its position
+		{code: 'const object = {foo: 1, bar: 2};\nobject.foo = 3;', output: 'const object = {foo: 3, bar: 2};', errors: 1},
+		{code: 'const object = {foo: 1, ["bar"]: 2};\nobject[`foo`] = 3;', output: 'const object = {foo: 3, ["bar"]: 2};', errors: 1},
+		{code: 'let object = source; object = {...defaults, foo: [1]};\nobject.foo = [];', output: 'let object = source; object = {...defaults, foo: []};', errors: 1},
+		{code: 'const object = {"": 1};\nObject.assign(object, {[``]: 2});', output: 'const object = {"": 2};', errors: 1},
+		{code: 'const object = {foo: 1};\nObject.assign(object, {foo: 2});', output: 'const object = {foo: 2};', errors: 1},
+		{code: 'const object = {foo: 1};\nobject.foo = (/* keep */ value);', output: 'const object = {foo: (/* keep */ value)};', errors: 1},
+		{
+			code: 'const object = {1: true};\nobject["1"] = false;',
+			output: 'const object = {1: false};',
+			languageOptions: {parser: parsers.typescript},
+			errors: 1,
+		},
+		{code: 'const object = {...a, [x]: 1};\nObject.assign(object, {...b, [y]: 2});', output: 'const object = {...a, [x]: 1, ...b, [y]: 2};', errors: 1},
+		// Replacing an initializer can change the inferred property type
+		{code: 'const object = {foo: 1}; Object.assign(object, {foo: "new"});', filename: 'example.ts', errors: [{messageId: 'error', suggestions: []}]},
+		...[
+			'const object = {foo: 1}; object["foo" as const] = 2;',
+			'const object = {items: [1]}; object.items = []; object.items.push(2);',
+			'const next: 2 = 2; const object = {foo: 1}; object.foo = next; object.foo = 3;',
+			'const object = {foo: 1}; object.foo = 2 as const;',
+		].map(code => ({code, languageOptions: {parser: parsers.typescript}, errors: [{messageId: 'error', suggestions: []}]})),
+		...[
+			'const object = {foo: initialize()}; object.foo = 2;',
+			'const object = {foo: 1}; object.foo = getValue();',
+			'const object = {foo: [/* keep */ 1]}; object.foo = 2;',
+			'const object = {foo: 1}; object[(/* keep */ "foo")] = 2;',
+			'const object = {foo: 1, ...defaults}; object.foo = 2;',
+			'const object = {foo: 1, [key]: 2}; Object.assign(object, {foo: 3});',
+			'const object = {foo: 1, bar: value++}; object.foo = value;',
+			'const object = {foo: 1}; object[(run(), "foo")] = 2;',
+			'const object = {"Symbol(Symbol.iterator)": 1}; object[Symbol.iterator] = 2;',
+			'const object = {[Symbol.iterator]: 1}; Object.assign(object, {"Symbol(Symbol.iterator)": 2});',
+			'const object = {foo: 1}; Object.assign(object, {/* keep */ foo: 2});',
+			'const object = {foo: 1}; Object.assign(object, {foo() {}});',
+			'const object = {foo}; object[`foo`] = getValue();',
+			'const object = {foo: 1}; Object.assign(object, {bar: 2, foo: 3});',
+			'const object = {foo: 1}; Object.assign(object, {foo: 2}, source);',
+			'const key = "foo", object = {[key]: 1}; Object.assign(object, {foo: getValue()});',
+			// A second `__proto__` would be a syntax error. The same edit is unsafe as a suggestion.
+			'const object = {__proto__: prototype}; object.__proto__ = other;',
+			'const object = {__proto__: prototype}; object["__proto__"] = other;',
+			'const key = "__proto__", object = {__proto__: prototype}; object[key] = other;',
+			// A `__proto__` key is never merged, even without an existing one
+			'const object = {}; object.__proto__ = prototype;',
+			// The same conflict through `Object.assign()`
+			'const object = {__proto__: prototype}; Object.assign(object, {__proto__: other});',
+			// `Object.assign()` does not copy the prototype that `__proto__` sets on the source
+			'const object = {}; Object.assign(object, {__proto__: other});',
+		].map(code => ({code, errors: [{messageId: 'error', suggestions: []}]})),
 	],
 });
 
-ruleTest({
-	valid: [],
-	invalid: [
-		// `__proto__` is only allowed once in an object literal, so the object keeps its own property
-		{
-			code: 'const object = {__proto__: prototype}; object.__proto__ = other;',
-			errors: 1,
-		},
-		{
-			code: 'const object = {__proto__: prototype}; object["__proto__"] = other;',
-			errors: 1,
-		},
-		{
-			code: 'const key = "__proto__", object = {__proto__: prototype}; object[key] = other;',
-			errors: 1,
-		},
-		// A `__proto__` key is never merged, even without an existing one
-		{
-			code: 'const object = {}; object.__proto__ = prototype;',
-			errors: 1,
-		},
-		// The same conflict through `Object.assign()`
-		{
-			code: 'const object = {__proto__: prototype}; Object.assign(object, {__proto__: other});',
-			errors: 1,
-		},
-		// `Object.assign()` does not copy the prototype that `__proto__` sets on the source
-		{
-			code: 'const object = {}; Object.assign(object, {__proto__: other});',
-			errors: 1,
-		},
-	],
-});
-
-// Merging is the only edit this rule has, and merging into a literal that already has `__proto__` is a syntax error, so there is nothing safe left to offer.
-test('`__proto__` is not offered as a suggestion when the object literal already has one', t => {
-	const linter = new Linter();
-	const code = 'const object = {__proto__: prototype}; object.__proto__ = other;';
-	const problem = linter.verify(code, {
-		plugins: {unicorn: plugin},
-		rules: {'unicorn/no-immediate-mutation': 'error'},
-	}).find(problem => !problem.fatal);
-
-	t.assert.ok(problem);
-	t.assert.strictEqual(problem.suggestions, undefined);
-});
 // The mutation call is merged into the literal, a comment inside it would be lost
 ruleTest({
 	valid: [],
