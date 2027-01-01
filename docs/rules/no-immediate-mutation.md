@@ -9,13 +9,11 @@
 <!-- end auto-generated rule header -->
 <!-- Do not manually modify this header. Run: `npm run fix:eslint-docs` -->
 
-When you create a variable and immediately mutate it, you should instead include those changes in the initial value.
+The rule checks for mutations that can be included in the initial value.
 
-- Assign a variable to an array literal and immediately mutate it with `Array#{push,unshift}(…)`.
-- Assign a variable to an object literal and immediately assign another property.
-- Assign a variable to an object literal and immediately mutate it with `Object.assign(…)`.
-- Assign a variable to a `Set` or `WeakSet` created without an iterable or from an array literal, and immediately add a new element with `{Set,WeakSet}.add(…)`.
-- Assign a variable to a `Map` or `WeakMap` created without an iterable or from an array literal, and immediately set a new key with `{Map,WeakMap}.set(…, …)`.
+- `.push()` or `.unshift()` immediately after an array literal.
+- Property assignment or `Object.assign()` immediately after an object literal.
+- `.add()` on a new `Set` or `WeakSet`, or `.set()` on a new `Map` or `WeakMap`. The collection must be created without an iterable or from an array literal.
 
 ## Examples
 
@@ -110,7 +108,25 @@ const weakMap = new WeakMap([
 ]);
 ```
 
-No fix or suggestion is offered when a comment would be lost, when the object literal or the `Object.assign()` source has a getter or setter, or for a `__proto__` key, since an object literal handles these differently from an assignment or `Object.assign()`.
+## Overwriting a property
+
+The rule can replace a value in place to preserve property order.
+
+```js
+// ❌
+const object = {foo: 1, bar: 2};
+object.foo = 3;
+
+// ✅
+const object = {foo: 3, bar: 2};
+```
+
+Both keys must be plain names or literals, with no later spread or dynamic key in the original object. `Object.assign()` requires one source with one property.
+
+- In JavaScript, the rule can replace a literal with another literal or an identifier.
+- In TypeScript files or with the TypeScript parser, the declaration must be unannotated and both values must be literals of the same type (`string`, `number`, or `bigint`).
+
+The rule offers no fix or suggestion for `__proto__` keys, getters, setters, or merges that would duplicate a known key or remove a comment.
 
 ## Consecutive initialization
 
