@@ -77,6 +77,21 @@ JSON.parse(await fs.readFile(file, options));`,
 		'const encoding = "gbk";JSON.parse(await fs.readFile(file, {encoding: encoding}));',
 		'const readingOptions = {encoding: "utf8", extraProperty: undefined};JSON.parse(await fs.readFile(file, readingOptions));',
 		outdent`
+			export const raw = fs.readFileSync(file);
+			export const data = JSON.parse(raw);
+		`,
+		outdent`
+			const raw = fs.readFileSync(file);
+			export {raw};
+			JSON.parse(raw);
+		`,
+		outdent`
+			const promise = fs.readFile(file);
+			export const raw = await promise;
+			const alias = raw;
+			JSON.parse(alias);
+		`,
+		outdent`
 			const {string} = await fs.readFile(file);
 			JSON.parse(string);
 		`,
@@ -225,6 +240,10 @@ JSON.parse(await fs.readFile(file, options));`,
 		`,
 		// The options object is replaced by a literal, a comment inside it would be lost
 		'JSON.parse(await fs.readFile(file, {/* keep */ encoding: null}));',
+		outdent`
+			const raw = fs.readFileSync(file);
+			export const data = JSON.parse(raw);
+		`,
 	],
 });
 
@@ -269,6 +288,10 @@ test.snapshot({
 		'const readingOptions = {encoding: "utf8", flag: "r"};JSON.parse(await fs.readFile(file, readingOptions));',
 		'const encoding = "gbk";JSON.parse(await fs.readFile(file, {encoding: encoding}));',
 		'const readingOptions = {encoding: "utf8", extraProperty: undefined};JSON.parse(await fs.readFile(file, readingOptions));',
+		outdent`
+			export const raw = fs.readFileSync(file, "utf8");
+			export const data = JSON.parse(raw);
+		`,
 		outdent`
 			const {string} = await fs.readFile(file, "utf8");
 			JSON.parse(string);

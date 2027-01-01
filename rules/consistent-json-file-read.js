@@ -41,15 +41,18 @@ function getIdentifierDeclaration(node, scope) {
 	}
 
 	const [identifier] = identifiers;
+	const variableDeclarator = identifier.parent;
 
 	if (
-		identifier.parent.type !== 'VariableDeclarator'
-		|| identifier.parent.id !== identifier
+		variableDeclarator.type !== 'VariableDeclarator'
+		|| variableDeclarator.id !== identifier
+		// Inline exports do not add a reference, but importers can use the value.
+		|| variableDeclarator.parent.parent.type === 'ExportNamedDeclaration'
 	) {
 		return;
 	}
 
-	return getIdentifierDeclaration(identifier.parent.init, variable.scope);
+	return getIdentifierDeclaration(variableDeclarator.init, variable.scope);
 }
 
 const hasEncodingAccessor = (node, sourceCode, visitedVariables = new Set()) => {
