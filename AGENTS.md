@@ -68,7 +68,7 @@ Options are accessed via `context.options[0]`. Use `meta.defaultOptions` for def
 
 - **`'unopinionated'`** — Uncontroversial; in both `unopinionated` and `recommended` (the former is a subset). Safest bucket and the default for new rules.
 - **`true`** — A more opinionated call, still on by default. In `recommended` only.
-- **`false`** — Off by default, only in `all`. For niche or opt-in rules.
+- **`false`** — Off by default, only in `all`. For niche or opt-in rules. Add a comment above `recommended: false` explaining why (enforced by `internal/require-recommended-false-comment`).
 
 | `recommended` | `unopinionated` | `recommended` config | `all` |
 |---|---|---|---|

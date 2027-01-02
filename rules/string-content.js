@@ -327,6 +327,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce better string content.',
+			// Inert until configured by the end user.
 			recommended: false,
 		},
 		fixable: 'code',

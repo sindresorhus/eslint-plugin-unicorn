@@ -380,7 +380,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer using `using`/`await using` over manual `try`/`finally` resource disposal.',
-			// Enable in the `recommended` config once we target Node.js 24, where `using`/`await using` is supported natively.
+			// TODO: Enable in the `recommended` config once we target Node.js 24, where `using`/`await using` is supported natively.
 			recommended: false,
 		},
 		hasSuggestions: true,

@@ -342,6 +342,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce function syntax by role.',
+			// Inert until configured by the end user.
 			recommended: false,
 		},
 		hasSuggestions: true,

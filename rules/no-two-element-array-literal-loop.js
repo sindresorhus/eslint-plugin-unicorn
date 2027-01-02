@@ -41,6 +41,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow `for…of` loops over two-element array literals with a single expression statement.',
+			// Opt-in because a two-item loop can intentionally share one operation.
 			recommended: false,
 		},
 		messages,

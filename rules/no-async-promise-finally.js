@@ -65,6 +65,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow async functions as `Promise#finally()` callbacks.',
+			// Async cleanup can be intentional.
 			recommended: false,
 		},
 		messages,

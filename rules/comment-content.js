@@ -1226,7 +1226,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce better comment content.',
-			// TODO: Add back to `recommended` once the rule is more mature.
+			// TODO: Revisit maturity in June 2027 and add back to `recommended` if stable.
 			recommended: false,
 		},
 		fixable: 'code',

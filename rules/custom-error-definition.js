@@ -909,6 +909,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Enforce correct `Error` subclassing.',
+			// Disabled in 2018 for false positives and never re-enabled: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/151
 			recommended: false,
 		},
 		fixable: 'code',

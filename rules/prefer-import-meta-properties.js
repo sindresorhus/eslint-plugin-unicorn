@@ -419,6 +419,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Prefer `import.meta` properties over legacy techniques.',
+			// Requires Node.js 20.11+ (`import.meta.{dirname,filename}`): https://github.com/sindresorhus/eslint-plugin-unicorn/pull/2607
 			recommended: false,
 		},
 		fixable: 'code',

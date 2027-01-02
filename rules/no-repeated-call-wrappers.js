@@ -84,6 +84,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow repeating the same wrapper at every call to a function.',
+			// Keeping conversions in callers can be an intentional design choice.
 			recommended: false,
 		},
 		schema: [],

@@ -79,6 +79,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Enforce a case style for data keys.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		schema,

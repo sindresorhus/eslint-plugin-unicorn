@@ -254,6 +254,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow unused object properties.',
+			// It is close to impossible to statically detect whether properties are used, so it risks too many false positives: https://github.com/sindresorhus/eslint-plugin-unicorn/pull/195
 			recommended: false,
 		},
 		messages,

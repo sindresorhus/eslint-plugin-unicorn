@@ -81,6 +81,7 @@ const config = {
 		type: 'problem',
 		docs: {
 			description: 'Disallow numeric literals that lose precision when represented as IEEE 754 binary64 values.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		schema: [],

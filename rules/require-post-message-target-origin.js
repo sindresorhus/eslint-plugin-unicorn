@@ -158,7 +158,7 @@ const config = {
 		docs: {
 			description: 'Enforce using the `targetOrigin` argument with `window.postMessage()`.',
 			// Turned off because requiring an explicit target origin is a convention. The default already limits delivery to the same origin.
-			// See #1396 for the history of ambiguous receivers.
+			// TODO: Explain why this rule is not recommended. History of ambiguous receivers: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1396
 			recommended: false,
 		},
 		hasSuggestions: true,

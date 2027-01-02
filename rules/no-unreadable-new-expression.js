@@ -55,6 +55,7 @@ const config = {
 		type: 'suggestion',
 		docs: {
 			description: 'Disallow unreadable `new` expressions.',
+			// Flags common code like `new Date().getTime()`, which many consider readable: https://github.com/sindresorhus/eslint-plugin-unicorn/issues/1603
 			recommended: false,
 		},
 		messages,

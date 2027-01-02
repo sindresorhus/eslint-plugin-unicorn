@@ -62,6 +62,7 @@ const config = {
 		type: 'layout',
 		docs: {
 			description: 'Enforce consistent spacing before and after commas in JSON and SOML.',
+			// TODO: Explain why this rule is not recommended.
 			recommended: false,
 		},
 		fixable: 'whitespace',
